@@ -29,4 +29,16 @@ window.nav = function (view, btn) {
 await preloadIcons({
   "chevron-left": "/static/icons/chevron-left.svg",
   "chevron-right": "/static/icons/chevron-right.svg",
+  trash: "/static/icons/trash.svg",
 });
+
+// Deep link: if we landed here from the Google OAuth redirect
+// (/#calendar-accounts), open Settings instead of the default calendar view
+if (window.location.hash === "#calendar-accounts") {
+  const settingsBtn = document.querySelector(
+    '.sidebar button[onclick*="settings"]',
+  );
+  if (settingsBtn) {
+    window.nav("settings", settingsBtn);
+  }
+}

@@ -1,3 +1,5 @@
+import { renderCalendarAccountsPanel } from "/static/js/components/views/settings/calendar-accounts-panel.js";
+
 class HlSettings extends HTMLElement {
   connectedCallback() {
     this.attachShadow({ mode: "open" });
@@ -25,6 +27,9 @@ class HlSettings extends HTMLElement {
         </button>
         <button class="nav__item" data-section="account">
           <span class="nav__icon">👤</span> Account
+        </button>
+        <button class="nav__item" data-section="calendar">
+          <span class="nav__icon">📅</span> Calendars
         </button>
         <button class="nav__item" data-section="notifications">
           <span class="nav__icon">🔔</span> Notifications
@@ -79,6 +84,13 @@ class HlSettings extends HTMLElement {
           <div class="section__subtitle">Manage your account details and preferences.</div>
         </div>
 
+        <!-- Calendar -->
+        <div class="section" id="section-calendar">
+          <div class="section__title">Calendar</div>
+          <div class="section__subtitle">Manage your connected calendars.</div>
+          <div id="calendar-accounts-panel"></div>
+        </div>
+
         <!-- Notifications (stub) -->
         <div class="section" id="section-notifications">
           <div class="section__title">Notifications</div>
@@ -94,6 +106,27 @@ class HlSettings extends HTMLElement {
       </div>
     `;
     this.shadowRoot.appendChild(wrapper);
+    // Populate the calendar accounts panel
+    renderCalendarAccountsPanel(
+      this.shadowRoot.querySelector("#calendar-accounts-panel"),
+    );
+
+    // Deep link: if we landed here via the Google OAuth redirect
+    // (#calendar-accounts), open the Calendar section instead of General
+    if (window.location.hash === "#calendar-accounts") {
+      this.shadowRoot
+        .querySelectorAll(".nav__item")
+        .forEach((b) => b.classList.remove("active"));
+      this.shadowRoot
+        .querySelector('.nav__item[data-section="calendar"]')
+        .classList.add("active");
+      this.shadowRoot
+        .querySelectorAll(".section")
+        .forEach((s) => s.classList.remove("active"));
+      this.shadowRoot
+        .getElementById("section-calendar")
+        .classList.add("active");
+    }
 
     // Nav switching
     this.shadowRoot.querySelectorAll(".nav__item").forEach((btn) => {
