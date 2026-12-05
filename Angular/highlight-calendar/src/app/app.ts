@@ -6,10 +6,11 @@ import { Button } from './base-components/button/button';
 import { DropDownOption, DropDown } from './base-components/drop-down/drop-down'
 import { Dialog } from './base-components/dialog/dialog';
 import { DayCard } from './complex/day-card/day-card';
+import { DateLabel } from './complex/date-label/date-label';
 
 
 @Component({
-  imports: [RouterOutlet, Button, Card, DropDown, Dialog, DayCard],
+  imports: [RouterOutlet, Button, Card, DropDown, Dialog, DayCard, DateLabel],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -37,4 +38,6 @@ export class App {
   today = new Date();
   otherDay = new Date(2026, 11, 25);
 
+
+  dateValue = signal(new Date());
 }

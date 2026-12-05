@@ -211,6 +211,13 @@
   <hl-day-card [date]="null" dim />
 </div>
 
+<div style="display: flex; gap: 12px;">
+  <hl-date-label mode="day" [(value)]="dateValue" />
+  <hl-date-label mode="week" [(value)]="dateValue" />
+  <hl-date-label mode="month" [(value)]="dateValue" />
+</div>
+<p>Date: {{ dateValue().toDateString() }}</p>
+
 <main class="main">
   <div class="content">
     <div class="left-side">
