@@ -1,11 +1,7 @@
-/* button.css — styles scoped inside the shadow DOM */
-/* Requires themes.css to be loaded on the host document, same as hl-drop-down */
-
 :host {
   display: inline-block;
   font-family: inherit;
 }
-
 .hl-button {
   display: flex;
   align-items: center;

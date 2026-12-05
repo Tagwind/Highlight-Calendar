@@ -1,0 +1,34 @@
+<div class="hl-drop-down"
+     [class.hl-drop-down--open]="isOpen()"
+     [class.hl-drop-down--dropup]="dropUp()"
+     (mouseenter)="onMouseEnter()" (mouseleave)="onMouseLeave()">
+  <div #trigger class="hl-drop-down__trigger" tabindex="0" role="combobox"
+       aria-haspopup="listbox" [attr.aria-expanded]="isOpen()"
+       (click)="toggle()" (keydown)="onTriggerKeydown($event)">
+    <span class="hl-drop-down__label" [class.hl-drop-down__label--placeholder]="!label()">
+      @if (triggerIcon(); as icon) {
+        <span class="hl-drop-down__trigger-icon">{{ icon }}</span>
+      }
+      {{ label() ?? placeholder() }}
+    </span>
+    <span class="hl-drop-down__arrow">▾</span>
+  </div>
+
+  <div #dropdown class="hl-drop-down__dropdown" role="listbox" [attr.aria-multiselectable]="multiple()">
+    <ul class="hl-drop-down__list" (keydown)="onListKeydown($event)">
+      @for (opt of options(); track opt.value) {
+        <li class="hl-drop-down__option" role="option" tabindex="-1"
+            [class.hl-drop-down__option--selected]="isSelected(opt.value)"
+            [class.hl-drop-down__option--disabled]="opt.disabled"
+            [attr.aria-selected]="isSelected(opt.value)"
+            (click)="select(opt)">
+          @if (opt.icon) { <span class="hl-drop-down__icon">{{ opt.icon }}</span> }
+          <span class="hl-drop-down__option-label">{{ opt.label }}</span>
+          @if (multiple()) {
+            <span class="hl-drop-down__check">{{ isSelected(opt.value) ? '✓' : '' }}</span>
+          }
+        </li>
+      }
+    </ul>
+  </div>
+</div>

@@ -184,6 +184,18 @@
   }
 </style>
 
+<hl-card>
+  <hl-button icon="trash" label="Delete" (click)="count.update(n => n + 1)" />
+  <hl-button icon="trash" (click)="count.update(n => n + 1)" />
+  <hl-button label="Connect" disabled (click)="count.update(n => n + 1)" />
+  <p>Clicks: {{ count() }}</p>
+</hl-card>
+
+<hl-drop-down [options]="views" [(value)]="view" />
+<p>View: {{ view() }}</p>
+<hl-drop-down [options]="fruits" [(value)]="picked" multiple placeholder="Choose items..." />
+<p>Picked: {{ picked() }}</p>
+
 <main class="main">
   <div class="content">
     <div class="left-side">

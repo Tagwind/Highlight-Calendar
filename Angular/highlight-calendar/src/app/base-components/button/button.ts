@@ -5,7 +5,8 @@ import { Icon } from "../../icon";
   selector: 'hl-button',
   imports: [Icon],
   templateUrl: './button.html',
-  styleUrl: './button.css',
+  styleUrl: './button.scss',
+  host: { '[style.pointer-events]': 'disabled() ? "none" : null' },
 })
 export class Button {
   icon = input<string>();

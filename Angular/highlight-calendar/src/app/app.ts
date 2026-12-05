@@ -1,12 +1,33 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { ThemeService } from './services/theme.service';
+import { Card } from './base-components/card/card';
+import { Button } from './base-components/button/button';
+import { DropDownOption, DropDown } from './base-components/drop-down/drop-down'
+
 
 @Component({
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, Button, Card, DropDown],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
 })
 export class App {
   protected readonly title = signal('highlight-calendar');
+  private theme = inject(ThemeService);
+  count = signal(0);
+
+
+
+  //drop down test
+  views: DropDownOption[] = [
+    { value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' },
+  ];
+  fruits: DropDownOption[] = [
+    { value: '1', label: 'Apple', icon: '🍎' }, { value: '2', label: 'Banana', icon: '🍌' },
+    { value: '3', label: 'Grapes', icon: '🍇', disabled: true }, { value: '4', label: 'Pear' },
+  ];
+  view = signal<string | string[] | null>('month');
+  picked = signal<string | string[] | null>(null);
+
 }

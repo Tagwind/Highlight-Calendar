@@ -1,0 +1,214 @@
+/* hl-drop-down.css — styles scoped inside the shadow DOM */
+/* Requires themes.css to be loaded on the host document  */
+
+:host {
+  display: inline-block;
+  position: relative;
+  font-family: inherit;
+  width: 100%;
+}
+
+:host(.hl-disabled) .hl-drop-down {
+  opacity: 0.5;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* ── Container ─────────────────────────────────────────────────────────────── */
+
+.hl-drop-down {
+  position: relative;
+  width: 100%;
+  user-select: none;
+}
+
+/* ── Trigger button ─────────────────────────────────────────────────────────── */
+
+.hl-drop-down__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  min-height: 40px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+  touch-action: manipulation;
+}
+
+.hl-drop-down__trigger:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--border-subtle);
+}
+
+.hl-drop-down__trigger:hover,
+.hl-drop-down--open .hl-drop-down__trigger {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.hl-drop-down__trigger:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* ── Label & placeholder ────────────────────────────────────────────────────── */
+
+.hl-drop-down__label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hl-drop-down__label--placeholder {
+  color: var(--text-placeholder);
+}
+
+.hl-drop-down__trigger-icon {
+  font-size: 1.1em;
+  line-height: 1;
+}
+
+/* ── Arrow ──────────────────────────────────────────────────────────────────── */
+
+.hl-drop-down__arrow {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  transition: transform 0.2s ease;
+  line-height: 1;
+}
+
+.hl-drop-down--open .hl-drop-down__arrow {
+  transform: rotate(180deg);
+}
+
+/* ── Dropdown panel ─────────────────────────────────────────────────────────── */
+
+.hl-drop-down__dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 9999;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+
+  opacity: 0;
+  transform: translateY(-6px) scaleY(0.97);
+  transform-origin: top center;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+
+.hl-drop-down--dropup .hl-drop-down__dropdown {
+  top: auto;
+  bottom: calc(100% + 4px);
+  transform-origin: bottom center;
+  transform: translateY(6px) scaleY(0.97);
+}
+
+.hl-drop-down--open .hl-drop-down__dropdown {
+  opacity: 1;
+  transform: translateY(0) scaleY(1);
+  pointer-events: all;
+}
+
+/* ── Option list ────────────────────────────────────────────────────────────── */
+
+.hl-drop-down__list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+.hl-drop-down__list::-webkit-scrollbar {
+  width: 6px;
+}
+.hl-drop-down__list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.hl-drop-down__list::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 3px;
+}
+
+/* ── Individual option ──────────────────────────────────────────────────────── */
+
+.hl-drop-down__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: calc(var(--radius-md) - 2px);
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  transition: background 0.1s ease, color 0.1s ease;
+  outline: none;
+}
+
+.hl-drop-down__option:hover,
+.hl-drop-down__option:focus-visible {
+  background: var(--accent-ring);
+  color: var(--accent);
+}
+
+.hl-drop-down__option--selected {
+  background: var(--accent-ring);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hl-drop-down__option--disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* ── Icon & check ───────────────────────────────────────────────────────────── */
+
+.hl-drop-down__icon {
+  font-size: 1.1em;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.hl-drop-down__option-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hl-drop-down__check {
+  margin-left: auto;
+  font-size: 0.85em;
+  color: var(--accent);
+  min-width: 16px;
+  text-align: center;
+  font-weight: 700;
+  flex-shrink: 0;
+}
