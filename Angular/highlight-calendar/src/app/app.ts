@@ -5,10 +5,11 @@ import { Card } from './base-components/card/card';
 import { Button } from './base-components/button/button';
 import { DropDownOption, DropDown } from './base-components/drop-down/drop-down'
 import { Dialog } from './base-components/dialog/dialog';
+import { DayCard } from './complex/day-card/day-card';
 
 
 @Component({
-  imports: [RouterOutlet, Button, Card, DropDown, Dialog],
+  imports: [RouterOutlet, Button, Card, DropDown, Dialog, DayCard],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -32,5 +33,8 @@ export class App {
   picked = signal<string | string[] | null>(null);
 
   dialogOpen = signal(false);
+
+  today = new Date();
+  otherDay = new Date(2026, 11, 25);
 
 }

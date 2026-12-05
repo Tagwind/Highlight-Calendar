@@ -205,6 +205,12 @@
 </hl-dialog>
 <p>Open: {{ dialogOpen() }}</p>
 
+<div style="display: grid; grid-template-columns: repeat(3, 140px); gap: 8px; height: 140px;">
+  <hl-day-card [date]="today"><div>Meeting</div></hl-day-card>
+  <hl-day-card [date]="otherDay" dim />
+  <hl-day-card [date]="null" dim />
+</div>
+
 <main class="main">
   <div class="content">
     <div class="left-side">
