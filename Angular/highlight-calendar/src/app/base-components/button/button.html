@@ -1,0 +1,5 @@
+<button class="hl-button" type="button" [disabled]="disabled()"
+        [class.hl-button--icon-only]="icon() && !label()">
+  @if (icon()) { <hl-icon [name]="icon()!" /> }
+  @if (label()) { <span>{{ label() }}</span> }
+</button>

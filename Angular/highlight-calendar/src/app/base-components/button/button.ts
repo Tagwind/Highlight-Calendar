@@ -1,0 +1,14 @@
+import { booleanAttribute, Component, input } from "@angular/core";
+import { Icon } from "../../icon";
+
+@Component({
+  selector: 'hl-button',
+  imports: [Icon],
+  templateUrl: './button.html',
+  styleUrl: './button.css',
+})
+export class Button {
+  icon = input<string>();
+  label = input('');
+  disabled = input(false, { transform: booleanAttribute });
+}

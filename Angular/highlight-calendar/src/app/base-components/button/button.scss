@@ -1,0 +1,75 @@
+/* button.css — styles scoped inside the shadow DOM */
+/* Requires themes.css to be loaded on the host document, same as hl-drop-down */
+
+:host {
+  display: inline-block;
+  font-family: inherit;
+}
+
+.hl-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  min-height: 40px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+  touch-action: manipulation;
+}
+
+.hl-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.hl-button:focus {
+  outline: none;
+}
+
+.hl-button:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.hl-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Icon-only variant: square-ish, tighter padding, no label gap */
+.hl-button--icon-only {
+  padding: 8px;
+  width: 40px;
+}
+
+.hl-button__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 1.1em;
+  line-height: 1;
+}
+
+.hl-button__icon svg {
+  width: 1.1em;
+  height: 1.1em;
+  stroke: currentColor;
+}
+
+.hl-button__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
