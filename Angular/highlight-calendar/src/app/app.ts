@@ -7,10 +7,12 @@ import { DropDownOption, DropDown } from './base-components/drop-down/drop-down'
 import { Dialog } from './base-components/dialog/dialog';
 import { DayCard } from './complex/day-card/day-card';
 import { DateLabel } from './complex/date-label/date-label';
+import { HeaderBar } from './complex/header-bar/header-bar';
+import { CalendarState } from './services/calendar-state';
 
 
 @Component({
-  imports: [RouterOutlet, Button, Card, DropDown, Dialog, DayCard, DateLabel],
+  imports: [RouterOutlet, Button, Card, DropDown, Dialog, DayCard, DateLabel, HeaderBar],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -40,4 +42,6 @@ export class App {
 
 
   dateValue = signal(new Date());
+
+  state = inject(CalendarState);
 }
