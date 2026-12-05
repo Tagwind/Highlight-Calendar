@@ -1,0 +1,119 @@
+/* connect-calendar-wizard.css — styles scoped inside the shadow DOM */
+
+:host {
+  display: block;
+  font-family: inherit;
+}
+
+/* ── Step 1: provider grid ─────────────────────────────────────────────── */
+
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+/* hl-button lives in its own shadow DOM, so we reach its inner button via
+   the exposed part="button" to show a selected state from outside */
+hl-button[selected]::part(button) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+@keyframes provider-grid-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.provider-grid--shake {
+  animation: provider-grid-shake 0.4s ease;
+}
+
+/* ── Step 2: sync direction options ────────────────────────────────────── */
+
+.sync-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sync-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sync-option:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.sync-option input[type="radio"] {
+  margin-top: 3px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+.sync-option__title {
+  font-weight: 600;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+}
+
+.sync-option__desc {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  margin-top: 2px;
+}
+
+/* ── Step 3: calendar picker ───────────────────────────────────────────── */
+
+.calendar-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.calendar-picker__all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.calendar-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.calendar-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.calendar-picker__row input[type="checkbox"],
+.calendar-picker__all input[type="checkbox"] {
+  accent-color: var(--accent);
+}

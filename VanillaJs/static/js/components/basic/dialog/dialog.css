@@ -1,0 +1,28 @@
+/* dialog.css — styles scoped inside the shadow DOM */
+
+/* The <dialog> element itself: strip its default border/background so only
+   our own .hl-dialog__panel is visible. Leave position/margin alone — the
+   native UA stylesheet is what centers it (position: fixed; inset: 0; margin: auto). */
+.hl-dialog {
+  border: none;
+  padding: 0;
+  background: transparent;
+  max-width: 90vw;
+  max-height: 90vh;
+}
+
+.hl-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(2px);
+}
+
+.hl-dialog__panel {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  max-width: 90vw;
+  max-height: 90vh;
+  overflow-y: auto;
+}
