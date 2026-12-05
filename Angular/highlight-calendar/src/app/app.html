@@ -196,6 +196,15 @@
 <hl-drop-down [options]="fruits" [(value)]="picked" multiple placeholder="Choose items..." />
 <p>Picked: {{ picked() }}</p>
 
+<hl-button label="Open dialog" (click)="dialogOpen.set(true)" />
+<hl-dialog [(open)]="dialogOpen">
+  <div style="padding: 16px">
+    <p>Hello from the dialog.</p>
+    <hl-button label="Close" (click)="dialogOpen.set(false)" />
+  </div>
+</hl-dialog>
+<p>Open: {{ dialogOpen() }}</p>
+
 <main class="main">
   <div class="content">
     <div class="left-side">

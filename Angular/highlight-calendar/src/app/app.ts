@@ -4,10 +4,11 @@ import { ThemeService } from './services/theme.service';
 import { Card } from './base-components/card/card';
 import { Button } from './base-components/button/button';
 import { DropDownOption, DropDown } from './base-components/drop-down/drop-down'
+import { Dialog } from './base-components/dialog/dialog';
 
 
 @Component({
-  imports: [RouterOutlet, Button, Card, DropDown],
+  imports: [RouterOutlet, Button, Card, DropDown, Dialog],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -29,5 +30,7 @@ export class App {
   ];
   view = signal<string | string[] | null>('month');
   picked = signal<string | string[] | null>(null);
+
+  dialogOpen = signal(false);
 
 }
