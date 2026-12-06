@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { weekRange } from '../utils/date-utils';
+import { sameDay, stripTime, weekRange } from '../utils/date-utils';
 
 export type ViewMode = 'month' | 'week' | 'day';
 
@@ -7,6 +7,12 @@ export type ViewMode = 'month' | 'week' | 'day';
 export class CalendarState {
   readonly view = signal<ViewMode>('month');
   readonly date = signal<Date>(new Date());
+  readonly today = signal(stripTime(new Date()), { equal: sameDay });
+
+  constructor() {
+    // keeps "today" right on a kiosk that stays open past midnight
+    setInterval(() => this.today.set(stripTime(new Date())), 60_000);
+  }
 
   // Switching views snaps to today if we're in the current month,
   // otherwise to the 1st of the browsed month (same rule as the original)

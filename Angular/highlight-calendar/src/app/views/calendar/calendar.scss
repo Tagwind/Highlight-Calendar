@@ -1,0 +1,154 @@
+:host { 
+    display: flex; flex-direction: column; flex: 1; min-height: 0; 
+}
+.time-column { 
+    position: relative; 
+}
+.event-block { 
+    position: absolute; left: 2px; right: 2px; 
+}
+
+.calendar-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.calendar-grid {
+    display: grid;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  transition: grid-template-rows 0.2s ease;
+}
+
+/* Month layout */
+.calendar-grid.month-view {
+  grid-template-columns: repeat(7, 1fr);
+}
+
+/* Week layout */
+/* Day layout */
+.calendar-grid.week-view,
+.calendar-grid.day-view {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  gap: 0;
+}
+
+/* Time-based layout (week + day) */
+.time-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden; /* keeps children inside the rounded corners */
+}
+
+.time-header {
+  display: grid;
+  grid-template-columns: 60px repeat(var(--day-cols, 7), 1fr);
+  gap: 8px;
+  padding-bottom: 4px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.time-corner {
+  /* empty spacer to align with gutter */
+}
+
+.time-body {
+  display: grid;
+  grid-template-columns: 60px repeat(var(--day-cols, 7), 1fr);
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.time-gutter {
+  display: flex;
+  flex-direction: column;
+}
+
+.time-label {
+  height: 60px;
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  text-align: right;
+  padding-right: 8px;
+  padding-top: 4px;
+  flex-shrink: 0;
+}
+
+.time-column {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.time-slot {
+  height: 60px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.day-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0;
+  gap: 4px;
+}
+
+.day-chip__name {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.day-chip__number {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  width: 2em;
+  height: 2em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.day-chip__number--today {
+  background: var(--accent);
+  color: var(--bg-surface);
+}
+
+.event-chip {
+  background: var(--event-color, var(--accent));
+  color: white;
+  font-size: 0.75rem;
+  padding: 2px 6px;
+  border-radius: var(--radius-md);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-block {
+  background: var(--event-color, var(--accent));
+  color: white;
+  font-size: 0.75rem;
+  padding: 2px 4px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-sizing: border-box;
+}

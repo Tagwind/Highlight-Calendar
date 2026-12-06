@@ -3,6 +3,11 @@ body { font-family: system-ui, sans-serif; color: var(--text-primary); backgroun
 html { box-sizing: border-box; }
 hl-icon svg { width: var(--icon-size, 16px); height: var(--icon-size, 16px); stroke: currentColor; fill: none; }
 
+body, html {
+  height: 100%;
+  margin: 0;
+}
+
 :root {
   /* COLORS */
   --bg-app: #f7f7f7;

@@ -1,5 +1,7 @@
-import { Component, booleanAttribute, computed, input } from '@angular/core';
+import { Component, booleanAttribute, computed, inject, input } from '@angular/core';
 import { Card } from '../../base-components/card/card';
+import { CalendarState } from '../../services/calendar-state';
+import { sameDay } from '../../utils/date-utils';
 
 @Component({
   selector: 'hl-day-card',
@@ -12,12 +14,10 @@ export class DayCard {
   date = input<Date | null>(null);
   dim = input(false, { transform: booleanAttribute });
 
+  private state = inject(CalendarState);
+
   protected isToday = computed(() => {
     const d = this.date();
-    if (!d) return false;
-    const t = new Date();
-    return d.getDate() === t.getDate()
-      && d.getMonth() === t.getMonth()
-      && d.getFullYear() === t.getFullYear();
+    return !!d && sameDay(d, this.state.today());
   });
 }
