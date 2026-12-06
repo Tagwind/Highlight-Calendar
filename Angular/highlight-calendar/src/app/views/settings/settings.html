@@ -1,0 +1,62 @@
+<nav class="nav">
+  <div class="nav__title">Settings</div>
+  @for (s of sections; track s.id) {
+    <button class="nav__item" [class.active]="section() === s.id" (click)="section.set(s.id)">
+      <span class="nav__icon">{{ s.icon }}</span> {{ s.label }}
+    </button>
+  }
+</nav>
+
+<div class="content">
+  @switch (section()) {
+    @case ('general') {
+      <div class="section active">
+        <div class="section__title">General</div>
+        <div class="section__subtitle">Manage your app preferences and appearance.</div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-row__label">Theme</div>
+            <div class="setting-row__desc">Choose a color theme for the entire application.</div>
+          </div>
+          <div class="theme-options">
+            @for (t of themes; track t.value) {
+              <label class="theme-option" [class.selected]="themeService.theme() === t.value"
+                     (click)="themeService.theme.set(t.value)">
+                <div class="theme-option__swatch" [class]="'swatch--' + t.value">
+                  <div class="theme-option__swatch-nav"></div>
+                  <div class="theme-option__swatch-main"></div>
+                </div>
+                <span class="theme-option__name">{{ t.label }}</span>
+              </label>
+            }
+          </div>
+        </div>
+      </div>
+    }
+    @case ('profiles') {
+      <div class="section active">
+        <div class="section__title">Profiles</div>
+        <div class="section__subtitle">Manage your profile details and preferences.</div>
+      </div>
+    }
+    @case ('calendar') {
+      <div class="section active">
+        <div class="section__title">Calendar</div>
+        <div class="section__subtitle">Manage your connected calendars.</div>
+        <hl-calendar-accounts-panel />
+      </div>
+    }
+    @case ('notifications') {
+      <div class="section active">
+        <div class="section__title">Notifications</div>
+        <div class="section__subtitle">Control how and when you receive notifications.</div>
+      </div>
+    }
+    @case ('privacy') {
+      <div class="section active">
+        <div class="section__title">Privacy</div>
+        <div class="section__subtitle">Manage your privacy and data settings.</div>
+      </div>
+    }
+  }
+</div>

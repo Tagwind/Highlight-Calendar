@@ -1,0 +1,45 @@
+<h2 class="settings-panel-heading">Connected Calendars</h2>
+
+<div class="auto-sync-row">
+  <label class="auto-sync-label">
+    <input type="checkbox" #sync class="auto-sync-checkbox"
+           [checked]="autoSync()" (change)="onAutoSyncChange(sync)" />
+    Automatically sync calendars every 2 minutes
+  </label>
+</div>
+
+<div class="calendar-account-list">
+  @if (accounts.hasValue()) {
+    @for (account of accounts.value(); track account.id) {
+      <div class="calendar-account-card">
+        <div class="calendar-account-header">
+          <span class="calendar-account-email">{{ providerLabel(account.provider) }} — {{ account.email }}</span>
+          <button class="calendar-disconnect-btn" type="button"
+                  [attr.aria-label]="'Disconnect ' + account.email" (click)="disconnect(account)">
+            <hl-icon name="trash" />
+          </button>
+        </div>
+        <ul class="calendar-toggle-list">
+          @for (cal of account.calendars; track cal.id) {
+            <li class="calendar-toggle-row">
+              @if (cal.color) { <span class="calendar-color-swatch" [style.background-color]="cal.color"></span> }
+              <span class="calendar-toggle-name">{{ cal.summary || cal.calendar_id }}</span>
+              <input type="checkbox" class="calendar-toggle-checkbox"
+                     [checked]="!!cal.sync_enabled" (change)="toggleCalendar(cal)" />
+            </li>
+          }
+        </ul>
+      </div>
+    } @empty {
+      <p class="calendar-empty-state">No calendars connected yet.</p>
+    }
+  } @else if (accounts.error()) {
+    <p class="calendar-empty-state">Couldn't load calendars.</p>
+  }
+</div>
+
+@if (wizardOpen()) {
+  <!-- placeholder until we convert the connect wizard (next step) -->
+  <p class="calendar-empty-state">Connect wizard goes here.</p>
+}
+<hl-button label="Connect a calendar" (click)="wizardOpen.set(true)" />
