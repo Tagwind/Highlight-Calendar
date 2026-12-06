@@ -1,0 +1,50 @@
+<hl-dialog [open]="true" (closed)="closed.emit()">
+  <hl-wizard (cancelled)="closed.emit()" (completed)="finish()">
+
+    <hl-wizard-step stepId="provider" heading="Choose a calendar to connect" [beforeAdvance]="requireProvider">
+      <div class="provider-grid" [class.provider-grid--shake]="shake()">
+        @for (p of providers; track p.key) {
+          <hl-button [label]="p.label" [icon]="p.icon"
+                     [selected]="provider() === p.key" (click)="provider.set(p.key)" />
+        }
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="sync-options" heading="Sync options" [beforeAdvance]="startOAuth">
+      <div class="sync-options">
+        <label class="sync-option">
+          <input type="radio" name="sync-direction" [checked]="direction() === 'pull'" (change)="direction.set('pull')">
+          <div>
+            <div class="sync-option__title">One-way sync</div>
+            <div class="sync-option__desc">Import events from this calendar. Changes made here won't be sent back.</div>
+          </div>
+        </label>
+        <label class="sync-option">
+          <input type="radio" name="sync-direction" [checked]="direction() === 'two_way'" (change)="direction.set('two_way')">
+          <div>
+            <div class="sync-option__title">Two-way sync</div>
+            <div class="sync-option__desc">Import events, and also send changes made here back to this calendar. (Coming soon — selecting this saves your preference now.)</div>
+          </div>
+        </label>
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="pick-calendars" heading="Which calendars should sync?" finalLabel="Finish">
+      <div class="calendar-picker">
+        <label class="calendar-picker__all">
+          <input type="checkbox" #all [checked]="allChecked()" (change)="setAll(all.checked)">
+          <strong>All calendars</strong>
+        </label>
+        <div class="calendar-picker__list">
+          @for (c of calendars(); track c.id) {
+            <label class="calendar-picker__row">
+              <input type="checkbox" #box [checked]="c.enabled" (change)="setOne(c.id, box.checked)">
+              <span>{{ c.name }}</span>
+            </label>
+          }
+        </div>
+      </div>
+    </hl-wizard-step>
+
+  </hl-wizard>
+</hl-dialog>

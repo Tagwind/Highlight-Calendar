@@ -1,0 +1,14 @@
+<div class="hl-wizard">
+  <div class="hl-wizard__header">
+    <div class="hl-wizard__title">{{ current()?.heading() }}</div>
+    <div class="hl-wizard__progress">{{ index() + 1 }} / {{ steps().length }}</div>
+  </div>
+  <div class="hl-wizard__body"><ng-content /></div>
+  <div class="hl-wizard__footer">
+    <hl-button label="Cancel" (click)="cancelled.emit()" />
+    <div class="hl-wizard__footer-right">
+      <hl-button label="Back" [disabled]="index() === 0" (click)="back()" />
+      <hl-button [label]="nextLabel()" (click)="next()" />
+    </div>
+  </div>
+</div>

@@ -12,4 +12,5 @@ export class Button {
   icon = input<string>();
   label = input('');
   disabled = input(false, { transform: booleanAttribute });
+  selected = input(false, { transform: booleanAttribute });
 }

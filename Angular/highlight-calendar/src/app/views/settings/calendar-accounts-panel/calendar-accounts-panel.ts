@@ -2,6 +2,7 @@ import { Component, inject, resource, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Button } from '../../../base-components/button/button';
 import { Icon } from '../../../icon';
+import { ConnectCalendarWizard } from '../../../complex/wizards/connect-calendar-wizard/connect-calendar-wizard';
 
 interface SyncedCalendar { id: number; calendar_id: string; summary?: string; color?: string; sync_enabled: boolean | number; }
 interface Account { id: number; provider: string; email: string; calendars: SyncedCalendar[]; }
@@ -10,7 +11,7 @@ const PROVIDER_LABELS: Record<string, string> = { google: 'Google Calendar' };
 
 @Component({
   selector: 'hl-calendar-accounts-panel',
-  imports: [Button, Icon],
+  imports: [Button, Icon, ConnectCalendarWizard],
   templateUrl: './calendar-accounts-panel.html',
   styleUrl: './calendar-accounts-panel.scss',
 })
@@ -28,6 +29,11 @@ export class CalendarAccountsPanel {
       return res.json();
     },
   });
+
+  protected onWizardFinished() {
+    this.wizardOpen.set(false);
+    this.accounts.reload();
+  }
 
   constructor() { this.loadAutoSync(); }
 

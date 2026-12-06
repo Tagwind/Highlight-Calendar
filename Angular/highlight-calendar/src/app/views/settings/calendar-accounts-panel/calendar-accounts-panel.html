@@ -39,7 +39,7 @@
 </div>
 
 @if (wizardOpen()) {
-  <!-- placeholder until we convert the connect wizard (next step) -->
-  <p class="calendar-empty-state">Connect wizard goes here.</p>
+  <hl-connect-calendar-wizard (closed)="wizardOpen.set(false)" (finished)="onWizardFinished()" />
 }
+
 <hl-button label="Connect a calendar" (click)="wizardOpen.set(true)" />
