@@ -42,4 +42,8 @@
   <hl-connect-calendar-wizard (closed)="wizardOpen.set(false)" (finished)="onWizardFinished()" />
 }
 
-<hl-button label="Connect a calendar" (click)="wizardOpen.set(true)" />
+<div class="calendar-actions">
+  <hl-button label="Connect a calendar" (click)="wizardOpen.set(true)" />
+  <hl-button [label]="syncing() ? 'Syncing…' : 'Sync now'" [disabled]="syncing()" (click)="syncNow()" />
+</div>
+@if (syncResult(); as msg) { <p class="calendar-empty-state" role="status">{{ msg }}</p> }

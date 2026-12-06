@@ -93,6 +93,7 @@ export class ConnectCalendarWizard implements AfterViewInit {
         body: JSON.stringify({ enabled: c.enabled }),
       })));
     sessionStorage.removeItem(STORAGE_KEY);
+    fetch('/api/calendar/sync', { method: 'POST' }).catch(() => {});
     this.finished.emit();
   }
 }

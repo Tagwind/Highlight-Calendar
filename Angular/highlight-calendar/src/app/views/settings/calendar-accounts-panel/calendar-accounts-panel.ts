@@ -16,6 +16,27 @@ const PROVIDER_LABELS: Record<string, string> = { google: 'Google Calendar' };
   styleUrl: './calendar-accounts-panel.scss',
 })
 export class CalendarAccountsPanel {
+  protected syncing = signal(false);
+  protected syncResult = signal<string | null>(null);
+
+  protected async syncNow() {
+    this.syncing.set(true);
+    this.syncResult.set(null);
+    try {
+      const res = await fetch('/api/calendar/sync', { method: 'POST' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const { imported, errors } = (await res.json()) as { imported: number; errors: string[] };
+      this.syncResult.set(errors.length
+        ? `Synced ${imported} events, with ${errors.length} error(s): ${errors.join('; ')}`
+        : `Synced ${imported} events.`);
+    } catch (err) {
+      console.error('Sync failed:', err);
+      this.syncResult.set('Sync failed. Check the Flask log.');
+    } finally {
+      this.syncing.set(false);
+    }
+  }
+
   // Returning from Google's OAuth redirect? Open the wizard straight away
   protected wizardOpen = signal(
     inject(ActivatedRoute).snapshot.fragment?.startsWith('connect-wizard=') ?? false);

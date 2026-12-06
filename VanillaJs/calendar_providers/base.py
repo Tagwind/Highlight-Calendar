@@ -42,7 +42,7 @@ class CalendarProvider(ABC):
         ...
 
     @abstractmethod
-    def list_events(self, access_token: str, calendar_id: str, time_min: str) -> list[dict]:
+    def list_events(self, access_token: str, calendar_id: str, time_min: str, time_max: str | None = None) -> list[dict]:
         """Returns [{"event_id", "title", "start", "end"}, ...]."""
         ...
 

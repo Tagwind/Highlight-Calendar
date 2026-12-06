@@ -70,22 +70,32 @@ class GoogleCalendarProvider(CalendarProvider):
             for c in resp.get("items", [])
         ]
 
-    def list_events(self, access_token: str, calendar_id: str, time_min: str) -> list[dict]:
-        resp = requests.get(
-            f"https://www.googleapis.com/calendar/v3/calendars/{requests.utils.quote(calendar_id)}/events",
-            headers={"Authorization": f"Bearer {access_token}"},
-            params={"singleEvents": "true", "orderBy": "startTime", "timeMin": time_min},
-        ).json()
+    def list_events(self, access_token: str, calendar_id: str, time_min: str, time_max: str | None = None) -> list[dict]:
+        url = f"https://www.googleapis.com/calendar/v3/calendars/{requests.utils.quote(calendar_id)}/events"
+        params = {"singleEvents": "true", "orderBy": "startTime", "timeMin": time_min, "maxResults": 250}
+        if time_max:
+            params["timeMax"] = time_max
+
         events = []
-        for ev in resp.get("items", []):
-            start = ev.get("start", {}).get("dateTime") or ev.get("start", {}).get("date")
-            end = ev.get("end", {}).get("dateTime") or ev.get("end", {}).get("date")
-            events.append({
-                "event_id": ev["id"],
-                "title": ev.get("summary", "(no title)"),
-                "start": start,
-                "end": end,
-            })
+        while True:
+            resp = requests.get(url, headers={"Authorization": f"Bearer {access_token}"}, params=params)
+            data = resp.json()
+            if resp.status_code != 200:
+                # surface API problems instead of silently syncing nothing
+                raise RuntimeError(data.get("error", {}).get("message", f"HTTP {resp.status_code}"))
+            for ev in data.get("items", []):
+                start = ev.get("start", {}).get("dateTime") or ev.get("start", {}).get("date")
+                end = ev.get("end", {}).get("dateTime") or ev.get("end", {}).get("date")
+                events.append({
+                    "event_id": ev["id"],
+                    "title": ev.get("summary", "(no title)"),
+                    "start": start,
+                    "end": end,
+                })
+            page = data.get("nextPageToken")
+            if not page:
+                break
+            params["pageToken"] = page
         return events
 
     def revoke_access(self, refresh_token: str) -> bool:

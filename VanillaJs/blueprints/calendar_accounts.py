@@ -228,6 +228,7 @@ def run_sync():
     # any event that already ended earlier today (e.g. a 9am meeting synced
     # at 2pm) gets silently excluded by Google's timeMin filter.
     time_min = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    time_max = (datetime.now(timezone.utc) + timedelta(days=366)).isoformat()
 
     for account in accounts:
         provider = get_provider(account["provider"])
@@ -245,7 +246,7 @@ def run_sync():
 
         for cal in calendars:
             try:
-                events = provider.list_events(access_token, cal["calendar_id"], time_min)
+                events = provider.list_events(access_token, cal["calendar_id"], time_min, time_max)
             except Exception as e:
                 logger.warning("Sync: fetching events failed for calendar %s: %s", cal["calendar_id"], e)
                 errors.append(f"{cal['calendar_id']}: {e}")

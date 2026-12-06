@@ -3,7 +3,7 @@ load_dotenv()
 
 import atexit
 import logging
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, send_from_directory, abort
 import os
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -23,11 +23,23 @@ app.register_blueprint(settings_bp)
 with app.app_context():
     init_db()  # creates calendar_accounts / synced_calendars / events / app_settings tables if missing
 
+FRONTEND_DIR = os.path.join(app.root_path, "frontend")
+print("FRONTEND_DIR:", FRONTEND_DIR, "| index.html exists:", os.path.isfile(os.path.join(FRONTEND_DIR, "index.html")))
 
-@app.route('/')
+# The old vanilla UI stays reachable for side-by-side comparison
+@app.route('/legacy')
 def shell():
     return render_template('index.html.jinja')
 
+# Angular app: real files are served as-is, everything else is an Angular route
+@app.route("/", defaults={"path": ""})
+@app.route("/<path:path>")
+def spa(path):
+    if path.startswith(("api/", "auth/")):
+        abort(404)
+    if path and os.path.isfile(os.path.join(FRONTEND_DIR, path)):
+        return send_from_directory(FRONTEND_DIR, path)
+    return send_from_directory(FRONTEND_DIR, "index.html")
 
 @app.route('/view/calendar')
 def view_calendar():
