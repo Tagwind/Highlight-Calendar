@@ -43,4 +43,9 @@ export class CalendarState {
   pick(d: Date) {
     this.date.set(this.view() === 'week' ? weekRange(d).start : d);
   }
+
+  openDay(date: Date) {
+    this.view.set('day');
+    this.date.set(stripTime(date));
+  }
 }

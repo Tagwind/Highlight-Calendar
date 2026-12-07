@@ -16,6 +16,13 @@
 :host {
   display: block;
   height: 100%;
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  transition: box-shadow 0.15s ease;
+}
+
+:host(:hover) {
+  box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
 .day-header {

@@ -3,7 +3,7 @@
     @switch (state.view()) {
       @case ('month') {
         @for (cell of monthCells(); track cell.date.getTime()) {
-          <hl-day-card [date]="cell.date" [dim]="cell.dim">
+          <hl-day-card [date]="cell.date" [dim]="cell.dim" (click)="state.openDay(cell.date)">
             @for (item of cell.events; track $index) {
                 <div class="event-chip" [style.--event-color]="item.ev.color || 'var(--accent)'">
                     <span class="event-chip__title">{{ item.ev.title }}</span>
