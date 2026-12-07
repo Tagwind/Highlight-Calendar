@@ -12,6 +12,7 @@ const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute
 const GRID_GAP = 8;      // must match .calendar-grid gap
 const CELL_CHROME = 62;  // day card padding + date header + spacing, in px
 const CHIP_HEIGHT = 22;  // one event chip including its margin, in px
+const MIN_BLOCK_MIN = 15; // shortest a block is drawn, in minutes
 
 @Component({
   selector: 'hl-calendar',
@@ -162,12 +163,50 @@ export class Calendar {
 
   private blocksFor(date: Date, events: CalendarEvent[]) {
     const dayStart = stripTime(date).getTime();
-    return events.map(ev => {
-      const startMin = Math.max(0, (parseEventDate(ev.start).getTime() - dayStart) / 60000);
-      const endMin = Math.min(24 * 60, (parseEventDate(ev.end).getTime() - dayStart) / 60000);
-      const duration = Math.max(15, endMin - startMin);
-      return { ev, top: (startMin / 60) * HOUR_HEIGHT, height: (duration / 60) * HOUR_HEIGHT };
-    });
+
+    const items = events
+      .map(ev => {
+        const startMin = Math.max(0, (parseEventDate(ev.start).getTime() - dayStart) / 60000);
+        const endMin = Math.min(24 * 60, (parseEventDate(ev.end).getTime() - dayStart) / 60000);
+        // Overlap is judged on the drawn size, so a 5-minute event drawn at 15 minutes still counts
+        const drawnEnd = Math.min(24 * 60, startMin + Math.max(MIN_BLOCK_MIN, endMin - startMin));
+        return { ev, startMin, endMin: drawnEnd, col: 0, cols: 1 };
+      })
+      .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+
+    // Group events that overlap, directly or through a chain of overlaps
+    let cluster: typeof items = [];
+    let clusterEnd = -1;
+
+    const layoutCluster = () => {
+      const columnEnds: number[] = []; // when each sub-column becomes free
+      for (const item of cluster) {
+        let col = columnEnds.findIndex(end => end <= item.startMin);
+        if (col === -1) col = columnEnds.length;
+        columnEnds[col] = item.endMin;
+        item.col = col;
+      }
+      for (const item of cluster) item.cols = columnEnds.length;
+    };
+
+    for (const item of items) {
+      if (cluster.length && item.startMin >= clusterEnd) {
+        layoutCluster();
+        cluster = [];
+        clusterEnd = -1;
+      }
+      cluster.push(item);
+      clusterEnd = Math.max(clusterEnd, item.endMin);
+    }
+    if (cluster.length) layoutCluster();
+
+    return items.map(({ ev, startMin, endMin, col, cols }) => ({
+      ev,
+      top: (startMin / 60) * HOUR_HEIGHT,
+      height: ((endMin - startMin) / 60) * HOUR_HEIGHT,
+      left: (col / cols) * 100,
+      width: 100 / cols,
+    }));
   }
 
   private clock(d: Date) {

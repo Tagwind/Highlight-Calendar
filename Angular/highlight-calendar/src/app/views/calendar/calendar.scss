@@ -4,9 +4,6 @@
 .time-column { 
     position: relative; 
 }
-.event-block { 
-    position: absolute; left: 2px; right: 2px; 
-}
 
 .calendar-view {
   display: flex;
@@ -178,6 +175,8 @@
   border-radius: var(--radius-md);
   overflow: hidden;
   box-sizing: border-box;
+  position: absolute;
+  border: 1px solid var(--bg-surface);
 }
 
 .time-allday {

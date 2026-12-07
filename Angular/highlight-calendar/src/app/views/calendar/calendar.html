@@ -50,8 +50,11 @@
                 @for (h of hours; track h) { <div class="time-slot"></div> }
                 @for (b of col.blocks; track $index) {
                   <div class="event-block"
-                       [style.top.px]="b.top" [style.height.px]="b.height"
-                       [style.--event-color]="b.ev.color || 'var(--accent)'">{{ b.ev.title }}</div>
+                    [style.top.px]="b.top" [style.height.px]="b.height"
+                    [style.left.%]="b.left" [style.width.%]="b.width"
+                    [style.--event-color]="b.ev.color || 'var(--accent)'"
+                    [attr.title]="b.ev.title">{{ b.ev.title }}
+                  </div>
                 }
               </div>
             }
