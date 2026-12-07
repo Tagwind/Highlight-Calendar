@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, linkedSignal, resource } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, linkedSignal, resource, signal, viewChild } from '@angular/core';
 import { CalendarState } from '../../services/calendar-state';
 import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
@@ -8,6 +8,10 @@ const HOUR_HEIGHT = 60; // px, must match .time-slot height in the SCSS
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const HOUR_LABELS = HOURS.map(h => `${h === 0 ? 12 : h > 12 ? h - 12 : h} ${h < 12 ? 'am' : 'pm'}`);
+const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const GRID_GAP = 8;      // must match .calendar-grid gap
+const CELL_CHROME = 62;  // day card padding + date header + spacing, in px
+const CHIP_HEIGHT = 22;  // one event chip including its margin, in px
 
 @Component({
   selector: 'hl-calendar',
@@ -55,6 +59,14 @@ export class Calendar {
       }
     }
   }, { equal: (a, b) => a.start.getTime() === b.start.getTime() && a.end.getTime() === b.end.getTime() });
+  private grid = viewChild<ElementRef<HTMLElement>>('grid');
+  private gridHeight = signal(0);
+  protected maxChips = computed(() => {
+    if (!this.gridHeight()) return 99; // until the first measurement
+    const weeks = this.monthGrid().weeks;
+    const rowHeight = (this.gridHeight() - (weeks - 1) * GRID_GAP) / weeks;
+    return Math.max(1, Math.floor((rowHeight - CELL_CHROME) / CHIP_HEIGHT));
+  });
 
   // ---- Events ----
   private eventsRes = resource({
@@ -85,6 +97,13 @@ export class Calendar {
     // Kiosk auto-refresh, same 1-minute cadence as the original
     const timer = setInterval(() => this.eventsRes.reload(), 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    effect(onCleanup => {
+      const el = this.grid()?.nativeElement;
+      if (!el) return;
+      const observer = new ResizeObserver(([entry]) => this.gridHeight.set(entry.contentRect.height));
+      observer.observe(el);
+      onCleanup(() => observer.disconnect());
+    });
   }
 
   private eventsOn(date: Date): CalendarEvent[] {
@@ -98,13 +117,22 @@ export class Calendar {
   protected gridClass = computed(() => `${this.state.view()}-view`);
 
   protected monthRows = computed(() =>
-    this.state.view() === 'month' ? `repeat(${this.monthGrid().weeks}, 1fr)` : null);
+    this.state.view() === 'month' ? `repeat(${this.monthGrid().weeks}, minmax(0, 1fr))` : null);
 
   protected monthCells = computed(() => {
     const g = this.monthGrid();
+    const max = this.maxChips();
     return Array.from({ length: g.weeks * 7 }, (_, i) => {
       const date = new Date(g.year, g.month, 1 - g.startOffset + i);
-      return { date, dim: date.getMonth() !== g.month, events: this.eventsOn(date) };
+      const items = this.eventsOn(date)
+        .map(ev => ({ ev, time: this.chipTime(ev, date) }))
+        .sort((a, b) =>
+          Number(isAllDay(b.ev)) - Number(isAllDay(a.ev)) ||
+          parseEventDate(a.ev.start).getTime() - parseEventDate(b.ev.start).getTime());
+
+      // When there's overflow, one row is given up to the "+N more" label
+      const visible = items.length > max ? items.slice(0, Math.max(1, max - 1)) : items;
+      return { date, dim: date.getMonth() !== g.month, events: visible, more: items.length - visible.length };
     });
   });
 
@@ -140,5 +168,43 @@ export class Calendar {
       const duration = Math.max(15, endMin - startMin);
       return { ev, top: (startMin / 60) * HOUR_HEIGHT, height: (duration / 60) * HOUR_HEIGHT };
     });
+  }
+
+  private clock(d: Date) {
+    const parts = TIME_FORMAT.formatToParts(d);
+    const get = (t: string) => parts.find(p => p.type === t)?.value ?? '';
+    const period = get('dayPeriod').toLowerCase(); // '' on 24-hour clocks
+    const hour = get('hour');
+    const minute = get('minute');
+    return { text: period && minute === '00' ? hour : `${hour}:${minute}`, period };
+  }
+
+  // "9–10am" when both ends share am/pm, otherwise "11am–1pm"
+  private formatRange(start: Date, end: Date): string {
+      const s = this.clock(start);
+      const e = this.clock(end);
+      const first = s.period && s.period === e.period ? s.text : s.text + s.period;
+      return `${first}–${e.text}${e.period}`;
+    }
+    private chipTime(ev: CalendarEvent, day: Date): string | null {
+    if (isAllDay(ev)) return 'All day';
+    const start = parseEventDate(ev.start);
+    const end = parseEventDate(ev.end);
+
+    // An event ending exactly at midnight belongs to the day before, so "8pm–12am" stays a one-day event
+    const lastDay = stripTime(new Date(Math.max(start.getTime(), end.getTime() - 1)));
+    const startsToday = sameDay(start, day);
+    const endsToday = sameDay(lastDay, day);
+
+    if (startsToday && endsToday) return this.formatRange(start, end); // single day
+    if (startsToday) {                                                 // first day
+      const s = this.clock(start);
+      return `${s.text}${s.period}–`;
+    }
+    if (endsToday) {                                                   // last day
+      const e = this.clock(end);
+      return `–${e.text}${e.period}`;
+    }
+    return '–';                                                        // days in between
   }
 }

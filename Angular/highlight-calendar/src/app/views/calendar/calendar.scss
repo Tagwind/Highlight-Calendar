@@ -25,7 +25,7 @@
 
 /* Month layout */
 .calendar-grid.month-view {
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
 /* Week layout */
@@ -141,6 +141,33 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.event-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.event-chip__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event-chip__time {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+.event-more {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  padding: 0 6px;
 }
 
 .event-block {
