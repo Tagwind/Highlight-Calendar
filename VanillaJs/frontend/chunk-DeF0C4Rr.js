@@ -1,0 +1,1 @@
+import{H as _E,W as bv,m as Ba,u as $a}from"./main-UHNLFCX5.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=bv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(Ba(0,`p`),_E(1,`rewards works!`),$a())},encapsulation:2})};export{o as Rewards};

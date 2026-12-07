@@ -10,6 +10,7 @@
   margin-bottom: 12px;
 }
 .calendar-account-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.calendar-account-actions { display: flex; align-items: center; gap: 8px; }
 .calendar-disconnect-btn { background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; display: flex; }
 .calendar-disconnect-btn:hover { color: var(--accent); }
 
@@ -19,4 +20,4 @@
 .calendar-toggle-name { flex: 1; }
 .calendar-empty-state { color: var(--text-secondary); margin-bottom: 12px; }
 
-.calendar-actions { display: flex; gap: 8px; margin-top: 12px; }
+.calendar-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

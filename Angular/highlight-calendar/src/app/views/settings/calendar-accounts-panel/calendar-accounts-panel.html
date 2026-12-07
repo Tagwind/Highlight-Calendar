@@ -2,8 +2,8 @@
 
 <div class="auto-sync-row">
   <label class="auto-sync-label">
-    <input type="checkbox" #sync class="auto-sync-checkbox"
-           [checked]="autoSync()" (change)="onAutoSyncChange(sync)" />
+    <input type="checkbox" #autoSyncBox class="auto-sync-checkbox"
+       [checked]="autoSync()" (change)="onAutoSyncChange(autoSyncBox)" />
     Automatically sync calendars every 2 minutes
   </label>
 </div>
@@ -14,18 +14,22 @@
       <div class="calendar-account-card">
         <div class="calendar-account-header">
           <span class="calendar-account-email">{{ providerLabel(account.provider) }} — {{ account.email }}</span>
-          <button class="calendar-disconnect-btn" type="button"
-                  [attr.aria-label]="'Disconnect ' + account.email" (click)="disconnect(account)">
-            <hl-icon name="trash" />
-          </button>
+            <div class="calendar-account-actions">
+                <hl-button [label]="syncing() === account.id ? 'Syncing…' : 'Sync'"
+                            [disabled]="syncing() !== null" (click)="sync(account)" />
+                <button class="calendar-disconnect-btn" type="button"
+                        [attr.aria-label]="'Disconnect ' + account.email" (click)="disconnect(account)">
+                    <hl-icon name="trash" />
+                </button>
+            </div>
         </div>
         <ul class="calendar-toggle-list">
           @for (cal of account.calendars; track cal.id) {
             <li class="calendar-toggle-row">
               @if (cal.color) { <span class="calendar-color-swatch" [style.background-color]="cal.color"></span> }
               <span class="calendar-toggle-name">{{ cal.summary || cal.calendar_id }}</span>
-              <input type="checkbox" class="calendar-toggle-checkbox"
-                     [checked]="!!cal.sync_enabled" (change)="toggleCalendar(cal)" />
+              <input type="checkbox" #box class="calendar-toggle-checkbox"
+                [checked]="!!cal.sync_enabled" (change)="toggleCalendar(cal, account, box.checked)" />
             </li>
           }
         </ul>
@@ -44,6 +48,8 @@
 
 <div class="calendar-actions">
   <hl-button label="Connect a calendar" (click)="wizardOpen.set(true)" />
-  <hl-button [label]="syncing() ? 'Syncing…' : 'Sync now'" [disabled]="syncing()" (click)="syncNow()" />
+  <hl-button [label]="syncing() === 'all' ? 'Syncing…' : 'Sync all'"
+             [disabled]="syncing() !== null" (click)="sync()" />
 </div>
+
 @if (syncResult(); as msg) { <p class="calendar-empty-state" role="status">{{ msg }}</p> }

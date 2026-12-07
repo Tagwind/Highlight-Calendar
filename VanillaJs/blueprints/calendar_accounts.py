@@ -18,6 +18,7 @@ import logging
 import requests
 from datetime import datetime, timedelta, timezone
 from flask import Blueprint, redirect, request, jsonify, session
+import threading
 
 from db import get_db
 from calendar_providers import get_provider, PROVIDERS
@@ -167,26 +168,43 @@ def list_providers():
     return jsonify(list(PROVIDERS.keys()))
 
 
+def _remove_imported_events(db, account_id, remote_calendar_id):
+    """Switching a calendar off also clears the copies already imported from it."""
+    return db.execute(
+        "DELETE FROM events WHERE account_id=? AND remote_calendar_id=?",
+        (account_id, remote_calendar_id),
+    ).rowcount
+
+
 @calendar_bp.route("/api/synced-calendars/<int:row_id>/toggle", methods=["POST"])
 def toggle_calendar(row_id):
     db = get_db()
     db.execute("UPDATE synced_calendars SET sync_enabled = 1 - sync_enabled WHERE id=?", (row_id,))
+    cal = db.execute(
+        "SELECT account_id, calendar_id, sync_enabled FROM synced_calendars WHERE id=?", (row_id,)
+    ).fetchone()
+    removed = 0
+    if cal and not cal["sync_enabled"]:
+        removed = _remove_imported_events(db, cal["account_id"], cal["calendar_id"])
     db.commit()
     db.close()
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "removed": removed})
 
 
 @calendar_bp.route("/api/synced-calendars/<int:row_id>/set", methods=["POST"])
 def set_calendar_sync(row_id):
-    """Set sync_enabled to an exact value, rather than toggling — used by the
-    connect wizard's calendar checklist (including its 'All' checkbox)."""
     data = request.get_json(force=True)
     enabled = bool(data.get("enabled", True))
     db = get_db()
     db.execute("UPDATE synced_calendars SET sync_enabled=? WHERE id=?", (int(enabled), row_id))
+    removed = 0
+    if not enabled:
+        cal = db.execute("SELECT account_id, calendar_id FROM synced_calendars WHERE id=?", (row_id,)).fetchone()
+        if cal:
+            removed = _remove_imported_events(db, cal["account_id"], cal["calendar_id"])
     db.commit()
     db.close()
-    return jsonify({"ok": True, "enabled": enabled})
+    return jsonify({"ok": True, "enabled": enabled, "removed": removed})
 
 
 @calendar_bp.route("/api/calendar-accounts/<int:account_id>", methods=["DELETE"])
@@ -213,15 +231,25 @@ def disconnect_account(account_id):
 # ---------------------------------------------------------------------------
 # Sync events from every enabled calendar, across every account/provider
 # ---------------------------------------------------------------------------
-
-def run_sync():
+_sync_lock = threading.Lock()
+def _run_sync(provider_key=None, account_id=None):
     """
     Core sync logic, usable from a Flask route or from a background scheduler
     (i.e. no dependency on Flask's request context).
     Returns {"imported": int, "errors": [str, ...]}.
     """
     db = get_db()
-    accounts = db.execute("SELECT * FROM calendar_accounts").fetchall()
+    query = "SELECT * FROM calendar_accounts"
+    conditions, args = [], []
+    if provider_key:
+        conditions.append("provider=?")
+        args.append(provider_key)
+    if account_id is not None:
+        conditions.append("id=?")
+        args.append(account_id)
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+    accounts = db.execute(query, args).fetchall()
 
     imported, errors = 0, []
     # Look back 1 day rather than using the exact current instant — otherwise
@@ -272,8 +300,49 @@ def run_sync():
     logger.info("Sync complete: %d events imported, %d errors", imported, len(errors))
     return {"imported": imported, "errors": errors}
 
+def run_sync(provider_key=None, account_id=None):
+    if not _sync_lock.acquire(blocking=False):
+        return {"imported": 0, "errors": ["A sync is already running"]}
+    try:
+        return _run_sync(provider_key, account_id)
+    finally:
+        _sync_lock.release()
+
 
 @calendar_bp.route("/api/calendar/sync", methods=["POST"])
 def sync_all_events():
-    """Manual trigger — same logic the background scheduler runs automatically."""
-    return jsonify(run_sync())
+    """Manual trigger. Optional ?account_id=N syncs one account; ?provider=google one provider."""
+    provider_key = request.args.get("provider")
+    account_id = request.args.get("account_id", type=int)
+    if provider_key and provider_key not in PROVIDERS:
+        return jsonify({"imported": 0, "errors": [f"Unknown provider: {provider_key}"]}), 400
+    if account_id is not None:
+        db = get_db()
+        found = db.execute("SELECT 1 FROM calendar_accounts WHERE id=?", (account_id,)).fetchone()
+        db.close()
+        if not found:
+            return jsonify({"imported": 0, "errors": ["Unknown account"]}), 404
+    return jsonify(run_sync(provider_key, account_id))
+
+@calendar_bp.route("/api/calendar-accounts/<int:account_id>/calendars/select", methods=["POST"])
+def select_calendars(account_id):
+    """Wizard 'Finish': keep only the chosen calendars for this account.
+    Unchosen ones are removed entirely, along with events already imported from them."""
+    data = request.get_json(force=True)
+    keep_ids = {int(i) for i in data.get("keep", [])}
+    db = get_db()
+    rows = db.execute(
+        "SELECT id, calendar_id FROM synced_calendars WHERE account_id=?", (account_id,)
+    ).fetchall()
+    kept = removed = 0
+    for row in rows:
+        if row["id"] in keep_ids:
+            db.execute("UPDATE synced_calendars SET sync_enabled=1 WHERE id=?", (row["id"],))
+            kept += 1
+        else:
+            _remove_imported_events(db, account_id, row["calendar_id"])
+            db.execute("DELETE FROM synced_calendars WHERE id=?", (row["id"],))
+            removed += 1
+    db.commit()
+    db.close()
+    return jsonify({"ok": True, "kept": kept, "removed": removed})

@@ -34,6 +34,7 @@ export class ConnectCalendarWizard implements AfterViewInit {
   private wizard = viewChild.required(Wizard);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private accountId: string | null = null;
 
   // Step 1 guard: a provider must be picked
   protected requireProvider = () => {
@@ -62,6 +63,7 @@ export class ConnectCalendarWizard implements AfterViewInit {
     // Clear the fragment so a refresh doesn't reopen this
     this.router.navigate([], { relativeTo: this.route, replaceUrl: true });
 
+    this.accountId = accountId;
     await this.loadCalendarsForPicking(accountId);
     this.wizard().goTo('pick-calendars');
   }
@@ -86,14 +88,17 @@ export class ConnectCalendarWizard implements AfterViewInit {
   }
 
   protected async finish() {
-    await Promise.all(this.calendars().map(c =>
-      fetch(`/api/synced-calendars/${c.id}/set`, {
+    const keep = this.calendars().filter(c => c.enabled).map(c => c.id);
+    if (this.accountId) {
+      await fetch(`/api/calendar-accounts/${this.accountId}/calendars/select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: c.enabled }),
-      })));
+        body: JSON.stringify({ keep }),
+      });
+      // pull the chosen calendars' events right away (just this account)
+      fetch(`/api/calendar/sync?account_id=${this.accountId}`, { method: 'POST' }).catch(() => {});
+    }
     sessionStorage.removeItem(STORAGE_KEY);
-    fetch('/api/calendar/sync', { method: 'POST' }).catch(() => {});
     this.finished.emit();
   }
 }

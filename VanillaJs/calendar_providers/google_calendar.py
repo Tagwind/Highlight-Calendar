@@ -22,7 +22,7 @@ class GoogleCalendarProvider(CalendarProvider):
             "response_type": "code",
             "scope": SCOPE,
             "access_type": "offline",
-            "prompt": "consent",  # ensures a refresh_token even on repeat connects
+            "prompt": "consent select_account",  # always show the account chooser, and ensure a refresh_token on repeat connects
             "include_granted_scopes": "true",
             "state": state,
         }

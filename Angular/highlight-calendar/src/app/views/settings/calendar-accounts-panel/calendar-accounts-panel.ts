@@ -1,4 +1,4 @@
-import { Component, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, resource, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Button } from '../../../base-components/button/button';
 import { Icon } from '../../../icon';
@@ -16,24 +16,26 @@ const PROVIDER_LABELS: Record<string, string> = { google: 'Google Calendar' };
   styleUrl: './calendar-accounts-panel.scss',
 })
 export class CalendarAccountsPanel {
-  protected syncing = signal(false);
+  protected syncing = signal<number | 'all' | null>(null); // account id, 'all', or null when idle
   protected syncResult = signal<string | null>(null);
+  
 
-  protected async syncNow() {
-    this.syncing.set(true);
+  protected async sync(account?: Account) {
+    this.syncing.set(account?.id ?? 'all');
     this.syncResult.set(null);
+    const what = account ? account.email : 'all calendars';
     try {
-      const res = await fetch('/api/calendar/sync', { method: 'POST' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const url = account ? `/api/calendar/sync?account_id=${account.id}` : '/api/calendar/sync';
+      const res = await fetch(url, { method: 'POST' });
       const { imported, errors } = (await res.json()) as { imported: number; errors: string[] };
       this.syncResult.set(errors.length
-        ? `Synced ${imported} events, with ${errors.length} error(s): ${errors.join('; ')}`
-        : `Synced ${imported} events.`);
+        ? `${what}: ${imported} events synced, ${errors.length} error(s): ${errors.join('; ')}`
+        : `${what}: ${imported} events synced.`);
     } catch (err) {
       console.error('Sync failed:', err);
-      this.syncResult.set('Sync failed. Check the Flask log.');
+      this.syncResult.set(`Couldn't sync ${what}. Check the Flask log.`);
     } finally {
-      this.syncing.set(false);
+      this.syncing.set(null);
     }
   }
 
@@ -85,9 +87,10 @@ export class CalendarAccountsPanel {
     }
   }
 
-  protected async toggleCalendar(cal: SyncedCalendar) {
+  protected async toggleCalendar(cal: SyncedCalendar, account: Account, enabled: boolean) {
     await fetch(`/api/synced-calendars/${cal.id}/toggle`, { method: 'POST' });
     this.accounts.reload();
+    if (enabled) this.sync(account);
   }
 
   protected async disconnect(account: Account) {
