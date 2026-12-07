@@ -2,6 +2,7 @@ import { AfterViewInit, Component, computed, inject, output, signal, viewChild }
 import { ActivatedRoute, Router } from '@angular/router';
 import { Button } from '../../../base-components/button/button';
 import { Dialog } from '../../../base-components/dialog/dialog';
+import { Checkbox } from '../../../base-components/checkbox/checkbox';
 import { Wizard } from '../wizard/wizard';
 import { WizardStep } from '../wizard-step/wizard-step';
 
@@ -15,7 +16,7 @@ interface PickerCalendar { id: number; name: string; enabled: boolean; }
 
 @Component({
   selector: 'hl-connect-calendar-wizard',
-  imports: [Dialog, Wizard, WizardStep, Button],
+  imports: [Dialog, Wizard, WizardStep, Button, Checkbox],
   templateUrl: './connect-calendar-wizard.html',
   styleUrl: './connect-calendar-wizard.scss',
 })
@@ -35,6 +36,8 @@ export class ConnectCalendarWizard implements AfterViewInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private accountId: string | null = null;
+
+  protected someChecked = computed(() => !this.allChecked() && this.calendars().some(c => c.enabled));
 
   // Step 1 guard: a provider must be picked
   protected requireProvider = () => {

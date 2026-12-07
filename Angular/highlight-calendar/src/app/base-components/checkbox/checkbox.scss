@@ -1,0 +1,75 @@
+:host { display: inline-block; font-family: inherit; }
+:host(.hl-disabled) { opacity: 0.5; }
+
+.hl-checkbox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+:host(.hl-disabled) .hl-checkbox { cursor: not-allowed; }
+
+// The real input stays in the DOM for keyboard and screen readers, but is invisible
+.hl-checkbox__input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+
+.hl-checkbox__box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.hl-checkbox:hover .hl-checkbox__input:not(:disabled) + .hl-checkbox__box,
+.hl-checkbox__input:focus-visible + .hl-checkbox__box {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.hl-checkbox__input:checked + .hl-checkbox__box,
+.hl-checkbox__input:indeterminate + .hl-checkbox__box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.hl-checkbox__mark {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--bg-surface);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.hl-checkbox__input:checked + .hl-checkbox__box .hl-checkbox__mark--check,
+.hl-checkbox__input:indeterminate + .hl-checkbox__box .hl-checkbox__mark--dash {
+  opacity: 1;
+  transform: none;
+}
+// A mixed state shows the dash, never the check
+.hl-checkbox__input:indeterminate + .hl-checkbox__box .hl-checkbox__mark--check { opacity: 0; }
+
+.hl-checkbox__label { min-width: 0; }
+.hl-checkbox__label:empty { display: none; } // no stray gap on label-less boxes

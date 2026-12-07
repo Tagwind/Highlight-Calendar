@@ -31,17 +31,13 @@
 
     <hl-wizard-step stepId="pick-calendars" heading="Which calendars should sync?" finalLabel="Finish">
       <div class="calendar-picker">
-        <label class="calendar-picker__all">
-          <input type="checkbox" #all [checked]="allChecked()" (change)="setAll(all.checked)">
-          <strong>All calendars</strong>
-        </label>
+        <hl-checkbox class="calendar-picker__all" [checked]="allChecked()" [indeterminate]="someChecked()"
+                    (checkedChange)="setAll($event)"><strong>All calendars</strong></hl-checkbox>
         <div class="calendar-picker__list">
-          @for (c of calendars(); track c.id) {
-            <label class="calendar-picker__row">
-              <input type="checkbox" #box [checked]="c.enabled" (change)="setOne(c.id, box.checked)">
-              <span>{{ c.name }}</span>
-            </label>
-          }
+            @for (c of calendars(); track c.id) {
+            <hl-checkbox class="calendar-picker__row" [checked]="c.enabled" [label]="c.name"
+                        (checkedChange)="setOne(c.id, $event)" />
+            }
         </div>
       </div>
     </hl-wizard-step>
