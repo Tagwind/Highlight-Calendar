@@ -91,6 +91,7 @@ class GoogleCalendarProvider(CalendarProvider):
                     "title": ev.get("summary", "(no title)"),
                     "start": start,
                     "end": end,
+                    "all_day": "dateTime" not in ev.get("start", {}),
                 })
             page = data.get("nextPageToken")
             if not page:

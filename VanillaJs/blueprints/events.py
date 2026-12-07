@@ -42,9 +42,11 @@ def list_events():
     query = "SELECT * FROM events"
     params = []
     if start and end:
-        query += " WHERE start_time < ? AND end_time > ?"
+        # datetime() converts mixed formats ("-06:00" offsets, "Z", plain dates) to UTC
+        # before comparing; comparing the raw strings breaks for locally-offset events
+        query += " WHERE datetime(start_time) < datetime(?) AND datetime(end_time) > datetime(?)"
         params = [end, start]
-    query += " ORDER BY start_time ASC"
+    query += " ORDER BY datetime(start_time) ASC"
 
     db = get_db()
     rows = db.execute(query, params).fetchall()

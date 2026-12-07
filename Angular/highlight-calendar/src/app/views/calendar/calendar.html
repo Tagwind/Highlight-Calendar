@@ -21,7 +21,18 @@
               </div>
             }
           </div>
-
+          @if (hasAllDay()) {
+            <div class="time-allday" [style.--day-cols]="timeColumns().length">
+                <div class="time-allday__label">all-day</div>
+                @for (col of timeColumns(); track col.date.getTime()) {
+                <div class="time-allday__cell">
+                    @for (ev of col.allDay; track $index) {
+                    <div class="event-chip" [style.--event-color]="ev.color || 'var(--accent)'">{{ ev.title }}</div>
+                    }
+                </div>
+                }
+            </div>
+            }
           <div class="time-body" [style.--day-cols]="timeColumns().length">
             <div class="time-gutter">
               @for (label of hourLabels; track $index) { <div class="time-label">{{ label }}</div> }

@@ -25,6 +25,7 @@ from calendar_providers import get_provider, PROVIDERS
 from token_crypto import encrypt_token, decrypt_token
 
 logger = logging.getLogger(__name__)
+SYNC_LOOKBACK_DAYS = 90  # how far back to import past events
 calendar_bp = Blueprint("calendar_accounts", __name__)
 
 
@@ -252,10 +253,10 @@ def _run_sync(provider_key=None, account_id=None):
     accounts = db.execute(query, args).fetchall()
 
     imported, errors = 0, []
-    # Look back 1 day rather than using the exact current instant — otherwise
+    # Look back 90 day rather than using the exact current instant — otherwise
     # any event that already ended earlier today (e.g. a 9am meeting synced
     # at 2pm) gets silently excluded by Google's timeMin filter.
-    time_min = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    time_min = (datetime.now(timezone.utc) - timedelta(days=SYNC_LOOKBACK_DAYS)).isoformat()
     time_max = (datetime.now(timezone.utc) + timedelta(days=366)).isoformat()
 
     for account in accounts:
@@ -283,14 +284,14 @@ def _run_sync(provider_key=None, account_id=None):
             for ev in events:
                 db.execute(
                     """INSERT INTO events
-                       (title, start_time, end_time, source, account_id,
+                    (title, start_time, end_time, all_day, source, account_id,
                         remote_calendar_id, remote_event_id, color)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                       ON CONFLICT(account_id, remote_calendar_id, remote_event_id)
-                       DO UPDATE SET title=excluded.title, start_time=excluded.start_time,
-                                     end_time=excluded.end_time""",
-                    (ev["title"], ev["start"], ev["end"], account["provider"], account["id"],
-                     cal["calendar_id"], ev["event_id"], cal["color"]),
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(account_id, remote_calendar_id, remote_event_id)
+                    DO UPDATE SET title=excluded.title, start_time=excluded.start_time,
+                                    end_time=excluded.end_time, all_day=excluded.all_day""",
+                    (ev["title"], ev["start"], ev["end"], int(ev.get("all_day", False)),
+                    account["provider"], account["id"], cal["calendar_id"], ev["event_id"], cal["color"]),
                 )
                 imported += 1
 

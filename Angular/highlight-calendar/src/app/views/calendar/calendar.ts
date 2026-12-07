@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, inject, linkedSignal, resource } from '@angular/core';
 import { CalendarState } from '../../services/calendar-state';
 import { CalendarEvent } from '../../models/calendar-event';
-import { sameDay, stripTime, weekRange } from '../../utils/date-utils';
+import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
 import { DayCard } from '../../complex/day-card/day-card';
 
 const HOUR_HEIGHT = 60; // px, must match .time-slot height in the SCSS
@@ -90,7 +90,8 @@ export class Calendar {
   private eventsOn(date: Date): CalendarEvent[] {
     const dayStart = stripTime(date);
     const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
-    return this.events().filter(ev => new Date(ev.start) < dayEnd && new Date(ev.end) > dayStart);
+    return this.events().filter(ev =>
+      parseEventDate(ev.start) < dayEnd && parseEventDate(ev.end) > dayStart);
   }
 
   // ---- Template data ----
@@ -118,18 +119,26 @@ export class Calendar {
       days = Array.from({ length: 7 }, (_, i) =>
         new Date(first.getFullYear(), first.getMonth(), first.getDate() + i));
     }
-    return days.map(date => ({ date, today: sameDay(date, today), blocks: this.blocksFor(date) }));
+    return days.map(date => {
+      const events = this.eventsOn(date);
+      return {
+        date,
+        today: sameDay(date, today),
+        allDay: events.filter(isAllDay),
+        blocks: this.blocksFor(date, events.filter(ev => !isAllDay(ev))),
+      };
+    });
   });
 
-  private blocksFor(date: Date) {
+  protected hasAllDay = computed(() => this.timeColumns().some(c => c.allDay.length > 0));
+
+  private blocksFor(date: Date, events: CalendarEvent[]) {
     const dayStart = stripTime(date).getTime();
-    return this.eventsOn(date)
-      .filter(ev => !ev.all_day)
-      .map(ev => {
-        const startMin = Math.max(0, (new Date(ev.start).getTime() - dayStart) / 60000);
-        const endMin = Math.min(24 * 60, (new Date(ev.end).getTime() - dayStart) / 60000);
-        const duration = Math.max(15, endMin - startMin); // floor height for visibility
-        return { ev, top: (startMin / 60) * HOUR_HEIGHT, height: (duration / 60) * HOUR_HEIGHT };
-      });
+    return events.map(ev => {
+      const startMin = Math.max(0, (parseEventDate(ev.start).getTime() - dayStart) / 60000);
+      const endMin = Math.min(24 * 60, (parseEventDate(ev.end).getTime() - dayStart) / 60000);
+      const duration = Math.max(15, endMin - startMin);
+      return { ev, top: (startMin / 60) * HOUR_HEIGHT, height: (duration / 60) * HOUR_HEIGHT };
+    });
   }
 }
