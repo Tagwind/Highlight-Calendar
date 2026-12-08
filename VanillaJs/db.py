@@ -54,6 +54,31 @@ CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS profiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    icon TEXT,                         -- icon name, NULL = show the name's first letter
+    color TEXT NOT NULL,               -- #rrggbb, also used for events of the linked calendars
+    birth_date TEXT,                   -- YYYY-MM-DD
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- A calendar belongs to at most one profile (the primary key enforces it), so an
+-- event's color is never ambiguous. Deleting either side removes the link.
+CREATE TABLE IF NOT EXISTS profile_calendars (
+    synced_calendar_id INTEGER PRIMARY KEY REFERENCES synced_calendars(id) ON DELETE CASCADE,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_profile_calendars_profile ON profile_calendars(profile_id);
+
+CREATE TABLE IF NOT EXISTS profile_settings (
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,               -- JSON-encoded
+    PRIMARY KEY (profile_id, key)
+);
 """
 
 

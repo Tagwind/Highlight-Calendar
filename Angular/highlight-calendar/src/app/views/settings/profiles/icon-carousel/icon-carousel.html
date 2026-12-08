@@ -1,39 +1,48 @@
 <div class="carousel">
-  <button type="button" class="arrow" aria-label="Previous icons" [disabled]="!canPrev()" (click)="page(-1)">
+  <button type="button" class="arrow" aria-label="Previous icon" (click)="rotate(-1)">
     <hl-icon name="chevron-left" />
   </button>
 
-  <div #scroller class="scroller" role="radiogroup" aria-label="Avatar icon" (scroll)="updateArrows()">
-    <button
-      #letterTile
-      type="button"
-      class="tile letter"
-      role="radio"
-      aria-label="Use first letter of name"
-      [class.selected]="selected() === null"
-      [attr.aria-checked]="selected() === null"
-      (click)="choose(null, letterTile)"
-    >
-      {{ letter() || 'A' }}
-    </button>
-
-    @for (name of icons(); track name) {
+  <div
+    #stage
+    class="stage"
+    role="radiogroup"
+    aria-label="Avatar icon"
+    (keydown)="onKeydown($event)"
+    (pointerdown)="onPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp($event)"
+    (pointercancel)="onPointerCancel()"
+  >
+    @for (s of slots(); track s.key) {
       <button
-        #tile
         type="button"
-        class="tile"
+        class="slot"
         role="radio"
-        [attr.aria-label]="name"
-        [class.selected]="selected() === name"
-        [attr.aria-checked]="selected() === name"
-        (click)="choose(name, tile)"
+        [class.center]="s.center"
+        [attr.data-state]="s.state"
+        [style.--x.px]="s.x"
+        [attr.aria-checked]="s.center"
+        [attr.aria-label]="s.name ?? 'First letter of name'"
+        [attr.aria-hidden]="s.state === 'visible' ? null : 'true'"
+        [attr.tabindex]="s.center ? 0 : -1"
+        (click)="choose(s)"
       >
-        <hl-icon [name]="name" />
+        @if (s.name) {
+          <hl-icon [name]="s.name" [size]="22" />
+        } @else {
+          {{ letterText() }}
+        }
       </button>
+    }
+
+    <!-- The preview. A new element per selection replays its small "pop" animation. -->
+    @for (key of previewKeys(); track key) {
+      <hl-avatar class="preview" size="xl" aria-hidden="true" [icon]="selected()" [color]="color()" [label]="letter()" />
     }
   </div>
 
-  <button type="button" class="arrow" aria-label="More icons" [disabled]="!canNext()" (click)="page(1)">
+  <button type="button" class="arrow" aria-label="Next icon" (click)="rotate(1)">
     <hl-icon name="chevron-right" />
   </button>
 </div>

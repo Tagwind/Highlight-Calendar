@@ -2,14 +2,13 @@ import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Theme, ThemeService } from '../../services/theme.service';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
-import { Dialog } from '../../base-components/dialog/dialog';
-import { ProfileFormComponent } from './profiles/profile-form/profile-form';
+import { Profiles } from './profiles/profiles';
 
 type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privacy';
 
 @Component({
   selector: 'hl-settings',
-  imports: [CalendarAccountsPanel, Dialog, ProfileFormComponent,],
+  imports: [CalendarAccountsPanel, Profiles,],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })

@@ -13,15 +13,17 @@ from scheduler import scheduler
 from blueprints.calendar_accounts import calendar_bp, run_sync
 from blueprints.events import events_bp
 from blueprints.settings import settings_bp
+from blueprints.profiles import profiles_bp
 
 app = Flask(__name__)
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
 app.register_blueprint(calendar_bp)
 app.register_blueprint(events_bp)
 app.register_blueprint(settings_bp)
+app.register_blueprint(profiles_bp)
 
 with app.app_context():
-    init_db()  # creates calendar_accounts / synced_calendars / events / app_settings tables if missing
+    init_db()  # creates calendar_accounts / synced_calendars / events / app_settings / profile tables if missing
 
 FRONTEND_DIR = os.path.join(app.root_path, "frontend")
 print("FRONTEND_DIR:", FRONTEND_DIR, "| index.html exists:", os.path.isfile(os.path.join(FRONTEND_DIR, "index.html")))

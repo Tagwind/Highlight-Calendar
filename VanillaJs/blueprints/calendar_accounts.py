@@ -155,7 +155,9 @@ def list_accounts():
     result = []
     for acc in accounts:
         cals = db.execute(
-            "SELECT id, calendar_id, summary, color, sync_enabled FROM synced_calendars WHERE account_id=?",
+            "SELECT sc.id, sc.calendar_id, sc.summary, sc.color, sc.sync_enabled, pc.profile_id "
+            "FROM synced_calendars sc LEFT JOIN profile_calendars pc ON pc.synced_calendar_id = sc.id "
+            "WHERE sc.account_id=?",
             (acc["id"],),
         ).fetchall()
         result.append({**dict(acc), "calendars": [dict(c) for c in cals]})

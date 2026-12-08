@@ -1,0 +1,40 @@
+<div class="profiles-actions">
+  <hl-button label="Add profile" (click)="openDialog()" />
+</div>
+
+@if (profileService.profiles.error()) {
+  <p class="profiles-empty-state" role="alert">Couldn't load profiles.</p>
+}
+
+<ul class="profile-list">
+  @for (p of profileService.profiles.value(); track p.id) {
+    <li class="profile-row">
+      <hl-avatar size="sm" [icon]="p.icon" [color]="p.color" [label]="firstLetter(p.name)" [ariaLabel]="p.name" />
+      <span class="profile-name">{{ p.name }}</span>
+    </li>
+  } @empty {
+    @if (!profileService.profiles.isLoading()) {
+      <li class="profiles-empty-state">No profiles yet.</li>
+    }
+  }
+</ul>
+
+<!-- The @if recreates the form each time the dialog opens, so it always starts blank -->
+<hl-dialog [(open)]="dialogOpen">
+  @if (dialogOpen()) {
+    <hl-profile-form
+      [calendars]="calendarOptions()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (linkCalendar)="wizardOpen.set(true)"
+    />
+    @if (saveError(); as message) {
+      <p class="save-error" role="alert">{{ message }}</p>
+    }
+  }
+</hl-dialog>
+
+<!-- Opened after the profile dialog, so it stacks on top of it -->
+@if (wizardOpen()) {
+  <hl-connect-calendar-wizard (closed)="wizardOpen.set(false)" (finished)="onWizardFinished()" />
+}

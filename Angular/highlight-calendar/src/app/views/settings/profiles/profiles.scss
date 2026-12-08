@@ -1,0 +1,30 @@
+.profiles-actions { margin-bottom: 20px; }
+
+.profile-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.profile-name { font-weight: 600; }
+
+.profiles-empty-state { color: var(--text-secondary); }
+
+.save-error {
+  margin: 0;
+  padding: 0 28px 20px;
+  color: var(--danger, #dc2626);
+  font-size: 0.875rem;
+}
