@@ -34,6 +34,9 @@ body, html {
   /* RADII */
   --radius-sm: 8px;
   --radius-md: 12px;
+
+  --danger: #dc2626;
+  --danger-ring: color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
 :root[data-theme="dark"] {
@@ -52,6 +55,9 @@ body, html {
 
   --shadow-sm: none;
   --shadow-md: none;
+
+  --danger: #dc2626;
+  --danger-ring: color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
 :root[data-theme="indigo"] {
@@ -80,4 +86,7 @@ body, html {
   /* RADII */
   --radius-sm: 8px;
   --radius-md: 12px;
+
+  --danger: #dc2626;
+  --danger-ring: color-mix(in srgb, var(--danger) 20%, transparent);
 }

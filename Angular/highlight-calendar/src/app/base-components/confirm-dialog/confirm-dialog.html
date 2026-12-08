@@ -1,1 +1,19 @@
-<p>confirm-dialog works!</p>
+<!-- Escape or a click outside closes the dialog, which counts as Cancel -->
+<hl-dialog [open]="!!confirm.pending()" (closed)="confirm.settle(false)">
+  @if (confirm.pending(); as q) {
+    <div class="confirm">
+      <h2 class="confirm__title">{{ q.title }}</h2>
+      <p class="confirm__message">{{ q.message }}</p>
+      <div class="confirm__actions">
+        <!-- Cancel comes first so it is the focused default for destructive questions -->
+        <hl-button [label]="q.cancelLabel ?? 'Cancel'" (click)="confirm.settle(false)" />
+        <hl-button
+          [label]="q.confirmLabel ?? 'Confirm'"
+          [danger]="!!q.danger"
+          [selected]="!q.danger"
+          (click)="confirm.settle(true)"
+        />
+      </div>
+    </div>
+  }
+</hl-dialog>

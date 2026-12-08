@@ -13,4 +13,5 @@ export class Button {
   label = input('');
   disabled = input(false, { transform: booleanAttribute });
   selected = input(false, { transform: booleanAttribute });
+  danger = input(false, { transform: booleanAttribute });
 }

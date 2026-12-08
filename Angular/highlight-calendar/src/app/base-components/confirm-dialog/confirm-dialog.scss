@@ -1,0 +1,27 @@
+.confirm {
+  width: min(90vw, 420px);
+  padding: 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.confirm__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.confirm__message {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  white-space: pre-line; // lets a message contain line breaks
+}
+
+.confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}

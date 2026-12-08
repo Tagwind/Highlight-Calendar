@@ -4,6 +4,7 @@ import { Button } from '../../../base-components/button/button';
 import { Icon } from '../../../icon';
 import { ConnectCalendarWizard } from '../../../complex/wizards/connect-calendar-wizard/connect-calendar-wizard';
 import { Checkbox } from '../../../base-components/checkbox/checkbox';
+import { ConfirmService } from '../../../services/confirm.service';
 
 interface SyncedCalendar { id: number; calendar_id: string; summary?: string; color?: string; sync_enabled: boolean | number; }
 interface Account { id: number; provider: string; email: string; calendars: SyncedCalendar[]; }
@@ -17,6 +18,7 @@ const PROVIDER_LABELS: Record<string, string> = { google: 'Google Calendar' };
   styleUrl: './calendar-accounts-panel.scss',
 })
 export class CalendarAccountsPanel {
+  protected confirmService = inject(ConfirmService);
   protected syncing = signal<number | 'all' | null>(null); // account id, 'all', or null when idle
   protected syncResult = signal<string | null>(null);
   
@@ -94,7 +96,13 @@ export class CalendarAccountsPanel {
   }
 
   protected async disconnect(account: Account) {
-    if (!confirm('Disconnect this account? Its events will stop syncing.')) return;
+    const confirmed = await this.confirmService.ask({
+      title: 'Disconnect account?',
+      message: `Disconnect ${account.email}? Its events will stop syncing.`,
+      confirmLabel: 'Disconnect',
+      danger: true,
+    });
+    if (!confirmed) return;
     await fetch(`/api/calendar-accounts/${account.id}`, { method: 'DELETE' });
     this.accounts.reload();
   }

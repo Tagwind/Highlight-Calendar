@@ -1,6 +1,7 @@
 <button class="hl-button" type="button" [disabled]="disabled()"
         [class.hl-button--icon-only]="icon() && !label()"
-        [class.hl-button--selected]="selected()">
+        [class.hl-button--selected]="selected()"
+        [class.hl-button--danger]="danger()">
   @if (icon()) { <hl-icon [name]="icon()!" /> }
   @if (label()) { <span>{{ label() }}</span> }
 </button>

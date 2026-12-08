@@ -8,6 +8,7 @@ import { Profile } from '../../../models/profile';
 import { ProfileService } from '../../../services/profile.service';
 import { ProfileDraft, ProfileFormComponent } from './profile-form/profile-form';
 import { CalendarOption } from './calendar-link-select/calendar-link-select';
+import { ConfirmService } from '../../../services/confirm.service';
 
 interface SyncedCalendar { id: number; calendar_id: string; summary?: string; sync_enabled: boolean | number; }
 interface Account { id: number; email: string; calendars: SyncedCalendar[]; }
@@ -20,6 +21,7 @@ interface Account { id: number; email: string; calendars: SyncedCalendar[]; }
 })
 export class Profiles {
   protected profileService = inject(ProfileService);
+  protected confirmService = inject(ConfirmService)
 
   protected dialogOpen = signal(false);
   protected wizardOpen = signal(false);
@@ -95,7 +97,13 @@ export class Profiles {
 
   /** Deletes the profile. Its calendars are unlinked (not deleted) and go back to their own color. */
   protected async remove(profile: Profile) {
-    if (!confirm(`Delete "${profile.name}"? Its linked calendars will be unlinked and their events go back to the calendar's own color.`)) return;
+    const confirmed = await this.confirmService.ask({
+      title: 'Delete profile?',
+      message: `“${profile.name}” will be deleted. Its linked calendars are unlinked, and their events go back to the calendar’s own color.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!confirmed) return;
     this.listError.set(null);
     try {
       await this.profileService.remove(profile.id);
