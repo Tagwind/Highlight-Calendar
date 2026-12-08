@@ -5,13 +5,15 @@
         @for (cell of monthCells(); track cell.date.getTime()) {
           <hl-day-card [date]="cell.date" [dim]="cell.dim" (click)="state.openDay(cell.date)">
             @for (item of cell.events; track $index) {
-                <div class="event-chip" [style.--event-color]="item.ev.color || 'var(--accent)'">
-                    <span class="event-chip__title">{{ item.ev.title }}</span>
-                    @if (item.time) { <span class="event-chip__time">{{ item.time }}</span> }
-                </div>
+              <div class="event-chip" [style.--event-color]="item.ev.color || 'var(--accent)'">
+                <span class="event-chip__title">{{ item.ev.title }}</span>
+                @if (item.time) {
+                  <span class="event-chip__time">{{ item.time }}</span>
+                }
+              </div>
             }
             @if (cell.more > 0) {
-                <div class="event-more">+{{ cell.more }} more</div>
+              <div class="event-more">+{{ cell.more }} more</div>
             }
           </hl-day-card>
         }
@@ -23,37 +25,48 @@
             @for (col of timeColumns(); track col.date.getTime()) {
               <div class="day-chip" [class.day-chip--today]="col.today">
                 <span class="day-chip__name">{{ dayNames[col.date.getDay()] }}</span>
-                <span class="day-chip__number" [class.day-chip__number--today]="col.today">{{ col.date.getDate() }}</span>
+                <span class="day-chip__number" [class.day-chip__number--today]="col.today">{{
+                  col.date.getDate()
+                }}</span>
               </div>
             }
           </div>
           @if (hasAllDay()) {
             <div class="time-allday" [style.--day-cols]="timeColumns().length">
-                <div class="time-allday__label">all-day</div>
-                @for (col of timeColumns(); track col.date.getTime()) {
+              <div class="time-allday__label">all-day</div>
+              @for (col of timeColumns(); track col.date.getTime()) {
                 <div class="time-allday__cell">
-                    @for (ev of col.allDay; track $index) {
+                  @for (ev of col.allDay; track $index) {
                     <div class="event-chip" [style.--event-color]="ev.color || 'var(--accent)'">
-                        <span class="event-chip__title">{{ ev.title }}</span>
+                      <span class="event-chip__title">{{ ev.title }}</span>
                     </div>
-                    }
+                  }
                 </div>
-                }
+              }
             </div>
-            }
+          }
           <div class="time-body" [style.--day-cols]="timeColumns().length">
             <div class="time-gutter">
-              @for (label of hourLabels; track $index) { <div class="time-label">{{ label }}</div> }
+              @for (label of hourLabels; track $index) {
+                <div class="time-label">{{ label }}</div>
+              }
             </div>
             @for (col of timeColumns(); track col.date.getTime()) {
               <div class="time-column">
-                @for (h of hours; track h) { <div class="time-slot"></div> }
+                @for (h of hours; track h) {
+                  <div class="time-slot"></div>
+                }
                 @for (b of col.blocks; track $index) {
-                  <div class="event-block"
-                    [style.top.px]="b.top" [style.height.px]="b.height"
-                    [style.left.%]="b.left" [style.width.%]="b.width"
+                  <div
+                    class="event-block"
+                    [style.top.px]="b.top"
+                    [style.height.px]="b.height"
+                    [style.left.%]="b.left"
+                    [style.width.%]="b.width"
                     [style.--event-color]="b.ev.color || 'var(--accent)'"
-                    [attr.title]="b.ev.title">{{ b.ev.title }}
+                    [attr.title]="b.ev.title"
+                  >
+                    {{ b.ev.title }}
                   </div>
                 }
               </div>

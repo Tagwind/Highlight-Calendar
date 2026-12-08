@@ -4,6 +4,7 @@ import { Component, ElementRef, effect, model, output, viewChild } from '@angula
   selector: 'hl-dialog',
   templateUrl: './dialog.html',
   styleUrl: './dialog.scss',
+  host: { '(click)': 'onClick($event)' },
 })
 export class Dialog {
   open = model(false);

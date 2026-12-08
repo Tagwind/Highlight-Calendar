@@ -22,7 +22,9 @@ export class ColorPickerComponent {
   // Keep the slider positions while dragging: a hex round-trip loses hue at
   // black/white/gray, which would make the thumbs jump. Re-derive only when
   // the value changed from outside (preset click, typed hex).
-  private readonly sliderState = signal<{ h: number; s: number; l: number; hex: string } | null>(null);
+  private readonly sliderState = signal<{ h: number; s: number; l: number; hex: string } | null>(
+    null,
+  );
   protected readonly hsl = computed(() => {
     const state = this.sliderState();
     return state && state.hex === this.value() ? state : hexToHsl(this.value());
@@ -64,7 +66,11 @@ export class ColorPickerComponent {
 // ── colour helpers ───────────────────────────────────────────────
 function normalizeHex(input: string): string | null {
   let v = input.trim().replace(/^#/, '');
-  if (/^[0-9a-f]{3}$/i.test(v)) v = v.split('').map((c) => c + c).join('');
+  if (/^[0-9a-f]{3}$/i.test(v))
+    v = v
+      .split('')
+      .map((c) => c + c)
+      .join('');
   return /^[0-9a-f]{6}$/i.test(v) ? `#${v.toLowerCase()}` : null;
 }
 
@@ -95,7 +101,9 @@ function hslToHex(h: number, s: number, l: number): string {
   const f = (n: number) => {
     const k = (n + h / 30) % 12;
     const c = lig - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return Math.round(c * 255).toString(16).padStart(2, '0');
+    return Math.round(c * 255)
+      .toString(16)
+      .padStart(2, '0');
   };
   return `#${f(0)}${f(8)}${f(4)}`;
 }

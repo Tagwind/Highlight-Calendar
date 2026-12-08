@@ -3,10 +3,9 @@ import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { IconService } from './services/icon.service';
 
-
 @Component({
   selector: 'hl-icon',
-  template: `<span [innerHTML]="svg()"></span>`,
+  template: '<span [innerHTML]="svg()"></span>',
   host: { '[style.--icon-size.px]': 'size()' },
 })
 export class Icon {

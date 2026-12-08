@@ -3,17 +3,7 @@
     <hl-icon name="chevron-left" />
   </button>
 
-  <div
-    #stage
-    class="stage"
-    role="radiogroup"
-    aria-label="Avatar icon"
-    (keydown)="onKeydown($event)"
-    (pointerdown)="onPointerDown($event)"
-    (pointermove)="onPointerMove($event)"
-    (pointerup)="onPointerUp($event)"
-    (pointercancel)="onPointerCancel()"
-  >
+  <div #stage class="stage" role="radiogroup" aria-label="Avatar icon">
     @for (s of slots(); track s.key) {
       <button
         type="button"
@@ -38,7 +28,14 @@
 
     <!-- The preview. A new element per selection replays its small "pop" animation. -->
     @for (key of previewKeys(); track key) {
-      <hl-avatar class="preview" size="xl" aria-hidden="true" [icon]="selected()" [color]="color()" [label]="letter()" />
+      <hl-avatar
+        class="preview"
+        size="xl"
+        aria-hidden="true"
+        [icon]="selected()"
+        [color]="color()"
+        [label]="letter()"
+      />
     }
   </div>
 

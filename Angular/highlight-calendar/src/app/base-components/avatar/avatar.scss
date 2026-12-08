@@ -13,11 +13,21 @@
   vertical-align: middle;
 }
 
-:host([data-size='xs']) { --avatar-size: 24px; }
-:host([data-size='sm']) { --avatar-size: 32px; }
-:host([data-size='md']) { --avatar-size: 40px; }
-:host([data-size='lg']) { --avatar-size: 56px; }
-:host([data-size='xl']) { --avatar-size: 80px; }
+:host([data-size='xs']) {
+  --avatar-size: 24px;
+}
+:host([data-size='sm']) {
+  --avatar-size: 32px;
+}
+:host([data-size='md']) {
+  --avatar-size: 40px;
+}
+:host([data-size='lg']) {
+  --avatar-size: 56px;
+}
+:host([data-size='xl']) {
+  --avatar-size: 80px;
+}
 
 .row {
   display: inline-flex;
@@ -95,8 +105,12 @@ button.face {
   cursor: pointer;
   transition: transform 120ms ease;
 
-  &:hover { transform: scale(1.04); }
-  &:active { transform: scale(0.98); }
+  &:hover {
+    transform: scale(1.04);
+  }
+  &:active {
+    transform: scale(0.98);
+  }
 }
 
 .face.selected,
@@ -106,9 +120,13 @@ button.face:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button.face { transition: none; }
+  button.face {
+    transition: none;
+  }
   button.face:hover,
-  button.face:active { transform: none; }
+  button.face:active {
+    transform: none;
+  }
 }
 
 // ── Badge ──────────────────────────────────────────────────────
@@ -137,18 +155,50 @@ button.face:focus-visible {
   }
 }
 
-.avatar[data-badge-color='success'] .badge { background: var(--_success); }
-.avatar[data-badge-color='warning'] .badge { background: var(--_warning); }
-.avatar[data-badge-color='danger'] .badge { background: var(--_danger); }
-.avatar[data-badge-color='neutral'] .badge { background: var(--_neutral); }
+.avatar[data-badge-color='success'] .badge {
+  background: var(--_success);
+}
+.avatar[data-badge-color='warning'] .badge {
+  background: var(--_warning);
+}
+.avatar[data-badge-color='danger'] .badge {
+  background: var(--_danger);
+}
+.avatar[data-badge-color='neutral'] .badge {
+  background: var(--_neutral);
+}
 
 // Squares: badge sits just outside the corner. Circles: pulled in toward the rim.
-.avatar[data-badge-pos='top-right'] .badge { top: 0; right: 0; transform: translate(20%, -20%); }
-.avatar[data-badge-pos='top-left'] .badge { top: 0; left: 0; transform: translate(-20%, -20%); }
-.avatar[data-badge-pos='bottom-right'] .badge { bottom: 0; right: 0; transform: translate(20%, 20%); }
-.avatar[data-badge-pos='bottom-left'] .badge { bottom: 0; left: 0; transform: translate(-20%, 20%); }
+.avatar[data-badge-pos='top-right'] .badge {
+  top: 0;
+  right: 0;
+  transform: translate(20%, -20%);
+}
+.avatar[data-badge-pos='top-left'] .badge {
+  top: 0;
+  left: 0;
+  transform: translate(-20%, -20%);
+}
+.avatar[data-badge-pos='bottom-right'] .badge {
+  bottom: 0;
+  right: 0;
+  transform: translate(20%, 20%);
+}
+.avatar[data-badge-pos='bottom-left'] .badge {
+  bottom: 0;
+  left: 0;
+  transform: translate(-20%, 20%);
+}
 
-:host([data-shape='circle']) .avatar[data-badge-pos='top-right'] .badge { transform: translate(5%, -5%); }
-:host([data-shape='circle']) .avatar[data-badge-pos='top-left'] .badge { transform: translate(-5%, -5%); }
-:host([data-shape='circle']) .avatar[data-badge-pos='bottom-right'] .badge { transform: translate(5%, 5%); }
-:host([data-shape='circle']) .avatar[data-badge-pos='bottom-left'] .badge { transform: translate(-5%, 5%); }
+:host([data-shape='circle']) .avatar[data-badge-pos='top-right'] .badge {
+  transform: translate(5%, -5%);
+}
+:host([data-shape='circle']) .avatar[data-badge-pos='top-left'] .badge {
+  transform: translate(-5%, -5%);
+}
+:host([data-shape='circle']) .avatar[data-badge-pos='bottom-right'] .badge {
+  transform: translate(5%, 5%);
+}
+:host([data-shape='circle']) .avatar[data-badge-pos='bottom-left'] .badge {
+  transform: translate(-5%, 5%);
+}

@@ -28,7 +28,12 @@
           <ng-container *ngTemplateOutlet="content; context: { $implicit: a }" />
         </button>
       } @else {
-        <span class="face" [class.selected]="a.selected" role="img" [attr.aria-label]="a.accessibleName">
+        <span
+          class="face"
+          [class.selected]="a.selected"
+          role="img"
+          [attr.aria-label]="a.accessibleName"
+        >
           <ng-container *ngTemplateOutlet="content; context: { $implicit: a }" />
         </span>
       }

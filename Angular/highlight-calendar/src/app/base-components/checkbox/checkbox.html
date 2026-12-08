@@ -1,11 +1,21 @@
 <label class="hl-checkbox">
-  <input #box type="checkbox" class="hl-checkbox__input"
-         [checked]="checked()" [indeterminate]="indeterminate()" [disabled]="disabled()"
-         [attr.aria-label]="ariaLabel()"
-         (change)="checked.set(box.checked)" />
+  <input
+    #box
+    type="checkbox"
+    class="hl-checkbox__input"
+    [checked]="checked()"
+    [indeterminate]="indeterminate()"
+    [disabled]="disabled()"
+    [attr.aria-label]="ariaLabel()"
+    (change)="checked.set(box.checked)"
+  />
   <span class="hl-checkbox__box" aria-hidden="true">
-    <svg class="hl-checkbox__mark hl-checkbox__mark--check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
-    <svg class="hl-checkbox__mark hl-checkbox__mark--dash" viewBox="0 0 16 16"><path d="M4 8h8" /></svg>
+    <svg class="hl-checkbox__mark hl-checkbox__mark--check" viewBox="0 0 16 16">
+      <path d="M3.5 8.5l3 3 6-7" />
+    </svg>
+    <svg class="hl-checkbox__mark hl-checkbox__mark--dash" viewBox="0 0 16 16">
+      <path d="M4 8h8" />
+    </svg>
   </span>
   <span class="hl-checkbox__label">{{ label() }}<ng-content /></span>
 </label>

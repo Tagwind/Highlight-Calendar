@@ -17,7 +17,8 @@ export class Wizard {
 
   protected current = computed(() => this.steps()[this.index()]);
   protected nextLabel = computed(() =>
-    this.index() === this.steps().length - 1 ? (this.current()?.finalLabel() ?? 'Finish') : 'Next');
+    this.index() === this.steps().length - 1 ? (this.current()?.finalLabel() ?? 'Finish') : 'Next',
+  );
 
   constructor() {
     effect(() => {
@@ -29,18 +30,27 @@ export class Wizard {
   async next() {
     const guard = this.current()?.beforeAdvance();
     if (guard && (await guard()) === false) return;
-    if (this.index() >= this.steps().length - 1) { this.completed.emit(); return; }
-    this.index.update(i => i + 1);
+    if (this.index() >= this.steps().length - 1) {
+      this.completed.emit();
+      return;
+    }
+    this.index.update((i) => i + 1);
   }
 
-  back() { if (this.index() > 0) this.index.update(i => i - 1); }
+  back() {
+    if (this.index() > 0) this.index.update((i) => i - 1);
+  }
 
-  goToIndex(i: number) { if (i >= 0 && i < this.steps().length) this.index.set(i); }
+  goToIndex(i: number) {
+    if (i >= 0 && i < this.steps().length) this.index.set(i);
+  }
 
   goTo(stepId: string) {
-    const i = this.steps().findIndex(s => s.stepId() === stepId);
+    const i = this.steps().findIndex((s) => s.stepId() === stepId);
     if (i !== -1) this.index.set(i);
   }
 
-  reset() { this.index.set(0); }
+  reset() {
+    this.index.set(0);
+  }
 }

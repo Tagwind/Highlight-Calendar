@@ -1,5 +1,10 @@
-:host { display: inline-block; font-family: inherit; }
-:host(.hl-disabled) { opacity: 0.5; }
+:host {
+  display: inline-block;
+  font-family: inherit;
+}
+:host(.hl-disabled) {
+  opacity: 0.5;
+}
 
 .hl-checkbox {
   position: relative;
@@ -13,7 +18,9 @@
   user-select: none;
   touch-action: manipulation;
 }
-:host(.hl-disabled) .hl-checkbox { cursor: not-allowed; }
+:host(.hl-disabled) .hl-checkbox {
+  cursor: not-allowed;
+}
 
 // The real input stays in the DOM for keyboard and screen readers, but is invisible
 .hl-checkbox__input {
@@ -35,7 +42,10 @@
   border: 1.5px solid var(--border-subtle);
   border-radius: 6px;
   background: var(--bg-surface);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
 }
 
 .hl-checkbox:hover .hl-checkbox__input:not(:disabled) + .hl-checkbox__box,
@@ -61,7 +71,9 @@
   stroke-linejoin: round;
   opacity: 0;
   transform: scale(0.6);
-  transition: opacity 0.12s ease, transform 0.12s ease;
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease;
 }
 .hl-checkbox__input:checked + .hl-checkbox__box .hl-checkbox__mark--check,
 .hl-checkbox__input:indeterminate + .hl-checkbox__box .hl-checkbox__mark--dash {
@@ -69,7 +81,13 @@
   transform: none;
 }
 // A mixed state shows the dash, never the check
-.hl-checkbox__input:indeterminate + .hl-checkbox__box .hl-checkbox__mark--check { opacity: 0; }
+.hl-checkbox__input:indeterminate + .hl-checkbox__box .hl-checkbox__mark--check {
+  opacity: 0;
+}
 
-.hl-checkbox__label { min-width: 0; }
-.hl-checkbox__label:empty { display: none; } // no stray gap on label-less boxes
+.hl-checkbox__label {
+  min-width: 0;
+}
+.hl-checkbox__label:empty {
+  display: none;
+} // no stray gap on label-less boxes

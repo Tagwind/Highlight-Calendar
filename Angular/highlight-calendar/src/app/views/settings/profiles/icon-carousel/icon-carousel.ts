@@ -1,25 +1,58 @@
 import {
-  afterNextRender, Component, computed, DestroyRef, ElementRef, inject, Injector, input, model, signal, viewChild,
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  model,
+  Renderer2,
+  signal,
+  viewChild,
 } from '@angular/core';
 import { Icon } from '../../../../icon';
 import { AvatarComponent } from '../../../../base-components/avatar/avatar';
 
 // ← Keep your own list of icon file names here (the names registered in icon.service.ts)
-export const DEFAULT_PROFILE_ICONS = ['bots1', 'bots2', 'bots3', 'bots4', 'bots5', 'bots6', 
-  'bots7', 'clay1', 'clay2', 'clay3', 'clay4', 'clay5', 'skyline1', 'skyline2', 'skyline3', 
-  'skyline4', 'skyline5', 'sprout1', 'sprout2', 'sprout3', 'sprout4', 'sprout5',
+export const DEFAULT_PROFILE_ICONS = [
+  'bots1',
+  'bots2',
+  'bots3',
+  'bots4',
+  'bots5',
+  'bots6',
+  'bots7',
+  'clay1',
+  'clay2',
+  'clay3',
+  'clay4',
+  'clay5',
+  'skyline1',
+  'skyline2',
+  'skyline3',
+  'skyline4',
+  'skyline5',
+  'sprout1',
+  'sprout2',
+  'sprout3',
+  'sprout4',
+  'sprout5',
 ];
 
-
 // Geometry in px. Bound to CSS variables on the host, so the SCSS uses the same numbers.
-const TILE = 48;       // side icon buttons
-const GAP = 12;        // space between tiles
-const CENTER = 80;     // the big preview; must match the hl-avatar "xl" size
+const TILE = 48; // side icon buttons
+const GAP = 12; // space between tiles
+const CENTER = 80; // the big preview; must match the hl-avatar "xl" size
 const STEP = TILE + GAP;
-const EDGE_SLACK = 4;  // keeps focus outlines of the outermost tile inside the stage
+const EDGE_SLACK = 4; // keeps focus outlines of the outermost tile inside the stage
 const LETTER_KEY = '__letter';
 
-interface Item { key: string; name: string | null; }
+interface Item {
+  key: string;
+  name: string | null;
+}
 interface Slot {
   key: string;
   name: string | null;
@@ -64,6 +97,7 @@ export class IconCarouselComponent {
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly renderer = inject(Renderer2);
   private readonly stageWidth = signal(0);
 
   private readonly items = computed<Item[]>(() => [
@@ -72,7 +106,11 @@ export class IconCarouselComponent {
   ]);
 
   private readonly index = computed(() =>
-    Math.max(0, this.items().findIndex((i) => i.name === this.selected())));
+    Math.max(
+      0,
+      this.items().findIndex((i) => i.name === this.selected()),
+    ),
+  );
 
   /** How many tiles fit on each side of the preview. */
   private readonly perSide = computed(() => {
@@ -105,9 +143,15 @@ export class IconCarouselComponent {
 
   constructor() {
     afterNextRender(() => {
-      const observer = new ResizeObserver((entries) => this.stageWidth.set(entries[0].contentRect.width));
-      observer.observe(this.stage().nativeElement);
-      this.destroyRef.onDestroy(() => observer.disconnect());
+      const el = this.stage().nativeElement;
+      const off = [
+        this.renderer.listen(el, 'keydown', (e: KeyboardEvent) => this.onKeydown(e)),
+        this.renderer.listen(el, 'pointerdown', (e: PointerEvent) => this.onPointerDown(e)),
+        this.renderer.listen(el, 'pointermove', (e: PointerEvent) => this.onPointerMove(e)),
+        this.renderer.listen(el, 'pointerup', (e: PointerEvent) => this.onPointerUp(e)),
+        this.renderer.listen(el, 'pointercancel', () => this.onPointerCancel()),
+      ];
+      this.destroyRef.onDestroy(() => off.forEach((fn) => fn()));
     });
   }
 
@@ -126,16 +170,18 @@ export class IconCarouselComponent {
 
   protected onKeydown(event: KeyboardEvent) {
     const direction =
-      event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 :
-      event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : 0;
+      event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+        ? -1
+        : event.key === 'ArrowRight' || event.key === 'ArrowDown'
+          ? 1
+          : 0;
     if (!direction) return;
     event.preventDefault();
     this.rotate(direction);
     // keep keyboard focus on whichever tile is now in the middle
-    afterNextRender(
-      () => this.stage().nativeElement.querySelector<HTMLElement>('.slot.center')?.focus(),
-      { injector: this.injector },
-    );
+    afterNextRender(() => this.stage().nativeElement.querySelector<HTMLElement>('.slot.center')?.focus(), {
+      injector: this.injector,
+    });
   }
 
   // ── Swipe / drag ────────────────────────────────────────────────

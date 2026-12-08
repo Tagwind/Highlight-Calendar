@@ -1,4 +1,13 @@
-import { Component, ElementRef, inject, input, model, output, signal, computed } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+  computed,
+} from '@angular/core';
 import { Icon } from '../../../../icon';
 
 export interface CalendarOption {
@@ -39,7 +48,9 @@ export class CalendarLinkSelectComponent {
   });
 
   protected toggle(id: string) {
-    this.selectedIds.update((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]));
+    this.selectedIds.update((ids) =>
+      ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id],
+    );
   }
 
   protected startLink() {

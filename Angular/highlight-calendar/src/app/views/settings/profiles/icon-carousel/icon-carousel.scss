@@ -42,7 +42,9 @@
     opacity 280ms ease,
     background-color 120ms ease;
 
-  &:hover { background: var(--accent-ring, rgba(79, 70, 229, 0.12)); }
+  &:hover {
+    background: var(--accent-ring, rgba(79, 70, 229, 0.12));
+  }
 
   &:focus-visible {
     outline: 2px solid var(--accent, #4f46e5);
@@ -56,7 +58,9 @@
     opacity: 0;
     pointer-events: none;
   }
-  &[data-state='far'] { transition: none; }
+  &[data-state='far'] {
+    transition: none;
+  }
 
   // The icon in the middle is shown by the preview avatar on top of it; this tile
   // stays underneath (keyboard focus lives here) and fades as it slides in or out.
@@ -89,8 +93,12 @@
 }
 
 @keyframes pop {
-  from { transform: translate(-50%, -50%) scale(0.88); }
-  to { transform: translate(-50%, -50%) scale(1); }
+  from {
+    transform: translate(-50%, -50%) scale(0.88);
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+  }
 }
 
 // ── Arrows ─────────────────────────────────────────────────────
@@ -105,11 +113,19 @@
   border-radius: 50%;
   cursor: pointer;
 
-  &:hover { background: var(--accent-ring, rgba(79, 70, 229, 0.12)); }
-  &:focus-visible { outline: 2px solid var(--accent, #4f46e5); }
+  &:hover {
+    background: var(--accent-ring, rgba(79, 70, 229, 0.12));
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent, #4f46e5);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slot { transition: none; }
-  .preview { animation: none; }
+  .slot {
+    transition: none;
+  }
+  .preview {
+    animation: none;
+  }
 }

@@ -1,8 +1,11 @@
-:host { 
-    display: flex; flex-direction: column; flex: 1; min-height: 0; 
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
-.time-column { 
-    position: relative; 
+.time-column {
+  position: relative;
 }
 
 .calendar-view {
@@ -13,7 +16,7 @@
 }
 
 .calendar-grid {
-    display: grid;
+  display: grid;
   flex: 1;
   min-height: 0;
   gap: 8px;
@@ -186,7 +189,7 @@
   flex-shrink: 0;
   padding: 4px 0 6px;
   border-bottom: 1px solid var(--border-subtle);
-  max-height: 96px;      // a pile of all-day events scrolls here instead of squeezing the time grid
+  max-height: 96px; // a pile of all-day events scrolls here instead of squeezing the time grid
   overflow-y: auto;
 }
 .time-allday__label {
@@ -196,4 +199,6 @@
   padding-right: 8px;
   padding-top: 4px;
 }
-.time-allday__cell { min-width: 0; } // lets long titles truncate with an ellipsis
+.time-allday__cell {
+  min-width: 0;
+} // lets long titles truncate with an ellipsis

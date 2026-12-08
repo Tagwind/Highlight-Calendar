@@ -18,16 +18,23 @@
             <div class="setting-row__label">Theme</div>
             <div class="setting-row__desc">Choose a color theme for the entire application.</div>
           </div>
-          <div class="theme-options">
+          <div class="theme-options" role="radiogroup" aria-label="Theme">
             @for (t of themes; track t.value) {
-              <label class="theme-option" [class.selected]="themeService.theme() === t.value"
-                     (click)="themeService.theme.set(t.value)">
+                <label class="theme-option" [class.selected]="themeService.theme() === t.value">
+                <input
+                    class="theme-option__input"
+                    type="radio"
+                    name="theme"
+                    [value]="t.value"
+                    [checked]="themeService.theme() === t.value"
+                    (change)="themeService.theme.set(t.value)"
+                />
                 <div class="theme-option__swatch" [class]="'swatch--' + t.value">
-                  <div class="theme-option__swatch-nav"></div>
-                  <div class="theme-option__swatch-main"></div>
+                    <div class="theme-option__swatch-nav"></div>
+                    <div class="theme-option__swatch-main"></div>
                 </div>
                 <span class="theme-option__name">{{ t.label }}</span>
-              </label>
+                </label>
             }
           </div>
         </div>

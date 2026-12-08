@@ -10,8 +10,17 @@ import { ProfileDraft, ProfileFormComponent } from './profile-form/profile-form'
 import { CalendarOption } from './calendar-link-select/calendar-link-select';
 import { ConfirmService } from '../../../services/confirm.service';
 
-interface SyncedCalendar { id: number; calendar_id: string; summary?: string; sync_enabled: boolean | number; }
-interface Account { id: number; email: string; calendars: SyncedCalendar[]; }
+interface SyncedCalendar {
+  id: number;
+  calendar_id: string;
+  summary?: string;
+  sync_enabled: boolean | number;
+}
+interface Account {
+  id: number;
+  email: string;
+  calendars: SyncedCalendar[];
+}
 
 @Component({
   selector: 'hl-profiles',
@@ -21,7 +30,7 @@ interface Account { id: number; email: string; calendars: SyncedCalendar[]; }
 })
 export class Profiles {
   protected profileService = inject(ProfileService);
-  protected confirmService = inject(ConfirmService)
+  protected confirmService = inject(ConfirmService);
 
   protected dialogOpen = signal(false);
   protected wizardOpen = signal(false);
@@ -44,21 +53,29 @@ export class Profiles {
 
   // The form works with string ids; the API uses the numeric row ids (converted in save())
   protected calendarOptions = computed<CalendarOption[]>(() =>
-    this.accounts.value().flatMap(account =>
+    this.accounts.value().flatMap((account) =>
       account.calendars
-        .filter(c => c.sync_enabled)
-        .map(c => ({ id: String(c.id), name: c.summary || c.calendar_id, account: account.email }))));
+        .filter((c) => c.sync_enabled)
+        .map((c) => ({
+          id: String(c.id),
+          name: c.summary || c.calendar_id,
+          account: account.email,
+        })),
+    ),
+  );
 
   /** Starting values for the form: the profile being edited, or nothing for a new one. */
   protected initialDraft = computed<Partial<ProfileDraft> | null>(() => {
     const p = this.editing();
-    return p && {
-      name: p.name,
-      icon: p.icon,
-      color: p.color,
-      birthDate: p.birth_date,
-      calendarIds: p.calendar_ids.map(String),
-    };
+    return (
+      p && {
+        name: p.name,
+        icon: p.icon,
+        color: p.color,
+        birthDate: p.birth_date,
+        calendarIds: p.calendar_ids.map(String),
+      }
+    );
   });
 
   protected openCreate() {

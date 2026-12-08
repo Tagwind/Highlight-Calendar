@@ -43,15 +43,36 @@
   <div class="custom" [style.--h]="hsl().h" [style.--s]="hsl().s + '%'" [style.--l]="hsl().l + '%'">
     <label class="slider">
       <span>Hue</span>
-      <input class="track hue" type="range" min="0" max="360" [value]="hsl().h" (input)="setHsl('h', $event)" />
+      <input
+        class="track hue"
+        type="range"
+        min="0"
+        max="360"
+        [value]="hsl().h"
+        (input)="setHsl('h', $event)"
+      />
     </label>
     <label class="slider">
       <span>Saturation</span>
-      <input class="track sat" type="range" min="0" max="100" [value]="hsl().s" (input)="setHsl('s', $event)" />
+      <input
+        class="track sat"
+        type="range"
+        min="0"
+        max="100"
+        [value]="hsl().s"
+        (input)="setHsl('s', $event)"
+      />
     </label>
     <label class="slider">
       <span>Lightness</span>
-      <input class="track light" type="range" min="0" max="100" [value]="hsl().l" (input)="setHsl('l', $event)" />
+      <input
+        class="track light"
+        type="range"
+        min="0"
+        max="100"
+        [value]="hsl().l"
+        (input)="setHsl('l', $event)"
+      />
     </label>
     <label class="hex">
       <span>Hex</span>

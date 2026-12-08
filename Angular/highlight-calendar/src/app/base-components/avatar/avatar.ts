@@ -103,7 +103,7 @@ export class AvatarComponent {
   }));
 
   private readonly hidden = computed(() => (this.avatars() ?? []).slice(Math.max(0, this.max())));
-  
+
   /** Icon size inside the avatar: a bit over half the avatar. */
   protected readonly iconPx = computed(() => Math.round(AVATAR_PX[this.size()] * 0.55));
 
@@ -117,9 +117,7 @@ export class AvatarComponent {
     const list = this.avatars();
     if (!list) return [this.resolve(this.single(), 'single')];
 
-    const shown = list
-      .slice(0, Math.max(0, this.max()))
-      .map((a, i) => this.resolve(a, a.id ?? i));
+    const shown = list.slice(0, Math.max(0, this.max())).map((a, i) => this.resolve(a, a.id ?? i));
 
     const extra = this.hidden().length;
     if (extra > 0) {

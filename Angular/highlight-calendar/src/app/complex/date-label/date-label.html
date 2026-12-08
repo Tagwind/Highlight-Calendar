@@ -1,12 +1,20 @@
 <div class="hdl" [class.hdl--open]="isOpen()" [class.hdl--dropup]="dropUp()">
-  <div #trigger class="hdl__trigger" tabindex="0" role="button" aria-haspopup="true"
-       [attr.aria-expanded]="isOpen()" (click)="toggle()" (keydown)="onTriggerKeydown($event)">
+  <div
+    #trigger
+    class="hdl__trigger"
+    tabindex="0"
+    role="button"
+    aria-haspopup="true"
+    [attr.aria-expanded]="isOpen()"
+    (click)="toggle()"
+    (keydown)="onTriggerKeydown($event)"
+  >
     <span class="hdl__icon">📅</span>
     <span class="hdl__label">{{ label() }}</span>
     <span class="hdl__arrow">▾</span>
   </div>
 
-  <div #dropdown class="hdl__dropdown" (keydown.escape)="onDropdownEscape()">
+  <div #dropdown class="hdl__dropdown">
     <div class="hdl__header">
       <button class="hdl__nav hdl__nav--prev" aria-label="Previous" (click)="step(-1)">‹</button>
       <span class="hdl__nav-label">{{ navLabel() }}</span>
@@ -16,24 +24,34 @@
     @if (mode() === 'month') {
       <div class="hdl__grid hdl__grid--months">
         @for (m of monthCells(); track m.index) {
-          <button class="hdl__month-cell"
-                  [class.hdl__month-cell--today]="m.today"
-                  [class.hdl__month-cell--selected]="m.selected"
-                  (click)="pickMonth(m.index)">{{ m.name }}</button>
+          <button
+            class="hdl__month-cell"
+            [class.hdl__month-cell--today]="m.today"
+            [class.hdl__month-cell--selected]="m.selected"
+            (click)="pickMonth(m.index)"
+          >
+            {{ m.name }}
+          </button>
         }
       </div>
     } @else {
       <div class="hdl__grid hdl__grid--days">
-        @for (d of weekdays; track d) { <span class="hdl__dow">{{ d }}</span> }
+        @for (d of weekdays; track d) {
+          <span class="hdl__dow">{{ d }}</span>
+        }
         @for (c of dayCells(); track $index) {
           @if (c.date; as date) {
-            <button class="hdl__day"
-                    [class.hdl__day--today]="c.today"
-                    [class.hdl__day--selected]="c.selected"
-                    [class.hdl__day--in-week]="c.inWeek"
-                    [class.hdl__day--week-start]="c.weekStart"
-                    [class.hdl__day--week-end]="c.weekEnd"
-                    (click)="pick(date)">{{ c.day }}</button>
+            <button
+              class="hdl__day"
+              [class.hdl__day--today]="c.today"
+              [class.hdl__day--selected]="c.selected"
+              [class.hdl__day--in-week]="c.inWeek"
+              [class.hdl__day--week-start]="c.weekStart"
+              [class.hdl__day--week-end]="c.weekEnd"
+              (click)="pick(date)"
+            >
+              {{ c.day }}
+            </button>
           } @else {
             <button class="hdl__day hdl__day--ghost" tabindex="-1" disabled>{{ c.day }}</button>
           }

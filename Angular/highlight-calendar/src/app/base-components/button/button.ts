@@ -1,5 +1,5 @@
-import { booleanAttribute, Component, input } from "@angular/core";
-import { Icon } from "../../icon";
+import { booleanAttribute, Component, input } from '@angular/core';
+import { Icon } from '../../icon';
 
 @Component({
   selector: 'hl-button',

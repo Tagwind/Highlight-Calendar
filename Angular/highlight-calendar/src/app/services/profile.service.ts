@@ -6,7 +6,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
-    try { message = (await res.json()).error ?? message; } catch {}
+    try {
+      message = (await res.json()).error ?? message;
+    } catch {}
     throw new Error(message);
   }
   return res.json() as Promise<T>;

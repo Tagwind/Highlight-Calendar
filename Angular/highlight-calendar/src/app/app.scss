@@ -1,4 +1,7 @@
-:host { display: flex; height: 100%; }
+:host {
+  display: flex;
+  height: 100%;
+}
 
 .sidebar {
   width: 250px;
@@ -15,7 +18,10 @@
   font-size: 1.1rem;
   text-decoration: none;
 }
-.sidebar a.active { color: var(--accent); font-weight: bold; }
+.sidebar a.active {
+  color: var(--accent);
+  font-weight: bold;
+}
 
 .main-content {
   flex: 1;
@@ -25,6 +31,16 @@
   overflow: hidden;
   padding: 30px;
 }
-.header-bar { padding-bottom: 24px; }
-.view-container { display: flex; flex: 1; min-height: 0; }
-.view-content { display: flex; flex: 1; min-width: 0; }
+.header-bar {
+  padding-bottom: 24px;
+}
+.view-container {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.view-content {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}

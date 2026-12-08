@@ -12,13 +12,29 @@
 <ul class="profile-list">
   @for (p of profileService.profiles.value(); track p.id) {
     <li class="profile-row">
-      <hl-avatar size="sm" [icon]="p.icon" [color]="p.color" [label]="firstLetter(p.name)" [ariaLabel]="p.name" />
+      <hl-avatar
+        size="sm"
+        [icon]="p.icon"
+        [color]="p.color"
+        [label]="firstLetter(p.name)"
+        [ariaLabel]="p.name"
+      />
       <span class="profile-name">{{ p.name }}</span>
       <div class="profile-actions">
-        <button type="button" class="icon-btn" [attr.aria-label]="'Edit ' + p.name" (click)="openEdit(p)">
+        <button
+          type="button"
+          class="icon-btn"
+          [attr.aria-label]="'Edit ' + p.name"
+          (click)="openEdit(p)"
+        >
           <hl-icon name="pencil" [size]="18" />
         </button>
-        <button type="button" class="icon-btn icon-btn--danger" [attr.aria-label]="'Delete ' + p.name" (click)="remove(p)">
+        <button
+          type="button"
+          class="icon-btn icon-btn--danger"
+          [attr.aria-label]="'Delete ' + p.name"
+          (click)="remove(p)"
+        >
           <hl-icon name="trash" [size]="18" />
         </button>
       </div>

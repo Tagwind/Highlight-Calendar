@@ -1,11 +1,19 @@
 import {
-  Component, ElementRef, computed, inject, input, linkedSignal, model, signal, viewChild,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  model,
+  signal,
+  viewChild,
 } from '@angular/core';
 import { sameDay, stripTime, weekRange } from '../../utils/date-utils';
 
 type Mode = 'day' | 'week' | 'month';
-const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const WEEKDAYS = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 interface DayCell {
   day: number;
@@ -21,7 +29,10 @@ interface DayCell {
   selector: 'hl-date-label',
   templateUrl: './date-label.html',
   styleUrl: './date-label.scss',
-  host: { '(document:click)': 'onDocumentClick($event)' },
+  host: {
+    '(document:click)': 'onDocumentClick($event)',
+    '(keydown.escape)': 'isOpen() && onDropdownEscape()',
+  },
 })
 export class DateLabel {
   value = model<Date>(new Date());
@@ -57,12 +68,19 @@ export class DateLabel {
           return `${month} ${start.getDate()}–${end.getDate()}, ${start.getFullYear()}`;
         }
         const s = start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-        const e = end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        const e = end.toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
         return `${s} – ${e}`;
       }
       default:
         return sel.toLocaleDateString(undefined, {
-          weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
         });
     }
   });
@@ -70,13 +88,15 @@ export class DateLabel {
   protected navLabel = computed(() =>
     this.mode() === 'month'
       ? String(this.cursor().getFullYear())
-      : this.cursor().toLocaleDateString(undefined, { month: 'long', year: 'numeric' }));
+      : this.cursor().toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+  );
 
   protected monthCells = computed(() => {
     const year = this.cursor().getFullYear();
     const sel = this.selected();
     return MONTHS.map((name, index) => ({
-      name, index,
+      name,
+      index,
       today: this.today.getFullYear() === year && this.today.getMonth() === index,
       selected: sel.getFullYear() === year && sel.getMonth() === index,
     }));
@@ -131,10 +151,13 @@ export class DateLabel {
     this.cursor.set(
       this.mode() === 'month'
         ? new Date(c.getFullYear() + dir, c.getMonth(), 1)
-        : new Date(c.getFullYear(), c.getMonth() + dir, 1));
+        : new Date(c.getFullYear(), c.getMonth() + dir, 1),
+    );
   }
 
-  protected goToday() { this.pick(new Date(this.today)); }
+  protected goToday() {
+    this.pick(new Date(this.today));
+  }
 
   protected open() {
     if (this.isOpen()) return;
@@ -144,15 +167,26 @@ export class DateLabel {
     this.dropUp.set(spaceBelow < dropHeight + 8 && triggerRect.top > dropHeight + 8);
     this.isOpen.set(true);
   }
-  protected close() { this.isOpen.set(false); }
-  protected toggle() { this.isOpen() ? this.close() : this.open(); }
+  protected close() {
+    this.isOpen.set(false);
+  }
+  protected toggle() {
+    if (this.isOpen()) {
+      this.close();
+    } else {
+      this.open();
+    }
+  }
 
   protected onDocumentClick(e: MouseEvent) {
     if (!this.host.nativeElement.contains(e.target as Node)) this.close();
   }
 
   protected onTriggerKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.toggle(); }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      this.toggle();
+    }
     if (e.key === 'Escape') this.close();
   }
 

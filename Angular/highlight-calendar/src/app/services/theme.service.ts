@@ -11,7 +11,9 @@ export class ThemeService {
     effect(() => {
       const t = this.theme();
       document.documentElement.dataset['theme'] = t;
-      try { localStorage.setItem(KEY, t === 'light' ? '' : t); } catch {}
+      try {
+        localStorage.setItem(KEY, t === 'light' ? '' : t);
+      } catch {}
     });
   }
 
@@ -19,6 +21,8 @@ export class ThemeService {
     try {
       const saved = localStorage.getItem(KEY);
       return saved === 'dark' || saved === 'indigo' ? saved : 'light';
-    } catch { return 'light'; }
+    } catch {
+      return 'light';
+    }
   }
 }

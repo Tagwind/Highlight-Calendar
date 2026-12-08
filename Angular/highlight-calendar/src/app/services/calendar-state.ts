@@ -34,8 +34,12 @@ export class CalendarState {
         this.date.set(new Date(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), last)));
         break;
       }
-      case 'week': this.date.set(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * dir)); break;
-      case 'day': this.date.set(new Date(d.getFullYear(), d.getMonth(), d.getDate() + dir)); break;
+      case 'week':
+        this.date.set(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * dir));
+        break;
+      case 'day':
+        this.date.set(new Date(d.getFullYear(), d.getMonth(), d.getDate() + dir));
+        break;
     }
   }
 

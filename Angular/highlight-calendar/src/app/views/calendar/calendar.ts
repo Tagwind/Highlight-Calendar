@@ -1,4 +1,15 @@
-import { Component, DestroyRef, ElementRef, computed, effect, inject, linkedSignal, resource, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  resource,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { CalendarState } from '../../services/calendar-state';
 import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
@@ -7,11 +18,13 @@ import { DayCard } from '../../complex/day-card/day-card';
 const HOUR_HEIGHT = 60; // px, must match .time-slot height in the SCSS
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
-const HOUR_LABELS = HOURS.map(h => `${h === 0 ? 12 : h > 12 ? h - 12 : h} ${h < 12 ? 'am' : 'pm'}`);
+const HOUR_LABELS = HOURS.map(
+  (h) => `${h === 0 ? 12 : h > 12 ? h - 12 : h} ${h < 12 ? 'am' : 'pm'}`,
+);
 const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-const GRID_GAP = 8;      // must match .calendar-grid gap
-const CELL_CHROME = 62;  // day card padding + date header + spacing, in px
-const CHIP_HEIGHT = 22;  // one event chip including its margin, in px
+const GRID_GAP = 8; // must match .calendar-grid gap
+const CELL_CHROME = 62; // day card padding + date header + spacing, in px
+const CHIP_HEIGHT = 22; // one event chip including its margin, in px
 const MIN_BLOCK_MIN = 15; // shortest a block is drawn, in minutes
 
 @Component({
@@ -36,30 +49,45 @@ export class Calendar {
     const totalCells = startOffset + totalDays;
     const weeks = Math.ceil(totalCells / 7) + (totalCells % 7 === 0 ? 1 : 0);
     return {
-      year, month, weeks, startOffset,
+      year,
+      month,
+      weeks,
+      startOffset,
       start: new Date(year, month, 1 - startOffset),
       end: new Date(year, month, 1 - startOffset + weeks * 7),
     };
   });
 
   // ---- Visible range -> drives the fetch ----
-  private range = computed(() => {
-    const d = this.state.date();
-    switch (this.state.view()) {
-      case 'day': {
-        const start = stripTime(d);
-        return { start, end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) };
+  private range = computed(
+    () => {
+      const d = this.state.date();
+      switch (this.state.view()) {
+        case 'day': {
+          const start = stripTime(d);
+          return {
+            start,
+            end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1),
+          };
+        }
+        case 'week': {
+          const start = weekRange(d).start;
+          return {
+            start,
+            end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7),
+          };
+        }
+        default: {
+          const g = this.monthGrid();
+          return { start: g.start, end: g.end };
+        }
       }
-      case 'week': {
-        const start = weekRange(d).start;
-        return { start, end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7) };
-      }
-      default: {
-        const g = this.monthGrid();
-        return { start: g.start, end: g.end };
-      }
-    }
-  }, { equal: (a, b) => a.start.getTime() === b.start.getTime() && a.end.getTime() === b.end.getTime() });
+    },
+    {
+      equal: (a, b) =>
+        a.start.getTime() === b.start.getTime() && a.end.getTime() === b.end.getTime(),
+    },
+  );
   private grid = viewChild<ElementRef<HTMLElement>>('grid');
   private gridHeight = signal(0);
   protected maxChips = computed(() => {
@@ -98,10 +126,12 @@ export class Calendar {
     // Kiosk auto-refresh, same 1-minute cadence as the original
     const timer = setInterval(() => this.eventsRes.reload(), 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
-    effect(onCleanup => {
+    effect((onCleanup) => {
       const el = this.grid()?.nativeElement;
       if (!el) return;
-      const observer = new ResizeObserver(([entry]) => this.gridHeight.set(entry.contentRect.height));
+      const observer = new ResizeObserver(([entry]) =>
+        this.gridHeight.set(entry.contentRect.height),
+      );
       observer.observe(el);
       onCleanup(() => observer.disconnect());
     });
@@ -110,15 +140,17 @@ export class Calendar {
   private eventsOn(date: Date): CalendarEvent[] {
     const dayStart = stripTime(date);
     const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
-    return this.events().filter(ev =>
-      parseEventDate(ev.start) < dayEnd && parseEventDate(ev.end) > dayStart);
+    return this.events().filter(
+      (ev) => parseEventDate(ev.start) < dayEnd && parseEventDate(ev.end) > dayStart,
+    );
   }
 
   // ---- Template data ----
   protected gridClass = computed(() => `${this.state.view()}-view`);
 
   protected monthRows = computed(() =>
-    this.state.view() === 'month' ? `repeat(${this.monthGrid().weeks}, minmax(0, 1fr))` : null);
+    this.state.view() === 'month' ? `repeat(${this.monthGrid().weeks}, minmax(0, 1fr))` : null,
+  );
 
   protected monthCells = computed(() => {
     const g = this.monthGrid();
@@ -126,14 +158,21 @@ export class Calendar {
     return Array.from({ length: g.weeks * 7 }, (_, i) => {
       const date = new Date(g.year, g.month, 1 - g.startOffset + i);
       const items = this.eventsOn(date)
-        .map(ev => ({ ev, time: this.chipTime(ev, date) }))
-        .sort((a, b) =>
-          Number(isAllDay(b.ev)) - Number(isAllDay(a.ev)) ||
-          parseEventDate(a.ev.start).getTime() - parseEventDate(b.ev.start).getTime());
+        .map((ev) => ({ ev, time: this.chipTime(ev, date) }))
+        .sort(
+          (a, b) =>
+            Number(isAllDay(b.ev)) - Number(isAllDay(a.ev)) ||
+            parseEventDate(a.ev.start).getTime() - parseEventDate(b.ev.start).getTime(),
+        );
 
       // When there's overflow, one row is given up to the "+N more" label
       const visible = items.length > max ? items.slice(0, Math.max(1, max - 1)) : items;
-      return { date, dim: date.getMonth() !== g.month, events: visible, more: items.length - visible.length };
+      return {
+        date,
+        dim: date.getMonth() !== g.month,
+        events: visible,
+        more: items.length - visible.length,
+      };
     });
   });
 
@@ -145,27 +184,32 @@ export class Calendar {
       days = [stripTime(d)];
     } else {
       const first = weekRange(d).start;
-      days = Array.from({ length: 7 }, (_, i) =>
-        new Date(first.getFullYear(), first.getMonth(), first.getDate() + i));
+      days = Array.from(
+        { length: 7 },
+        (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i),
+      );
     }
-    return days.map(date => {
+    return days.map((date) => {
       const events = this.eventsOn(date);
       return {
         date,
         today: sameDay(date, today),
         allDay: events.filter(isAllDay),
-        blocks: this.blocksFor(date, events.filter(ev => !isAllDay(ev))),
+        blocks: this.blocksFor(
+          date,
+          events.filter((ev) => !isAllDay(ev)),
+        ),
       };
     });
   });
 
-  protected hasAllDay = computed(() => this.timeColumns().some(c => c.allDay.length > 0));
+  protected hasAllDay = computed(() => this.timeColumns().some((c) => c.allDay.length > 0));
 
   private blocksFor(date: Date, events: CalendarEvent[]) {
     const dayStart = stripTime(date).getTime();
 
     const items = events
-      .map(ev => {
+      .map((ev) => {
         const startMin = Math.max(0, (parseEventDate(ev.start).getTime() - dayStart) / 60000);
         const endMin = Math.min(24 * 60, (parseEventDate(ev.end).getTime() - dayStart) / 60000);
         // Overlap is judged on the drawn size, so a 5-minute event drawn at 15 minutes still counts
@@ -181,7 +225,7 @@ export class Calendar {
     const layoutCluster = () => {
       const columnEnds: number[] = []; // when each sub-column becomes free
       for (const item of cluster) {
-        let col = columnEnds.findIndex(end => end <= item.startMin);
+        let col = columnEnds.findIndex((end) => end <= item.startMin);
         if (col === -1) col = columnEnds.length;
         columnEnds[col] = item.endMin;
         item.col = col;
@@ -211,7 +255,7 @@ export class Calendar {
 
   private clock(d: Date) {
     const parts = TIME_FORMAT.formatToParts(d);
-    const get = (t: string) => parts.find(p => p.type === t)?.value ?? '';
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
     const period = get('dayPeriod').toLowerCase(); // '' on 24-hour clocks
     const hour = get('hour');
     const minute = get('minute');
@@ -220,12 +264,12 @@ export class Calendar {
 
   // "9–10am" when both ends share am/pm, otherwise "11am–1pm"
   private formatRange(start: Date, end: Date): string {
-      const s = this.clock(start);
-      const e = this.clock(end);
-      const first = s.period && s.period === e.period ? s.text : s.text + s.period;
-      return `${first}–${e.text}${e.period}`;
-    }
-    private chipTime(ev: CalendarEvent, day: Date): string | null {
+    const s = this.clock(start);
+    const e = this.clock(end);
+    const first = s.period && s.period === e.period ? s.text : s.text + s.period;
+    return `${first}–${e.text}${e.period}`;
+  }
+  private chipTime(ev: CalendarEvent, day: Date): string | null {
     if (isAllDay(ev)) return 'All day';
     const start = parseEventDate(ev.start);
     const end = parseEventDate(ev.end);
@@ -236,14 +280,16 @@ export class Calendar {
     const endsToday = sameDay(lastDay, day);
 
     if (startsToday && endsToday) return this.formatRange(start, end); // single day
-    if (startsToday) {                                                 // first day
+    if (startsToday) {
+      // first day
       const s = this.clock(start);
       return `${s.text}${s.period}–`;
     }
-    if (endsToday) {                                                   // last day
+    if (endsToday) {
+      // last day
       const e = this.clock(end);
       return `–${e.text}${e.period}`;
     }
-    return '–';                                                        // days in between
+    return '–'; // days in between
   }
 }

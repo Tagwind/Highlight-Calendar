@@ -8,7 +8,7 @@ type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privac
 
 @Component({
   selector: 'hl-settings',
-  imports: [CalendarAccountsPanel, Profiles,],
+  imports: [CalendarAccountsPanel, Profiles],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })

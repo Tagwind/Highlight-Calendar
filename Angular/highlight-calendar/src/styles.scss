@@ -1,9 +1,25 @@
-body { font-family: system-ui, sans-serif; color: var(--text-primary); background: var(--bg-app); }
-*, *::before, *::after { box-sizing: inherit; }
-html { box-sizing: border-box; }
-hl-icon svg { width: var(--icon-size, 16px); height: var(--icon-size, 16px); stroke: currentColor; fill: none; }
+body {
+  font-family: system-ui, sans-serif;
+  color: var(--text-primary);
+  background: var(--bg-app);
+}
+*,
+*::before,
+*::after {
+  box-sizing: inherit;
+}
+html {
+  box-sizing: border-box;
+}
+hl-icon svg {
+  width: var(--icon-size, 16px);
+  height: var(--icon-size, 16px);
+  stroke: currentColor;
+  fill: none;
+}
 
-body, html {
+body,
+html {
   height: 100%;
   margin: 0;
 }
@@ -39,7 +55,7 @@ body, html {
   --danger-ring: color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
-:root[data-theme="dark"] {
+:root[data-theme='dark'] {
   --bg-app: #121212;
   --bg-surface: #1c1c1c;
   --bg-card: #1f1f1f;
@@ -60,7 +76,7 @@ body, html {
   --danger-ring: color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
-:root[data-theme="indigo"] {
+:root[data-theme='indigo'] {
   /* COLORS */
   --bg-app: #eef2ff;
   --bg-surface: #ffffff;

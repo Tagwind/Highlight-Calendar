@@ -1,4 +1,12 @@
-import { AfterViewInit, Component, computed, inject, output, signal, viewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  computed,
+  inject,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Button } from '../../../base-components/button/button';
 import { Dialog } from '../../../base-components/dialog/dialog';
@@ -12,7 +20,11 @@ const PROVIDERS = [
   // { key: 'outlook', label: 'Outlook Calendar', icon: 'outlook' }, // when implemented
 ];
 
-interface PickerCalendar { id: number; name: string; enabled: boolean; }
+interface PickerCalendar {
+  id: number;
+  name: string;
+  enabled: boolean;
+}
 
 @Component({
   selector: 'hl-connect-calendar-wizard',
@@ -29,15 +41,18 @@ export class ConnectCalendarWizard implements AfterViewInit {
   protected direction = signal<'pull' | 'two_way'>('pull');
   protected shake = signal(false);
   protected calendars = signal<PickerCalendar[]>([]);
-  protected allChecked = computed(() =>
-    this.calendars().length > 0 && this.calendars().every(c => c.enabled));
+  protected allChecked = computed(
+    () => this.calendars().length > 0 && this.calendars().every((c) => c.enabled),
+  );
 
   private wizard = viewChild.required(Wizard);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private accountId: string | null = null;
 
-  protected someChecked = computed(() => !this.allChecked() && this.calendars().some(c => c.enabled));
+  protected someChecked = computed(
+    () => !this.allChecked() && this.calendars().some((c) => c.enabled),
+  );
 
   // Step 1 guard: a provider must be picked
   protected requireProvider = () => {
@@ -73,25 +88,40 @@ export class ConnectCalendarWizard implements AfterViewInit {
 
   private async loadCalendarsForPicking(accountId: string) {
     const res = await fetch('/api/calendar-accounts');
-    const accounts: { id: number; calendars: { id: number; calendar_id: string; summary?: string; sync_enabled: boolean | number }[] }[] =
-      await res.json();
-    const account = accounts.find(a => String(a.id) === accountId);
+    const accounts: {
+      id: number;
+      calendars: {
+        id: number;
+        calendar_id: string;
+        summary?: string;
+        sync_enabled: boolean | number;
+      }[];
+    }[] = await res.json();
+    const account = accounts.find((a) => String(a.id) === accountId);
     if (!account) return;
-    this.calendars.set(account.calendars.map(c => ({
-      id: c.id, name: c.summary || c.calendar_id, enabled: !!c.sync_enabled,
-    })));
+    this.calendars.set(
+      account.calendars.map((c) => ({
+        id: c.id,
+        name: c.summary || c.calendar_id,
+        enabled: !!c.sync_enabled,
+      })),
+    );
   }
 
   protected setAll(checked: boolean) {
-    this.calendars.update(list => list.map(c => ({ ...c, enabled: checked })));
+    this.calendars.update((list) => list.map((c) => ({ ...c, enabled: checked })));
   }
 
   protected setOne(id: number, checked: boolean) {
-    this.calendars.update(list => list.map(c => (c.id === id ? { ...c, enabled: checked } : c)));
+    this.calendars.update((list) =>
+      list.map((c) => (c.id === id ? { ...c, enabled: checked } : c)),
+    );
   }
 
   protected async finish() {
-    const keep = this.calendars().filter(c => c.enabled).map(c => c.id);
+    const keep = this.calendars()
+      .filter((c) => c.enabled)
+      .map((c) => c.id);
     if (this.accountId) {
       await fetch(`/api/calendar-accounts/${this.accountId}/calendars/select`, {
         method: 'POST',
@@ -99,7 +129,9 @@ export class ConnectCalendarWizard implements AfterViewInit {
         body: JSON.stringify({ keep }),
       });
       // pull the chosen calendars' events right away (just this account)
-      fetch(`/api/calendar/sync?account_id=${this.accountId}`, { method: 'POST' }).catch(() => {});
+      fetch(`/api/calendar/sync?account_id=${this.accountId}`, { method: 'POST' }).catch(() => {
+        // Fire-and-forget: a failed sync kick-off is not user-facing; the next sync retries.
+      });
     }
     sessionStorage.removeItem(STORAGE_KEY);
     this.finished.emit();

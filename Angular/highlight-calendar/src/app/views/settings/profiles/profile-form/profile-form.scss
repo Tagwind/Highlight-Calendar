@@ -30,7 +30,9 @@
   justify-items: center;
   gap: 20px;
 
-  .carousel { width: 100%; }
+  .carousel {
+    width: 100%;
+  }
 }
 
 .field {
@@ -38,7 +40,10 @@
   gap: 6px;
 
   label,
-  .label { font-size: 0.875rem; font-weight: 600; }
+  .label {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
 
   input {
     box-sizing: border-box;
@@ -54,13 +59,25 @@
       outline: 2px solid var(--accent, #4f46e5);
       outline-offset: 1px;
     }
-    &.invalid { border-color: var(--danger, #dc2626); }
+    &.invalid {
+      border-color: var(--danger, #dc2626);
+    }
   }
 
-  input[type='date'] { max-width: 240px; }
+  input[type='date'] {
+    max-width: 240px;
+  }
 
-  .error { margin: 0; font-size: 0.8125rem; color: var(--danger, #dc2626); }
-  .hint { margin: 0; font-size: 0.8125rem; opacity: 0.65; }
+  .error {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--danger, #dc2626);
+  }
+  .hint {
+    margin: 0;
+    font-size: 0.8125rem;
+    opacity: 0.65;
+  }
 }
 
 .footer {
@@ -79,10 +96,15 @@
   background: var(--accent, #4f46e5);
   border-radius: var(--radius-md, 10px);
 
-  &:hover:not(:disabled) { filter: brightness(1.08); }
+  &:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
   &:focus-visible {
     outline: 2px solid var(--accent, #4f46e5);
     outline-offset: 2px;
   }
-  &:disabled { opacity: 0.6; cursor: default; }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
 }

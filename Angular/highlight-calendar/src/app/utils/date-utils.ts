@@ -3,7 +3,9 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 export const stripTime = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 export const sameDay = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
 
 export const toISO = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

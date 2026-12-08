@@ -1,7 +1,10 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ColorPickerComponent } from '../color-picker/color-picker';
 import { IconCarouselComponent } from '../icon-carousel/icon-carousel';
-import { CalendarLinkSelectComponent, CalendarOption } from '../calendar-link-select/calendar-link-select';
+import {
+  CalendarLinkSelectComponent,
+  CalendarOption,
+} from '../calendar-link-select/calendar-link-select';
 
 export interface ProfileDraft {
   name: string;

@@ -18,7 +18,11 @@
 
     @for (cal of calendars(); track cal.id) {
       <label class="option">
-        <input type="checkbox" [checked]="selectedIds().includes(cal.id)" (change)="toggle(cal.id)" />
+        <input
+          type="checkbox"
+          [checked]="selectedIds().includes(cal.id)"
+          (change)="toggle(cal.id)"
+        />
         <span class="text">
           <span class="name">{{ cal.name }}</span>
           @if (cal.account) {

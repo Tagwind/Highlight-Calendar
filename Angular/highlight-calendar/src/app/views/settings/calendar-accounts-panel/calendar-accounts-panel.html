@@ -1,10 +1,13 @@
 <h2 class="settings-panel-heading">Connected Calendars</h2>
 
 <div class="auto-sync-row">
-    <div class="auto-sync-row">
-        <hl-checkbox [checked]="autoSync()" (checkedChange)="onAutoSyncChange($event)"
-                label="Automatically sync calendars every 2 minutes" />
-    </div>
+  <div class="auto-sync-row">
+    <hl-checkbox
+      [checked]="autoSync()"
+      (checkedChange)="onAutoSyncChange($event)"
+      label="Automatically sync calendars every 2 minutes"
+    />
+  </div>
 </div>
 
 <div class="calendar-account-list">
@@ -12,23 +15,37 @@
     @for (account of accounts.value(); track account.id) {
       <div class="calendar-account-card">
         <div class="calendar-account-header">
-          <span class="calendar-account-email">{{ providerLabel(account.provider) }} — {{ account.email }}</span>
-            <div class="calendar-account-actions">
-                <hl-button [label]="syncing() === account.id ? 'Syncing…' : 'Sync'"
-                            [disabled]="syncing() !== null" (click)="sync(account)" />
-                <button class="calendar-disconnect-btn" type="button"
-                        [attr.aria-label]="'Disconnect ' + account.email" (click)="disconnect(account)">
-                    <hl-icon name="trash" />
-                </button>
-            </div>
+          <span class="calendar-account-email"
+            >{{ providerLabel(account.provider) }} — {{ account.email }}</span
+          >
+          <div class="calendar-account-actions">
+            <hl-button
+              [label]="syncing() === account.id ? 'Syncing…' : 'Sync'"
+              [disabled]="syncing() !== null"
+              (click)="sync(account)"
+            />
+            <button
+              class="calendar-disconnect-btn"
+              type="button"
+              [attr.aria-label]="'Disconnect ' + account.email"
+              (click)="disconnect(account)"
+            >
+              <hl-icon name="trash" />
+            </button>
+          </div>
         </div>
         <ul class="calendar-toggle-list">
           @for (cal of account.calendars; track cal.id) {
             <li class="calendar-toggle-row">
-              @if (cal.color) { <span class="calendar-color-swatch" [style.background-color]="cal.color"></span> }
+              @if (cal.color) {
+                <span class="calendar-color-swatch" [style.background-color]="cal.color"></span>
+              }
               <span class="calendar-toggle-name">{{ cal.summary || cal.calendar_id }}</span>
-              <hl-checkbox [checked]="!!cal.sync_enabled" [ariaLabel]="cal.summary || cal.calendar_id"
-                (checkedChange)="toggleCalendar(cal, account, $event)" />
+              <hl-checkbox
+                [checked]="!!cal.sync_enabled"
+                [ariaLabel]="cal.summary || cal.calendar_id"
+                (checkedChange)="toggleCalendar(cal, account, $event)"
+              />
             </li>
           }
         </ul>
@@ -47,8 +64,13 @@
 
 <div class="calendar-actions">
   <hl-button label="Connect a calendar" (click)="wizardOpen.set(true)" />
-  <hl-button [label]="syncing() === 'all' ? 'Syncing…' : 'Sync all'"
-             [disabled]="syncing() !== null" (click)="sync()" />
+  <hl-button
+    [label]="syncing() === 'all' ? 'Syncing…' : 'Sync all'"
+    [disabled]="syncing() !== null"
+    (click)="sync()"
+  />
 </div>
 
-@if (syncResult(); as msg) { <p class="calendar-empty-state" role="status">{{ msg }}</p> }
+@if (syncResult(); as msg) {
+  <p class="calendar-empty-state" role="status">{{ msg }}</p>
+}

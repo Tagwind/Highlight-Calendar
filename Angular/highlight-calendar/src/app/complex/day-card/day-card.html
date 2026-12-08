@@ -2,7 +2,11 @@
   <div class="content">
     @if (date(); as d) {
       <div class="day-header">
-        @if (isToday()) { <span class="day-number">{{ d.getDate() }}</span> } @else { {{ d.getDate() }} }
+        @if (isToday()) {
+          <span class="day-number">{{ d.getDate() }}</span>
+        } @else {
+          {{ d.getDate() }}
+        }
       </div>
       <div class="events"><ng-content /></div>
     } @else {
