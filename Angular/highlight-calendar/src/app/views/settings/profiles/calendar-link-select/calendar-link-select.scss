@@ -1,0 +1,98 @@
+:host {
+  position: relative;
+  display: block;
+}
+
+.trigger {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: var(--radius-md, 10px);
+
+  &:focus-visible,
+  &[aria-expanded='true'] {
+    outline: 2px solid var(--accent, #4f46e5);
+    outline-offset: 1px;
+  }
+
+  .summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chevron {
+    flex: none;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.panel {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px); // opens upward: this is the last row above the save button
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: var(--radius-md, 10px);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.16));
+}
+
+.link,
+.option {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px;
+  cursor: pointer;
+  border-radius: calc(var(--radius-md, 10px) - 2px);
+
+  &:hover { background: var(--accent-ring, rgba(79, 70, 229, 0.12)); }
+  &:focus-visible,
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--accent, #4f46e5);
+    outline-offset: -2px;
+  }
+}
+
+.link {
+  color: var(--accent, #4f46e5);
+  font-weight: 600;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: calc(var(--radius-md, 10px) - 2px) calc(var(--radius-md, 10px) - 2px) 0 0;
+
+  hl-icon { width: 18px; height: 18px; }
+}
+
+.option {
+  // Native checkbox for now: swap for your hl-checkbox once you know its API.
+  input { accent-color: var(--accent, #4f46e5); width: 18px; height: 18px; margin: 0; }
+
+  .text { flex: 1; min-width: 0; display: grid; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account { font-size: 0.8125rem; opacity: 0.65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+}
+
+.empty {
+  margin: 0;
+  padding: 10px;
+  opacity: 0.65;
+  font-size: 0.875rem;
+}

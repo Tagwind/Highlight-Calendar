@@ -1,0 +1,36 @@
+<button
+  type="button"
+  class="trigger"
+  aria-haspopup="true"
+  [attr.aria-expanded]="open()"
+  (click)="open.set(!open())"
+>
+  <span class="summary">{{ summary() }}</span>
+  <hl-icon class="chevron" name="chevron-down" />
+</button>
+
+@if (open()) {
+  <div class="panel" role="group" aria-label="Linked calendars">
+    <button type="button" class="link" (click)="startLink()">
+      <hl-icon name="plus" />
+      <span>Link a calendar</span>
+    </button>
+
+    @for (cal of calendars(); track cal.id) {
+      <label class="option">
+        <input type="checkbox" [checked]="selectedIds().includes(cal.id)" (change)="toggle(cal.id)" />
+        <span class="text">
+          <span class="name">{{ cal.name }}</span>
+          @if (cal.account) {
+            <span class="account">{{ cal.account }}</span>
+          }
+        </span>
+        @if (selectedIds().includes(cal.id)) {
+          <span class="chip" [style.background]="color()" aria-hidden="true"></span>
+        }
+      </label>
+    } @empty {
+      <p class="empty">No calendars connected yet.</p>
+    }
+  </div>
+}

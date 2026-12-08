@@ -1,0 +1,1 @@
+import{I as UE,U as Ya,g as Bv,k as Ka}from"./main-AT2XN6ZB.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Bv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(Ya(0,`p`),UE(1,`rewards works!`),Ka())},encapsulation:2})};export{o as Rewards};

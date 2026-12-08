@@ -1,1 +1,41 @@
-<p>avatar works!</p>
+<ng-template #content let-a>
+  @if (a.showImage) {
+    <img class="img" [src]="a.src" alt="" draggable="false" (error)="onImageError(a.src)" />
+  } @else if (a.icon) {
+    <hl-icon class="glyph" [name]="a.icon" />
+  } @else {
+    <span class="initials" aria-hidden="true">{{ a.text }}</span>
+  }
+</ng-template>
+
+<div class="row" [class.grouped]="isGroup()" [attr.role]="isGroup() ? 'group' : null">
+  @for (a of items(); track a.key) {
+    <span
+      class="avatar"
+      [attr.data-badge-pos]="a.badgePosition"
+      [attr.data-badge-color]="a.badgeColor"
+      [style.--avatar-bg]="a.background"
+    >
+      @if (clickable()) {
+        <button
+          type="button"
+          class="face"
+          [class.selected]="a.selected"
+          [attr.aria-label]="a.accessibleName"
+          [attr.aria-pressed]="a.selected"
+          (click)="onClick(a)"
+        >
+          <ng-container *ngTemplateOutlet="content; context: { $implicit: a }" />
+        </button>
+      } @else {
+        <span class="face" [class.selected]="a.selected" role="img" [attr.aria-label]="a.accessibleName">
+          <ng-container *ngTemplateOutlet="content; context: { $implicit: a }" />
+        </span>
+      }
+
+      @if (a.hasBadge) {
+        <span class="badge" [class.dot]="a.isDot" aria-hidden="true">{{ a.badgeText }}</span>
+      }
+    </span>
+  }
+</div>

@@ -1,0 +1,58 @@
+<form class="form" novalidate (submit)="onSubmit($event, nameInput)">
+  <div class="body">
+    <h2 class="title">New profile</h2>
+
+    <section class="builder">
+      <hl-avatar size="xl" [icon]="icon()" [color]="color()" [label]="firstLetter()" ariaLabel="Avatar preview" />
+      <hl-icon-carousel class="carousel" [(selected)]="icon" [letter]="firstLetter()" />
+    </section>
+
+    <hl-color-picker [(value)]="color" />
+
+    <div class="field">
+      <label for="profile-name">Name</label>
+      <input
+        #nameInput
+        id="profile-name"
+        type="text"
+        autocomplete="off"
+        maxlength="40"
+        [value]="name()"
+        [class.invalid]="nameError()"
+        [attr.aria-invalid]="nameError()"
+        [attr.aria-describedby]="nameError() ? 'profile-name-error' : null"
+        (input)="name.set(nameInput.value)"
+      />
+      @if (nameError()) {
+        <p id="profile-name-error" class="error">Enter a name for this profile.</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="profile-birthday">Birthday</label>
+      <input
+        #birthInput
+        id="profile-birthday"
+        type="date"
+        [max]="today"
+        [value]="birthDate() ?? ''"
+        (input)="birthDate.set(birthInput.value || null)"
+      />
+    </div>
+
+    <div class="field">
+      <span class="label" id="profile-calendars-label">Linked calendars</span>
+      <hl-calendar-link-select
+        [calendars]="calendars()"
+        [color]="color()"
+        [(selectedIds)]="calendarIds"
+        (linkCalendar)="linkCalendar.emit()"
+      />
+      <p class="hint">Events from linked calendars show in this profile’s color.</p>
+    </div>
+  </div>
+
+  <div class="footer">
+    <button type="submit" class="save" [disabled]="saving()">Save profile</button>
+  </div>
+</form>

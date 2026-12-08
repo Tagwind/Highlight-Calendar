@@ -1,1 +1,0 @@
-import{F as NE,P as Mv,_ as Ba,p as $a}from"./main-Y3XSRURW.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Mv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(Ba(0,`p`),NE(1,`rewards works!`),$a())},encapsulation:2})};export{o as Rewards};

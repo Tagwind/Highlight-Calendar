@@ -1,0 +1,39 @@
+<div class="carousel">
+  <button type="button" class="arrow" aria-label="Previous icons" [disabled]="!canPrev()" (click)="page(-1)">
+    <hl-icon name="chevron-left" />
+  </button>
+
+  <div #scroller class="scroller" role="radiogroup" aria-label="Avatar icon" (scroll)="updateArrows()">
+    <button
+      #letterTile
+      type="button"
+      class="tile letter"
+      role="radio"
+      aria-label="Use first letter of name"
+      [class.selected]="selected() === null"
+      [attr.aria-checked]="selected() === null"
+      (click)="choose(null, letterTile)"
+    >
+      {{ letter() || 'A' }}
+    </button>
+
+    @for (name of icons(); track name) {
+      <button
+        #tile
+        type="button"
+        class="tile"
+        role="radio"
+        [attr.aria-label]="name"
+        [class.selected]="selected() === name"
+        [attr.aria-checked]="selected() === name"
+        (click)="choose(name, tile)"
+      >
+        <hl-icon [name]="name" />
+      </button>
+    }
+  </div>
+
+  <button type="button" class="arrow" aria-label="More icons" [disabled]="!canNext()" (click)="page(1)">
+    <hl-icon name="chevron-right" />
+  </button>
+</div>

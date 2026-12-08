@@ -1,0 +1,150 @@
+// Map to your theme service's variables here (one place to rename).
+:host {
+  --_surface: var(--surface, #ffffff);
+  --_accent: var(--accent, #4f46e5);
+  --_on-accent: var(--on-accent, #ffffff);
+  --_success: var(--success, #16a34a);
+  --_warning: var(--warning, #d97706);
+  --_danger: var(--danger, #dc2626);
+  --_neutral: var(--text-muted, #64748b);
+
+  --avatar-size: 40px;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+:host([data-size='xs']) { --avatar-size: 24px; }
+:host([data-size='sm']) { --avatar-size: 32px; }
+:host([data-size='md']) { --avatar-size: 40px; }
+:host([data-size='lg']) { --avatar-size: 56px; }
+:host([data-size='xl']) { --avatar-size: 80px; }
+
+.row {
+  display: inline-flex;
+  align-items: center;
+}
+
+.avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+}
+
+// ── Group: overlap + cut-out ring ──────────────────────────────
+.grouped .avatar {
+  --avatar-ring-width: 2px;
+
+  &:not(:first-child) {
+    margin-inline-start: calc(var(--avatar-size) * -0.25);
+  }
+
+  &:hover,
+  &:focus-within {
+    z-index: 2;
+  }
+}
+
+// ── Face ───────────────────────────────────────────────────────
+.face {
+  all: unset; // normalises <button> and <span>
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--avatar-bg);
+  color: #fff;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 var(--avatar-ring-width, 0) var(--_surface);
+}
+
+:host([data-shape='square']) .face {
+  border-radius: calc(var(--avatar-size) * 0.22);
+}
+
+.initials {
+  font-size: calc(var(--avatar-size) * 0.38);
+  letter-spacing: 0.02em;
+}
+
+.glyph {
+  width: calc(var(--avatar-size) * 0.55);
+  height: calc(var(--avatar-size) * 0.55);
+}
+
+.img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+// ── Interactive + selected ─────────────────────────────────────
+button.face {
+  cursor: pointer;
+  transition: transform 120ms ease;
+
+  &:hover { transform: scale(1.04); }
+  &:active { transform: scale(0.98); }
+}
+
+.face.selected,
+button.face:focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.face { transition: none; }
+  button.face:hover,
+  button.face:active { transform: none; }
+}
+
+// ── Badge ──────────────────────────────────────────────────────
+.badge {
+  --badge-size: max(10px, calc(var(--avatar-size) * 0.3));
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-width: var(--badge-size);
+  height: var(--badge-size);
+  padding: 0 calc(var(--badge-size) * 0.25);
+  border-radius: calc(var(--badge-size) / 2);
+  background: var(--_accent);
+  color: var(--_on-accent);
+  font-size: calc(var(--badge-size) * 0.65);
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--_surface);
+  pointer-events: none;
+
+  &.dot {
+    width: var(--badge-size);
+    padding: 0;
+  }
+}
+
+.avatar[data-badge-color='success'] .badge { background: var(--_success); }
+.avatar[data-badge-color='warning'] .badge { background: var(--_warning); }
+.avatar[data-badge-color='danger'] .badge { background: var(--_danger); }
+.avatar[data-badge-color='neutral'] .badge { background: var(--_neutral); }
+
+// Squares: badge sits just outside the corner. Circles: pulled in toward the rim.
+.avatar[data-badge-pos='top-right'] .badge { top: 0; right: 0; transform: translate(20%, -20%); }
+.avatar[data-badge-pos='top-left'] .badge { top: 0; left: 0; transform: translate(-20%, -20%); }
+.avatar[data-badge-pos='bottom-right'] .badge { bottom: 0; right: 0; transform: translate(20%, 20%); }
+.avatar[data-badge-pos='bottom-left'] .badge { bottom: 0; left: 0; transform: translate(-20%, 20%); }
+
+:host([data-shape='circle']) .avatar[data-badge-pos='top-right'] .badge { transform: translate(5%, -5%); }
+:host([data-shape='circle']) .avatar[data-badge-pos='top-left'] .badge { transform: translate(-5%, -5%); }
+:host([data-shape='circle']) .avatar[data-badge-pos='bottom-right'] .badge { transform: translate(5%, 5%); }
+:host([data-shape='circle']) .avatar[data-badge-pos='bottom-left'] .badge { transform: translate(-5%, 5%); }

@@ -1,0 +1,88 @@
+// Sized to fill most of the screen inside your dialog; tune to taste.
+:host {
+  display: block;
+  width: min(92vw, 720px);
+  max-height: min(92vh, 900px);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 24px 28px 8px;
+  overflow-y: auto;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.builder {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+
+  .carousel { width: 100%; }
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+
+  label,
+  .label { font-size: 0.875rem; font-weight: 600; }
+
+  input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px 12px;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--border-subtle, #e2e8f0);
+    border-radius: var(--radius-md, 10px);
+
+    &:focus-visible {
+      outline: 2px solid var(--accent, #4f46e5);
+      outline-offset: 1px;
+    }
+    &.invalid { border-color: var(--danger, #dc2626); }
+  }
+
+  input[type='date'] { max-width: 240px; }
+
+  .error { margin: 0; font-size: 0.8125rem; color: var(--danger, #dc2626); }
+  .hint { margin: 0; font-size: 0.8125rem; opacity: 0.65; }
+}
+
+.footer {
+  padding: 16px 28px 24px;
+}
+
+.save {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px 16px;
+  text-align: center;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--on-accent, #fff);
+  background: var(--accent, #4f46e5);
+  border-radius: var(--radius-md, 10px);
+
+  &:hover:not(:disabled) { filter: brightness(1.08); }
+  &:focus-visible {
+    outline: 2px solid var(--accent, #4f46e5);
+    outline-offset: 2px;
+  }
+  &:disabled { opacity: 0.6; cursor: default; }
+}
