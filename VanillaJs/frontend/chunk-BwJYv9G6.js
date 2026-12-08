@@ -1,1 +1,0 @@
-import{L as ZE,P as Xa,S as Ja,wt as zv}from"./main-UM5ENREG.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=zv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(Ja(0,`p`),ZE(1,`rewards works!`),Xa())},encapsulation:2})};export{o as Rewards};

@@ -2,7 +2,7 @@
   @if (a.showImage) {
     <img class="img" [src]="a.src" alt="" draggable="false" (error)="onImageError(a.src)" />
   } @else if (a.icon) {
-    <hl-icon class="glyph" [name]="a.icon" />
+    <hl-icon class="glyph" [name]="a.icon" [size]="iconPx()" />
   } @else {
     <span class="initials" aria-hidden="true">{{ a.text }}</span>
   }

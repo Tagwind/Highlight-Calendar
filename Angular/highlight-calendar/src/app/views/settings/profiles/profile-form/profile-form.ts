@@ -1,6 +1,4 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-// TODO: adjust paths to where your avatar component lives
-import { AvatarComponent } from '../../../../base-components/avatar/avatar';
 import { ColorPickerComponent } from '../color-picker/color-picker';
 import { IconCarouselComponent } from '../icon-carousel/icon-carousel';
 import { CalendarLinkSelectComponent, CalendarOption } from '../calendar-link-select/calendar-link-select';
@@ -18,7 +16,7 @@ export interface ProfileDraft {
 
 @Component({
   selector: 'hl-profile-form',
-  imports: [AvatarComponent, ColorPickerComponent, IconCarouselComponent, CalendarLinkSelectComponent],
+  imports: [ColorPickerComponent, IconCarouselComponent, CalendarLinkSelectComponent],
   templateUrl: './profile-form.html',
   styleUrl: './profile-form.scss',
 })
@@ -28,6 +26,8 @@ export class ProfileFormComponent {
   /** Optional starting values, so the same form can edit a profile later. */
   readonly initial = input<Partial<ProfileDraft> | null>(null);
   readonly saving = input(false);
+  readonly heading = input('New profile');
+  readonly submitLabel = input('Save profile');
 
   readonly saved = output<ProfileDraft>();
   /** Open the connect calendar wizard. */

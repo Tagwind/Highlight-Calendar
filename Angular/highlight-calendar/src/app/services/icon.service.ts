@@ -6,7 +6,7 @@ export class IconService {
   readonly icons = signal<Record<string, string>>({});
 
   constructor() {
-    for (const name of ['chevron-left', 'chevron-right', 'chevron-down', 'plus', 'trash', 'google']) {
+    for (const name of ['chevron-left', 'chevron-right', 'chevron-down', 'plus', 'trash', 'pencil', 'google']) {
       fetch(`icons/${name}.svg`)
         .then(r => r.text())
         .then(svg => this.icons.update(m => ({ ...m, [name]: svg })));

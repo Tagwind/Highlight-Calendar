@@ -18,9 +18,33 @@
   border-radius: var(--radius-md);
 }
 
-.profile-name { font-weight: 600; }
+.profile-name { flex: 1; min-width: 0; font-weight: 600; }
+
+.profile-actions { display: flex; gap: 4px; }
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+
+  hl-icon { display: flex; font-size: 0; line-height: 0; }
+
+  &:hover { color: var(--accent); background: var(--accent-ring); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  // Delete is red at rest, not just on hover
+  &--danger { color: var(--danger, #dc2626); }
+  &--danger:hover { color: var(--danger, #dc2626); background: rgba(220, 38, 38, 0.12); }
+}
 
 .profiles-empty-state { color: var(--text-secondary); }
+
+.list-error { margin: 0 0 12px; color: var(--danger, #dc2626); font-size: 0.875rem; }
 
 .save-error {
   margin: 0;

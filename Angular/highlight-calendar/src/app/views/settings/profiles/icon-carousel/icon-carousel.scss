@@ -66,6 +66,12 @@
   }
 }
 
+.slot hl-icon,
+.arrow hl-icon {
+  display: flex;
+  font-size: 0;
+  line-height: 0;
+}
 // ── Preview ────────────────────────────────────────────────────
 .preview {
   position: absolute;

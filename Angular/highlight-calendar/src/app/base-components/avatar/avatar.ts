@@ -3,6 +3,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Icon } from '../../icon';
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+// Pixel size of each avatar size (keep in sync with the :host([data-size]) rules in avatar.scss)
+const AVATAR_PX: Record<AvatarSize, number> = { xs: 24, sm: 32, md: 40, lg: 56, xl: 80 };
 export type AvatarShape = 'circle' | 'square';
 export type BadgeColor = 'accent' | 'success' | 'warning' | 'danger' | 'neutral';
 export type BadgePosition = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';
@@ -101,6 +103,9 @@ export class AvatarComponent {
   }));
 
   private readonly hidden = computed(() => (this.avatars() ?? []).slice(Math.max(0, this.max())));
+  
+  /** Icon size inside the avatar: a bit over half the avatar. */
+  protected readonly iconPx = computed(() => Math.round(AVATAR_PX[this.size()] * 0.55));
 
   // Remember which URLs failed so a new src retries.
   private readonly failed = signal<ReadonlySet<string>>(new Set());

@@ -1,9 +1,12 @@
 <div class="profiles-actions">
-  <hl-button label="Add profile" (click)="openDialog()" />
+  <hl-button label="Add profile" (click)="openCreate()" />
 </div>
 
 @if (profileService.profiles.error()) {
   <p class="profiles-empty-state" role="alert">Couldn't load profiles.</p>
+}
+@if (listError(); as message) {
+  <p class="list-error" role="alert">{{ message }}</p>
 }
 
 <ul class="profile-list">
@@ -11,6 +14,14 @@
     <li class="profile-row">
       <hl-avatar size="sm" [icon]="p.icon" [color]="p.color" [label]="firstLetter(p.name)" [ariaLabel]="p.name" />
       <span class="profile-name">{{ p.name }}</span>
+      <div class="profile-actions">
+        <button type="button" class="icon-btn" [attr.aria-label]="'Edit ' + p.name" (click)="openEdit(p)">
+          <hl-icon name="pencil" [size]="18" />
+        </button>
+        <button type="button" class="icon-btn icon-btn--danger" [attr.aria-label]="'Delete ' + p.name" (click)="remove(p)">
+          <hl-icon name="trash" [size]="18" />
+        </button>
+      </div>
     </li>
   } @empty {
     @if (!profileService.profiles.isLoading()) {
@@ -19,10 +30,13 @@
   }
 </ul>
 
-<!-- The @if recreates the form each time the dialog opens, so it always starts blank -->
+<!-- The @if recreates the form each time the dialog opens, so it always starts from the right values -->
 <hl-dialog [(open)]="dialogOpen">
   @if (dialogOpen()) {
     <hl-profile-form
+      [heading]="editing() ? 'Edit profile' : 'New profile'"
+      [submitLabel]="editing() ? 'Save changes' : 'Save profile'"
+      [initial]="initialDraft()"
       [calendars]="calendarOptions()"
       [saving]="saving()"
       (saved)="save($event)"

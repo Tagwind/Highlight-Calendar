@@ -75,8 +75,12 @@
 }
 
 .glyph {
-  width: calc(var(--avatar-size) * 0.55);
-  height: calc(var(--avatar-size) * 0.55);
+  // Center the SVG exactly: no inline baseline gap above/below it
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0;
+  line-height: 0;
 }
 
 .img {
