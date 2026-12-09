@@ -8,7 +8,9 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "deploy": "ng build && node scripts/deploy-frontend.mjs",
-    "lint": "ng lint"
+    "start:backend": "cd /d \"E:\\Github\\Highlight Calendar\\VanillaJs\" && venv\\Scripts\\python.exe app.py",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
   },
   "private": true,
   "packageManager": "npm@12.2.3",
