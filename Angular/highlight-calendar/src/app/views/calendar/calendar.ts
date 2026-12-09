@@ -14,13 +14,12 @@ import { CalendarState } from '../../services/calendar-state';
 import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
 import { DayCard } from '../../complex/day-card/day-card';
+import { FloatingActionButton } from '../../base-components/floating-action-button/floating-action-button';
 
 const HOUR_HEIGHT = 60; // px, must match .time-slot height in the SCSS
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
-const HOUR_LABELS = HOURS.map(
-  (h) => `${h === 0 ? 12 : h > 12 ? h - 12 : h} ${h < 12 ? 'am' : 'pm'}`,
-);
+const HOUR_LABELS = HOURS.map((h) => `${h === 0 ? 12 : h > 12 ? h - 12 : h} ${h < 12 ? 'am' : 'pm'}`);
 const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const GRID_GAP = 8; // must match .calendar-grid gap
 const CELL_CHROME = 62; // day card padding + date header + spacing, in px
@@ -29,7 +28,7 @@ const MIN_BLOCK_MIN = 15; // shortest a block is drawn, in minutes
 
 @Component({
   selector: 'hl-calendar',
-  imports: [DayCard],
+  imports: [DayCard, FloatingActionButton],
   templateUrl: './calendar.html',
   styleUrl: './calendar.scss',
 })
@@ -84,8 +83,7 @@ export class Calendar {
       }
     },
     {
-      equal: (a, b) =>
-        a.start.getTime() === b.start.getTime() && a.end.getTime() === b.end.getTime(),
+      equal: (a, b) => a.start.getTime() === b.start.getTime() && a.end.getTime() === b.end.getTime(),
     },
   );
   private grid = viewChild<ElementRef<HTMLElement>>('grid');
@@ -129,9 +127,7 @@ export class Calendar {
     effect((onCleanup) => {
       const el = this.grid()?.nativeElement;
       if (!el) return;
-      const observer = new ResizeObserver(([entry]) =>
-        this.gridHeight.set(entry.contentRect.height),
-      );
+      const observer = new ResizeObserver(([entry]) => this.gridHeight.set(entry.contentRect.height));
       observer.observe(el);
       onCleanup(() => observer.disconnect());
     });
@@ -140,9 +136,7 @@ export class Calendar {
   private eventsOn(date: Date): CalendarEvent[] {
     const dayStart = stripTime(date);
     const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
-    return this.events().filter(
-      (ev) => parseEventDate(ev.start) < dayEnd && parseEventDate(ev.end) > dayStart,
-    );
+    return this.events().filter((ev) => parseEventDate(ev.start) < dayEnd && parseEventDate(ev.end) > dayStart);
   }
 
   // ---- Template data ----
@@ -184,10 +178,7 @@ export class Calendar {
       days = [stripTime(d)];
     } else {
       const first = weekRange(d).start;
-      days = Array.from(
-        { length: 7 },
-        (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i),
-      );
+      days = Array.from({ length: 7 }, (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i));
     }
     return days.map((date) => {
       const events = this.eventsOn(date);

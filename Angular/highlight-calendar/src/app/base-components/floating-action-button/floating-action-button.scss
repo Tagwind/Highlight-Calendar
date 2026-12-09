@@ -1,0 +1,214 @@
+:host {
+  --fab: 3.5rem;
+  --mini: 2.5rem;
+  --fab-bg: var(--accent);
+  --fab-bg-hover: var(--accent-hover);
+  // Text/icon color on the accent. Add --on-accent to your themes (dark needs a dark value).
+  --fab-fg: var(--on-accent, #fff);
+  --fab-border: transparent;
+
+  display: inline-flex;
+  flex-direction: column-reverse; // main button at the bottom, actions stack above it
+  align-items: flex-end;
+  z-index: var(--hl-fab-z, 20);
+}
+
+:host([data-size='sm']) {
+  --fab: 2.5rem;
+  --mini: 2rem;
+}
+
+:host([data-variant='surface']) {
+  --fab-bg: var(--bg-card);
+  --fab-bg-hover: var(--bg-surface);
+  --fab-fg: var(--accent);
+  --fab-border: var(--border-subtle);
+}
+
+// ── Placement ──────────────────────────────────────────────────
+:host([data-position='static']) {
+  position: relative;
+}
+:host([data-position='bottom-right']),
+:host([data-position='bottom-left']) {
+  position: fixed;
+  bottom: calc(var(--hl-fab-inset, 1.5rem) + env(safe-area-inset-bottom, 0px));
+}
+:host([data-position='bottom-right']) {
+  right: calc(var(--hl-fab-inset, 1.5rem) + env(safe-area-inset-right, 0px));
+}
+:host([data-position='bottom-left']) {
+  left: calc(var(--hl-fab-inset, 1.5rem) + env(safe-area-inset-left, 0px));
+  align-items: flex-start;
+}
+
+// ── Main button ────────────────────────────────────────────────
+.fab {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: var(--fab);
+  min-width: var(--fab);
+  border: 1px solid var(--fab-border);
+  border-radius: 999px;
+  background: var(--fab-bg);
+  color: var(--fab-fg);
+  box-shadow: var(--shadow-md);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    transform 100ms ease;
+
+  &:not(.extended) {
+    width: var(--fab);
+  }
+  &.extended {
+    padding-inline: 1.25rem;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--fab-bg-hover);
+  }
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  &:disabled {
+    opacity: 0.5;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+}
+
+hl-icon {
+  display: flex;
+  font-size: 0;
+  line-height: 0;
+}
+
+.fab .icon {
+  transition: transform 200ms ease;
+}
+.fab.rotated .icon {
+  transform: rotate(45deg);
+}
+
+// ── Speed dial ─────────────────────────────────────────────────
+.actions {
+  display: flex;
+  flex-direction: column-reverse; // first action sits closest to the main button
+  align-items: inherit;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  // visibility keeps closed actions out of the tab order and away from screen readers
+  visibility: hidden;
+  transition: visibility 0s linear 200ms;
+
+  :host(.open) & {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+}
+
+li {
+  opacity: 0;
+  transform: translateY(0.5rem) scale(0.9);
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease;
+
+  :host(.open) & {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--i, 0) * 30ms);
+  }
+}
+
+.action {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  // centers the small circle over the main button
+  padding-inline: calc((var(--fab) - var(--mini)) / 2);
+  cursor: pointer;
+
+  &:hover:not(:disabled) .mini {
+    background: var(--bg-surface);
+  }
+  &:focus-visible .mini {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+:host([data-position='bottom-left']) .action {
+  flex-direction: row-reverse;
+}
+
+.chip {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.mini {
+  display: grid;
+  place-items: center;
+  width: var(--mini);
+  height: var(--mini);
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--bg-card);
+  color: var(--accent);
+  box-shadow: var(--shadow-md);
+  transition: background-color 120ms ease;
+}
+
+// ── Mask ───────────────────────────────────────────────────────
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1; // behind the buttons, inside the host's stacking context
+  background: rgb(0 0 0 / 0.32);
+  animation: fade 150ms ease-out;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fab,
+  .fab .icon,
+  li,
+  .mini,
+  .actions {
+    transition: none;
+  }
+  .scrim {
+    animation: none;
+  }
+}

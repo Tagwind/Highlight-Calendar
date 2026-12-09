@@ -1,0 +1,34 @@
+@if (mask() && expanded()) {
+  <div class="scrim"></div>
+}
+
+<button
+  #main
+  type="button"
+  class="fab"
+  [class.extended]="extended()"
+  [class.rotated]="expanded() && rotateOnOpen()"
+  [disabled]="disabled()"
+  [attr.aria-label]="extended() ? null : ariaLabel()"
+  [attr.aria-haspopup]="isDial() ? 'true' : null"
+  [attr.aria-expanded]="isDial() ? expanded() : null"
+  (click)="onMain()"
+>
+  <hl-icon class="icon" [name]="icon()" [size]="iconSize()" />
+  @if (label()) {
+    <span class="text">{{ label() }}</span>
+  }
+</button>
+
+@if (isDial()) {
+  <ul class="actions">
+    @for (a of actions(); track a.id) {
+      <li [style.--i]="$index">
+        <button type="button" class="action" [disabled]="a.disabled" (click)="choose(a)">
+          <span class="chip">{{ a.label }}</span>
+          <span class="mini"><hl-icon [name]="a.icon" [size]="20" /></span>
+        </button>
+      </li>
+    }
+  </ul>
+}
