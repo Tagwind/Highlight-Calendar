@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { HeaderBar } from './complex/header-bar/header-bar';
 import { ThemeService } from './services/theme.service';
-import { ConfirmDialog } from './base-components/confirm-dialog/confirm-dialog';
+import { ConfirmDialog } from './base-components';
 
 @Component({
   imports: [RouterOutlet, RouterLink, RouterLinkActive, HeaderBar, ConfirmDialog],

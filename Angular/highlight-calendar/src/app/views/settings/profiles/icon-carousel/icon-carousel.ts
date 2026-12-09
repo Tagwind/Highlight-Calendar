@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Icon } from '../../../../icon';
-import { AvatarComponent } from '../../../../base-components/avatar/avatar';
+import { AvatarComponent } from '../../../../base-components';
 
 // ← Keep your own list of icon file names here (the names registered in icon.service.ts)
 export const DEFAULT_PROFILE_ICONS = [

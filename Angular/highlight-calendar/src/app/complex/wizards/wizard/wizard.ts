@@ -1,5 +1,5 @@
 import { Component, computed, contentChildren, effect, output, signal } from '@angular/core';
-import { Button } from '../../../base-components/button/button';
+import { Button } from '../../../base-components';
 import { WizardStep } from '../wizard-step/wizard-step';
 
 @Component({

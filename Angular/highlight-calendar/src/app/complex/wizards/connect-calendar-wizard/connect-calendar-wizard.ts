@@ -1,16 +1,6 @@
-import {
-  AfterViewInit,
-  Component,
-  computed,
-  inject,
-  output,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { AfterViewInit, Component, computed, inject, output, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Button } from '../../../base-components/button/button';
-import { Dialog } from '../../../base-components/dialog/dialog';
-import { Checkbox } from '../../../base-components/checkbox/checkbox';
+import { Button, Dialog, Checkbox } from '../../../base-components';
 import { Wizard } from '../wizard/wizard';
 import { WizardStep } from '../wizard-step/wizard-step';
 
@@ -41,18 +31,14 @@ export class ConnectCalendarWizard implements AfterViewInit {
   protected direction = signal<'pull' | 'two_way'>('pull');
   protected shake = signal(false);
   protected calendars = signal<PickerCalendar[]>([]);
-  protected allChecked = computed(
-    () => this.calendars().length > 0 && this.calendars().every((c) => c.enabled),
-  );
+  protected allChecked = computed(() => this.calendars().length > 0 && this.calendars().every((c) => c.enabled));
 
   private wizard = viewChild.required(Wizard);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private accountId: string | null = null;
 
-  protected someChecked = computed(
-    () => !this.allChecked() && this.calendars().some((c) => c.enabled),
-  );
+  protected someChecked = computed(() => !this.allChecked() && this.calendars().some((c) => c.enabled));
 
   // Step 1 guard: a provider must be picked
   protected requireProvider = () => {
@@ -113,9 +99,7 @@ export class ConnectCalendarWizard implements AfterViewInit {
   }
 
   protected setOne(id: number, checked: boolean) {
-    this.calendars.update((list) =>
-      list.map((c) => (c.id === id ? { ...c, enabled: checked } : c)),
-    );
+    this.calendars.update((list) => list.map((c) => (c.id === id ? { ...c, enabled: checked } : c)));
   }
 
   protected async finish() {

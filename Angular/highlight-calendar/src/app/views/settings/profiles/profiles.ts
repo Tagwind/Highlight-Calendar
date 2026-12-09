@@ -1,7 +1,5 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
-import { Button } from '../../../base-components/button/button';
-import { Dialog } from '../../../base-components/dialog/dialog';
-import { AvatarComponent } from '../../../base-components/avatar/avatar';
+import { Button, Dialog, AvatarComponent } from '../../../base-components';
 import { Icon } from '../../../icon';
 import { ConnectCalendarWizard } from '../../../complex/wizards/connect-calendar-wizard/connect-calendar-wizard';
 import { Profile } from '../../../models/profile';

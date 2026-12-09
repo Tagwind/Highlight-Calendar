@@ -1,7 +1,5 @@
 import { Component, computed, model, signal } from '@angular/core';
-import { Button } from '../../../../base-components/button/button';
-import { ColorPickerComponent } from '../../../../base-components/color-picker/color-picker';
-import { Drawer } from '../../../../base-components/drawer/drawer';
+import { Button, ColorPickerComponent, Drawer } from '../../../../base-components';
 
 const LEFT = ['#ef4444', '#f97316', '#eab308', '#22c55e'];
 const RIGHT = ['#3b82f6', '#8b5cf6', '#ec4899', '#64748b'];

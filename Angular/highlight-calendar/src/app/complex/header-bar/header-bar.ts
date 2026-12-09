@@ -1,7 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { CalendarState, ViewMode } from '../../services/calendar-state';
-import { Button } from '../../base-components/button/button';
-import { DropDown, DropDownOption } from '../../base-components/drop-down/drop-down';
+import { DropDown, DropDownOption, Button } from '../../base-components';
 import { DateLabel } from '../date-label/date-label';
 
 @Component({

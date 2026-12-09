@@ -2,7 +2,7 @@ import { Component, computed, effect, input, output, signal, untracked } from '@
 import { ColorSwatchesComponent } from '../color-swatches/color-swatches';
 import { IconCarouselComponent } from '../icon-carousel/icon-carousel';
 import { CalendarLinkSelectComponent, CalendarOption } from '../calendar-link-select/calendar-link-select';
-import { DatePicker, DatePickerValue } from '../../../../base-components/date-picker/date-picker';
+import { DatePicker, DatePickerValue } from '../../../../base-components';
 import { stripTime, parseISO, toISO } from '../../../../utils/date-utils';
 
 export interface ProfileDraft {

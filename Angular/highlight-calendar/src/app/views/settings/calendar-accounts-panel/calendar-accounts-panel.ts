@@ -1,9 +1,8 @@
 import { Component, inject, resource, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Button } from '../../../base-components/button/button';
+import { Button, Checkbox } from '../../../base-components';
 import { Icon } from '../../../icon';
 import { ConnectCalendarWizard } from '../../../complex/wizards/connect-calendar-wizard/connect-calendar-wizard';
-import { Checkbox } from '../../../base-components/checkbox/checkbox';
 import { ConfirmService } from '../../../services/confirm.service';
 
 interface SyncedCalendar {
@@ -55,9 +54,7 @@ export class CalendarAccountsPanel {
   }
 
   // Returning from Google's OAuth redirect? Open the wizard straight away
-  protected wizardOpen = signal(
-    inject(ActivatedRoute).snapshot.fragment?.startsWith('connect-wizard=') ?? false,
-  );
+  protected wizardOpen = signal(inject(ActivatedRoute).snapshot.fragment?.startsWith('connect-wizard=') ?? false);
 
   protected autoSync = signal(true);
 

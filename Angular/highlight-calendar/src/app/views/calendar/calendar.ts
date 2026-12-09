@@ -14,7 +14,7 @@ import { CalendarState } from '../../services/calendar-state';
 import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
 import { DayCard } from '../../complex/day-card/day-card';
-import { FloatingActionButton } from '../../base-components/floating-action-button/floating-action-button';
+import { FloatingActionButton } from '../../base-components';
 
 const HOUR_HEIGHT = 60; // px, must match .time-slot height in the SCSS
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
