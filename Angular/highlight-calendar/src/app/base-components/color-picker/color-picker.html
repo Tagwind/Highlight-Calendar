@@ -1,0 +1,34 @@
+<div
+  #area
+  class="area"
+  role="slider"
+  tabindex="0"
+  aria-label="Color saturation and brightness"
+  aria-valuemin="0"
+  aria-valuemax="100"
+  [attr.aria-valuenow]="satText()"
+  [attr.aria-valuetext]="valueText()"
+  [style.--hue]="hsv().h"
+>
+  <span class="thumb" [style.left.%]="hsv().s" [style.top.%]="100 - hsv().v"></span>
+</div>
+
+<div class="row">
+  <span class="preview" [style.background]="value()"></span>
+  <input class="hue" type="range" min="0" max="360" aria-label="Hue" [value]="hsv().h" (input)="onHue($event)" />
+</div>
+
+<label class="hex">
+  <span>Hex</span>
+  <input
+    type="text"
+    inputmode="text"
+    maxlength="7"
+    spellcheck="false"
+    autocomplete="off"
+    [value]="value()"
+    [class.invalid]="invalid()"
+    (input)="onHex($event)"
+    (blur)="resetHex($event)"
+  />
+</label>

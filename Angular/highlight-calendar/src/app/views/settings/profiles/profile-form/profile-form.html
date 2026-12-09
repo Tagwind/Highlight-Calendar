@@ -4,15 +4,10 @@
 
     <section class="builder">
       <!-- <hl-avatar size="xl" [icon]="icon()" [color]="color()" [label]="firstLetter()" ariaLabel="Avatar preview" /> -->
-      <hl-icon-carousel
-        class="carousel"
-        [color]="color()"
-        [(selected)]="icon"
-        [letter]="firstLetter()"
-      />
+      <hl-icon-carousel class="carousel" [color]="color()" [(selected)]="icon" [letter]="firstLetter()" />
     </section>
 
-    <hl-color-picker [(value)]="color" />
+    <hl-color-swatches [(value)]="color" />
 
     <div class="field">
       <label for="profile-name">Name</label>

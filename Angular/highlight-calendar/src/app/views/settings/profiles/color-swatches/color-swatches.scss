@@ -142,3 +142,10 @@
     transform: none;
   }
 }
+
+.preview {
+  height: 3rem;
+  margin-bottom: 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}

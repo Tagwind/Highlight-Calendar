@@ -1,4 +1,11 @@
-<dialog #dlg class="drawer" [attr.data-side]="side()" [attr.aria-label]="heading() || null" (close)="onNativeClose()">
+<dialog
+  #dlg
+  class="drawer"
+  [class.no-mask]="!mask()"
+  [attr.data-side]="side()"
+  [attr.aria-label]="heading() || null"
+  (close)="onNativeClose()"
+>
   <div class="panel">
     @if (heading()) {
       <header>
@@ -7,5 +14,6 @@
       </header>
     }
     <div class="body"><ng-content /></div>
+    <footer><ng-content select="[drawer-footer]" /></footer>
   </div>
 </dialog>

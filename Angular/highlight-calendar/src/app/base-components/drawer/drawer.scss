@@ -55,6 +55,11 @@
     transform: none;
   }
 
+  &.no-mask::backdrop,
+  &.no-mask[open]::backdrop {
+    background: transparent;
+  }
+
   @starting-style {
     &[open] {
       transform: var(--off);
@@ -115,6 +120,19 @@ header {
   flex: 1;
   overflow: auto;
   padding: 1rem;
+}
+
+footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border-subtle);
+
+  // Hidden unless something is projected with the drawer-footer attribute
+  &:not(:has(> *)) {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

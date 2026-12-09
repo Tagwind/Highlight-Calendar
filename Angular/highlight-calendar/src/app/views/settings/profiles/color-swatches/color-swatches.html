@@ -1,0 +1,46 @@
+<div class="swatches" role="radiogroup" aria-label="Avatar color">
+  @for (c of left; track c) {
+    <button
+      type="button"
+      class="swatch"
+      role="radio"
+      [style.--swatch]="c"
+      [class.selected]="value() === c"
+      [attr.aria-checked]="value() === c"
+      [attr.aria-label]="c"
+      (click)="pick(c)"
+    ></button>
+  }
+
+  <button
+    type="button"
+    class="swatch wheel"
+    [class.selected]="customActive()"
+    aria-label="Custom color"
+    aria-haspopup="dialog"
+    [attr.aria-expanded]="customOpen()"
+    (click)="openCustom()"
+  >
+    @if (!isPreset()) {
+      <span class="dot" [style.background]="value()"></span>
+    }
+  </button>
+
+  @for (c of right; track c) {
+    <button
+      type="button"
+      class="swatch"
+      role="radio"
+      [style.--swatch]="c"
+      [class.selected]="value() === c"
+      [attr.aria-checked]="value() === c"
+      [attr.aria-label]="c"
+      (click)="pick(c)"
+    ></button>
+  }
+</div>
+
+<hl-drawer side="right" heading="Custom color" [mask]="false" [(open)]="customOpen" (closed)="onDrawerClosed()">
+  <hl-color-picker [(value)]="value" />
+  <hl-button drawer-footer label="Save" (click)="save()" />
+</hl-drawer>

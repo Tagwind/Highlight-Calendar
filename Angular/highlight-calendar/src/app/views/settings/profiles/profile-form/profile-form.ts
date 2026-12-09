@@ -1,10 +1,7 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ColorPickerComponent } from '../color-picker/color-picker';
+import { ColorSwatchesComponent } from '../color-swatches/color-swatches';
 import { IconCarouselComponent } from '../icon-carousel/icon-carousel';
-import {
-  CalendarLinkSelectComponent,
-  CalendarOption,
-} from '../calendar-link-select/calendar-link-select';
+import { CalendarLinkSelectComponent, CalendarOption } from '../calendar-link-select/calendar-link-select';
 
 export interface ProfileDraft {
   name: string;
@@ -19,7 +16,7 @@ export interface ProfileDraft {
 
 @Component({
   selector: 'hl-profile-form',
-  imports: [ColorPickerComponent, IconCarouselComponent, CalendarLinkSelectComponent],
+  imports: [ColorSwatchesComponent, IconCarouselComponent, CalendarLinkSelectComponent],
   templateUrl: './profile-form.html',
   styleUrl: './profile-form.scss',
 })

@@ -24,6 +24,7 @@ export type DrawerSide = 'left' | 'right' | 'top' | 'bottom';
 export class Drawer {
   side = input<DrawerSide>('right');
   heading = input('');
+  mask = input(true);
   closeOnBackdrop = input(true);
   open = model(false);
   closed = output<void>();
