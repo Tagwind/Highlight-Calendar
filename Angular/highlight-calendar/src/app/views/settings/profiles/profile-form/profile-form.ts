@@ -2,6 +2,8 @@ import { Component, computed, effect, input, output, signal, untracked } from '@
 import { ColorSwatchesComponent } from '../color-swatches/color-swatches';
 import { IconCarouselComponent } from '../icon-carousel/icon-carousel';
 import { CalendarLinkSelectComponent, CalendarOption } from '../calendar-link-select/calendar-link-select';
+import { DatePicker, DatePickerValue } from '../../../../base-components/date-picker/date-picker';
+import { stripTime, parseISO, toISO } from '../../../../utils/date-utils';
 
 export interface ProfileDraft {
   name: string;
@@ -16,7 +18,7 @@ export interface ProfileDraft {
 
 @Component({
   selector: 'hl-profile-form',
-  imports: [ColorSwatchesComponent, IconCarouselComponent, CalendarLinkSelectComponent],
+  imports: [ColorSwatchesComponent, IconCarouselComponent, CalendarLinkSelectComponent, DatePicker],
   templateUrl: './profile-form.html',
   styleUrl: './profile-form.scss',
 })
@@ -44,6 +46,14 @@ export class ProfileFormComponent {
   protected readonly firstLetter = computed(() => this.name().trim().charAt(0).toUpperCase());
   protected readonly nameError = computed(() => this.submitted() && !this.name().trim());
 
+  //The highest birthday a user can have is today so dont allow birthdays in the future.
+  protected readonly maxBirthday = stripTime(new Date());
+
+  protected readonly birthday = computed(() => {
+    const iso = this.birthDate();
+    return iso ? parseISO(iso) : null;
+  });
+
   constructor() {
     effect(() => {
       const i = this.initial();
@@ -56,6 +66,10 @@ export class ProfileFormComponent {
         this.calendarIds.set(i.calendarIds ?? []);
       });
     });
+  }
+
+  protected onBirthday(value: DatePickerValue) {
+    this.birthDate.set(value instanceof Date ? toISO(value) : null);
   }
 
   protected onSubmit(event: Event, nameInput: HTMLInputElement) {

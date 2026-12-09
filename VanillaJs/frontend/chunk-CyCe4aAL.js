@@ -1,0 +1,1 @@
+import{F as Xa,I as YE,O as Qv,b as Ja}from"./main-UIIKEDC7.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Qv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(Ja(0,`p`),YE(1,`rewards works!`),Xa())},encapsulation:2})};export{o as Rewards};

@@ -28,14 +28,13 @@
     </div>
 
     <div class="field">
-      <label for="profile-birthday">Birthday</label>
-      <input
-        #birthInput
-        id="profile-birthday"
-        type="date"
-        [max]="today"
-        [value]="birthDate() ?? ''"
-        (input)="birthDate.set(birthInput.value || null)"
+      <span class="label">Birthday</span>
+      <hl-date-picker
+        ariaLabel="Birthday"
+        placeholder="Select a date"
+        [value]="birthday()"
+        [maxDate]="maxBirthday"
+        (valueChange)="onBirthday($event)"
       />
     </div>
 
