@@ -1,0 +1,11 @@
+<dialog #dlg class="drawer" [attr.data-side]="side()" [attr.aria-label]="heading() || null" (close)="onNativeClose()">
+  <div class="panel">
+    @if (heading()) {
+      <header>
+        <h2>{{ heading() }}</h2>
+        <button type="button" class="x" aria-label="Close" (click)="close()">×</button>
+      </header>
+    }
+    <div class="body"><ng-content /></div>
+  </div>
+</dialog>

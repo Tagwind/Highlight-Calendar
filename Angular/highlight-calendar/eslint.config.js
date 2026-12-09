@@ -50,7 +50,6 @@ module.exports = defineConfig([
       ],
       '@stylistic/no-multiple-empty-lines': ['error', { max: 1, maxBOF: 0, maxEOF: 0 }],
       '@stylistic/no-trailing-spaces': ['error', { skipBlankLines: false }],
-      '@stylistic/indent': ['error', 2, { SwitchCase: 1 }],
       '@stylistic/linebreak-style': ['error', 'unix'],
       '@stylistic/eol-last': ['error', 'always'],
       '@stylistic/quotes': ['error', 'single', { avoidEscape: true }],

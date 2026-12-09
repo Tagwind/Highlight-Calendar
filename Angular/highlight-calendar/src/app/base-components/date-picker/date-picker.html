@@ -1,1 +1,178 @@
-<p>date-picker works!</p>
+@if (inline()) {
+  <div class="hdp__panel hdp__panel--inline" role="group" [attr.aria-label]="ariaLabel() ?? 'Calendar'">
+    <ng-container *ngTemplateOutlet="panel" />
+  </div>
+} @else {
+  <div #group class="hdp__group" [class.hdp__group--open]="isOpen()" [class.hdp__group--disabled]="disabled()">
+    <input
+      #field
+      class="hdp__input"
+      type="text"
+      readonly
+      [value]="displayText()"
+      [placeholder]="placeholder()"
+      [disabled]="disabled()"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="isOpen()"
+      [attr.aria-label]="ariaLabel()"
+      (click)="open()"
+      (keydown)="onInputKeydown($event)"
+    />
+    @if (showIcon()) {
+      <button
+        type="button"
+        class="hdp__icon-btn"
+        aria-label="Show or hide calendar"
+        [disabled]="disabled()"
+        [attr.aria-expanded]="isOpen()"
+        (click)="toggle()"
+      >
+        <hl-icon name="calendar" [size]="18" />
+      </button>
+    }
+  </div>
+
+  <!-- A popover lives in the browser's top layer, so a dialog around the picker can't clip it -->
+  <div
+    #popup
+    class="hdp__panel hdp__panel--popup"
+    popover="manual"
+    role="dialog"
+    [attr.aria-label]="ariaLabel() ?? 'Calendar'"
+  >
+    <ng-container *ngTemplateOutlet="panel" />
+  </div>
+}
+
+<ng-template #panel>
+  <div class="hdp__header">
+    <button type="button" class="hdp__nav" [attr.aria-label]="'Previous ' + stepLabel()" (click)="step(-1)">‹</button>
+    <div class="hdp__title">
+      @switch (activeView()) {
+        @case ('date') {
+          <button type="button" class="hdp__title-btn" (click)="showMonths()">{{ monthTitle() }}</button>
+          <button type="button" class="hdp__title-btn" (click)="showYears()">{{ yearTitle() }}</button>
+        }
+        @case ('month') {
+          <button type="button" class="hdp__title-btn" (click)="showYears()">{{ yearTitle() }}</button>
+        }
+        @default {
+          <span>{{ yearRangeTitle() }}</span>
+        }
+      }
+    </div>
+    <button type="button" class="hdp__nav" [attr.aria-label]="'Next ' + stepLabel()" (click)="step(1)">›</button>
+  </div>
+
+  @switch (activeView()) {
+    @case ('date') {
+      <div #grid class="hdp__grid hdp__grid--days">
+        @for (d of weekdays(); track $index) {
+          <span class="hdp__dow">{{ d }}</span>
+        }
+        @for (c of dayCells(); track $index) {
+          @if (c.date; as date) {
+            <button
+              type="button"
+              class="hdp__day"
+              [class.hdp__day--today]="c.today"
+              [class.hdp__day--selected]="c.selected"
+              [class.hdp__day--in-range]="c.inRange"
+              [class.hdp__day--preview]="c.preview"
+              [class.hdp__day--range-start]="c.rangeStart"
+              [class.hdp__day--range-end]="c.rangeEnd"
+              [attr.data-date]="c.iso"
+              [attr.tabindex]="c.tab ? 0 : -1"
+              [attr.aria-label]="c.label"
+              [attr.aria-pressed]="!!c.selected"
+              [disabled]="c.disabled"
+              (mouseenter)="hover.set(date)"
+              (click)="selectDay(date)"
+            >
+              {{ c.day }}
+            </button>
+          } @else {
+            <span class="hdp__day hdp__day--ghost" aria-hidden="true">{{ c.day }}</span>
+          }
+        }
+      </div>
+    }
+    @case ('month') {
+      <div class="hdp__grid hdp__grid--periods">
+        @for (m of monthCells(); track m.value) {
+          <button
+            type="button"
+            class="hdp__cell"
+            [class.hdp__cell--today]="m.today"
+            [class.hdp__cell--selected]="m.selected"
+            [class.hdp__cell--in-range]="m.inRange"
+            [disabled]="m.disabled"
+            (click)="selectMonth(m)"
+          >
+            {{ m.label }}
+          </button>
+        }
+      </div>
+    }
+    @default {
+      <div class="hdp__grid hdp__grid--periods">
+        @for (y of yearCells(); track y.value) {
+          <button
+            type="button"
+            class="hdp__cell"
+            [class.hdp__cell--today]="y.today"
+            [class.hdp__cell--selected]="y.selected"
+            [class.hdp__cell--in-range]="y.inRange"
+            [disabled]="y.disabled"
+            (click)="selectYear(y)"
+          >
+            {{ y.label }}
+          </button>
+        }
+      </div>
+    }
+  }
+
+  @if (timeVisible()) {
+    <div class="hdp__times">
+      @for (row of timeRows(); track row.key) {
+        <div class="hdp__time" role="group" [attr.aria-label]="row.label ? row.label + ' time' : 'Time'">
+          @if (row.label) {
+            <span class="hdp__time-label">{{ row.label }}</span>
+          }
+          @for (unit of timeUnits(); track unit) {
+            @if (unit === 'm' || unit === 's') {
+              <span class="hdp__colon" aria-hidden="true">:</span>
+            }
+            <div class="hdp__spin">
+              <button
+                type="button"
+                class="hdp__spin-btn"
+                [attr.aria-label]="'Increase ' + unitName(unit)"
+                (click)="bump(row.key, unit, 1)"
+              >
+                ▴
+              </button>
+              <span class="hdp__spin-val">{{ unitText(row.key, unit) }}</span>
+              <button
+                type="button"
+                class="hdp__spin-btn"
+                [attr.aria-label]="'Decrease ' + unitName(unit)"
+                (click)="bump(row.key, unit, -1)"
+              >
+                ▾
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  @if (showButtonBar()) {
+    <div class="hdp__footer">
+      <button type="button" class="hdp__text-btn" (click)="goToday()">Today</button>
+      <button type="button" class="hdp__text-btn" (click)="clear()">Clear</button>
+    </div>
+  }
+</ng-template>

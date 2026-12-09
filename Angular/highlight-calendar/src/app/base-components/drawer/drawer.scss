@@ -1,0 +1,125 @@
+:host {
+  display: contents;
+}
+
+.drawer {
+  --off: translateX(100%);
+  --size: var(--hl-drawer-size, 22rem);
+
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  position: fixed;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  transform: var(--off);
+  transition:
+    transform 0.25s ease,
+    overlay 0.25s allow-discrete,
+    display 0.25s allow-discrete;
+
+  &[data-side='right'] {
+    inset: 0 0 0 auto;
+    width: min(var(--size), 100vw);
+    height: 100dvh;
+    --off: translateX(100%);
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+  }
+  &[data-side='left'] {
+    inset: 0 auto 0 0;
+    width: min(var(--size), 100vw);
+    height: 100dvh;
+    --off: translateX(-100%);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  }
+  &[data-side='top'] {
+    inset: 0 0 auto 0;
+    width: 100vw;
+    height: min(var(--size), 100dvh);
+    --off: translateY(-100%);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+  }
+  &[data-side='bottom'] {
+    inset: auto 0 0 0;
+    width: 100vw;
+    height: min(var(--size), 100dvh);
+    --off: translateY(100%);
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+
+  &[open] {
+    transform: none;
+  }
+
+  @starting-style {
+    &[open] {
+      transform: var(--off);
+    }
+  }
+
+  &::backdrop {
+    background: rgb(0 0 0 / 0);
+    transition:
+      background-color 0.25s ease,
+      overlay 0.25s allow-discrete,
+      display 0.25s allow-discrete;
+  }
+  &[open]::backdrop {
+    background: rgb(0 0 0 / 0.4);
+  }
+  @starting-style {
+    &[open]::backdrop {
+      background: rgb(0 0 0 / 0);
+    }
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+}
+
+.x {
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text-primary);
+  }
+}
+
+.body {
+  flex: 1;
+  overflow: auto;
+  padding: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .drawer::backdrop {
+    transition: none;
+  }
+}
