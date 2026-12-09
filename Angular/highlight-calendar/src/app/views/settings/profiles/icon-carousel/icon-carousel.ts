@@ -144,6 +144,11 @@ export class IconCarouselComponent {
   constructor() {
     afterNextRender(() => {
       const el = this.stage().nativeElement;
+
+      this.stageWidth.set(el.clientWidth);
+      const resize = new ResizeObserver(([entry]) => this.stageWidth.set(entry.contentRect.width));
+      resize.observe(el);
+
       const off = [
         this.renderer.listen(el, 'keydown', (e: KeyboardEvent) => this.onKeydown(e)),
         this.renderer.listen(el, 'pointerdown', (e: PointerEvent) => this.onPointerDown(e)),
@@ -151,7 +156,10 @@ export class IconCarouselComponent {
         this.renderer.listen(el, 'pointerup', (e: PointerEvent) => this.onPointerUp(e)),
         this.renderer.listen(el, 'pointercancel', () => this.onPointerCancel()),
       ];
-      this.destroyRef.onDestroy(() => off.forEach((fn) => fn()));
+      this.destroyRef.onDestroy(() => {
+        resize.disconnect();
+        off.forEach((fn) => fn());
+      });
     });
   }
 
