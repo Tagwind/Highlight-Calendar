@@ -1,4 +1,7 @@
-import { Component, ElementRef, effect, model, output, viewChild } from '@angular/core';
+import { Component, ElementRef, effect, input, model, output, viewChild } from '@angular/core';
+
+/** Where the dialog slides in from. 'none' just appears. */
+export type DialogAnimation = 'none' | 'top' | 'bottom' | 'left' | 'right';
 
 @Component({
   selector: 'hl-dialog',
@@ -8,6 +11,8 @@ import { Component, ElementRef, effect, model, output, viewChild } from '@angula
 })
 export class Dialog {
   open = model(false);
+  /** How the dialog appears and disappears: slides in from an edge of the screen, or 'none' (default). */
+  animation = input<DialogAnimation>('none');
   closed = output<void>();
 
   private dialogEl = viewChild<ElementRef<HTMLDialogElement>>('dialog');

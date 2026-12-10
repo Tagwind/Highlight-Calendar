@@ -21,3 +21,71 @@
   max-height: 90vh;
   overflow-y: auto;
 }
+
+// ── Slide in/out ─────────────────────────────────────────────
+// Off by default: with animation="none" none of this applies and the dialog simply appears.
+// The dialog slides between its resting (centered) spot and just past the chosen screen edge.
+// Entering uses @starting-style; leaving uses transition-behavior: allow-discrete on display and
+// overlay, so Escape, a backdrop click and a programmatic close all animate out too.
+.hl-dialog {
+  --hl-dialog-duration: 240ms;
+}
+
+.hl-dialog[data-animation='top'] {
+  --hl-dialog-from: 0 calc(-50vh - 50%);
+}
+.hl-dialog[data-animation='bottom'] {
+  --hl-dialog-from: 0 calc(50vh + 50%);
+}
+.hl-dialog[data-animation='left'] {
+  --hl-dialog-from: calc(-50vw - 50%) 0;
+}
+.hl-dialog[data-animation='right'] {
+  --hl-dialog-from: calc(50vw + 50%) 0;
+}
+
+.hl-dialog[data-animation='top'],
+.hl-dialog[data-animation='bottom'],
+.hl-dialog[data-animation='left'],
+.hl-dialog[data-animation='right'] {
+  translate: var(--hl-dialog-from);
+  opacity: 0;
+  transition:
+    translate var(--hl-dialog-duration) ease-out,
+    opacity var(--hl-dialog-duration) ease-out,
+    overlay var(--hl-dialog-duration) allow-discrete,
+    display var(--hl-dialog-duration) allow-discrete;
+
+  &::backdrop {
+    opacity: 0;
+    transition:
+      opacity var(--hl-dialog-duration) ease-out,
+      overlay var(--hl-dialog-duration) allow-discrete,
+      display var(--hl-dialog-duration) allow-discrete;
+  }
+
+  &[open] {
+    translate: 0 0;
+    opacity: 1;
+
+    &::backdrop {
+      opacity: 1;
+    }
+
+    @starting-style {
+      translate: var(--hl-dialog-from);
+      opacity: 0;
+
+      &::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+}
+
+// Fade only, for people who ask for less motion
+@media (prefers-reduced-motion: reduce) {
+  .hl-dialog[data-animation] {
+    --hl-dialog-from: 0 0;
+  }
+}

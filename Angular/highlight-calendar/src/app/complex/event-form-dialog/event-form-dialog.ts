@@ -8,10 +8,8 @@ import {
   TimePicker,
   Toggle,
 } from '../../base-components';
-import { CalendarAccount, SyncedCalendar } from '../../models/calendar-account';
-import { NewEventInput } from '../../models/calendar-event';
-import { EventService } from '../../services/event.service';
-import { ProfileService } from '../../services/profile.service';
+import { NewEventInput, CalendarAccount, SyncedCalendar } from '../../models';
+import { EventService, ProfileService } from '../../services';
 import { sameDay, stripTime, toISO } from '../../utils/date-utils';
 
 const DAY_MS = 86_400_000;
