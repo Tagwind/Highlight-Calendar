@@ -35,6 +35,8 @@ const MIN_BLOCK_MIN = 15; // shortest a block is drawn, in minutes
 export class Calendar {
   protected state = inject(CalendarState);
   protected readonly addOpen = signal(false);
+  /** The event open in the form, or null when adding a new one. */
+  protected readonly editing = signal<CalendarEvent | null>(null);
   protected readonly dayNames = DAY_NAMES;
   protected readonly hours = HOURS;
   protected readonly hourLabels = HOUR_LABELS;
@@ -132,6 +134,16 @@ export class Calendar {
       observer.observe(el);
       onCleanup(() => observer.disconnect());
     });
+  }
+
+  protected addEvent() {
+    this.editing.set(null);
+    this.addOpen.set(true);
+  }
+
+  protected editEvent(ev: CalendarEvent) {
+    this.editing.set(ev);
+    this.addOpen.set(true);
   }
 
   protected onEventSaved() {

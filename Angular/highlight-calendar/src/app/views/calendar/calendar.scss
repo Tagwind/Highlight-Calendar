@@ -182,6 +182,26 @@
   border: 1px solid var(--bg-surface);
 }
 
+// Events in the day and week views are buttons: they open the event in the form
+button.event-chip,
+button.event-block {
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 1px;
+  }
+}
+button.event-chip {
+  width: 100%;
+  border: 0;
+}
+
 .time-allday {
   display: grid;
   grid-template-columns: 60px repeat(var(--day-cols, 7), 1fr);

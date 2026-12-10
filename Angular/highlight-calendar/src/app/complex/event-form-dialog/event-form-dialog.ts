@@ -8,9 +8,9 @@ import {
   TimePicker,
   Toggle,
 } from '../../base-components';
-import { NewEventInput, CalendarAccount, SyncedCalendar } from '../../models';
+import { CalendarAccount, SyncedCalendar, CalendarEvent, NewEventInput } from '../../models';
 import { EventService, ProfileService } from '../../services';
-import { sameDay, stripTime, toISO } from '../../utils/date-utils';
+import { isAllDay, parseEventDate, sameDay, stripTime, toISO } from '../../utils/date-utils';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_START_HOUR = 9;
@@ -45,9 +45,10 @@ function combine(date: Date, time: string): Date | null {
 }
 
 /**
- * Dialog for adding an event. The event can be sent to any of the calendars of the chosen profiles;
- * with no calendar ticked it is saved on this calendar only.
- *   <hl-event-form-dialog [(open)]="open" [date]="day" (saved)="reload()" />
+ * Dialog for adding or editing an event. When adding, the event can be sent to any of the calendars of the
+ * chosen profiles; with no calendar ticked it is saved on this calendar only. When `event` is set the dialog
+ * edits that event instead: the form is filled in, and saving changes it (and updates it at Google).
+ *   <hl-event-form-dialog [(open)]="open" [date]="day" [event]="selected" (saved)="reload()" />
  */
 @Component({
   selector: 'hl-event-form-dialog',
@@ -59,6 +60,8 @@ export class EventFormDialog {
   readonly open = model(false);
   /** Day the dates start on (the day being viewed). Defaults to today. */
   readonly date = input<Date | null>(null);
+  /** The event to edit. Leave empty to add a new one. */
+  readonly event = input<CalendarEvent | null>(null);
   /** At least one event was created. */
   readonly saved = output<void>();
 
@@ -79,6 +82,21 @@ export class EventFormDialog {
   });
   protected readonly calendarsLoading = this.accounts.isLoading;
   protected readonly calendarsFailed = computed(() => this.accounts.status() === 'error');
+
+  // ── Edit mode ─────────────────────────────────────────────────
+  protected readonly isEdit = computed(() => !!this.event());
+  /** Events on a read-only calendar or a pull-only account are shown, but can't be changed. */
+  protected readonly readOnly = computed(() => this.event()?.editable === false);
+  /** The calendar the edited event lives on. It can't be moved to another one. */
+  protected readonly eventCalendar = computed(() => {
+    const id = this.event()?.synced_calendar_id;
+    if (id == null) return null;
+    for (const account of this.accounts.value()) {
+      const cal = account.calendars.find((c) => c.id === id);
+      if (cal) return { name: cal.summary || cal.calendar_id, account: account.email };
+    }
+    return null;
+  });
 
   // ── Form state ────────────────────────────────────────────────
   protected readonly title = signal('');
@@ -106,6 +124,22 @@ export class EventFormDialog {
   }
 
   private reset() {
+    const editing = this.event();
+    if (editing) this.fill(editing);
+    else this.fillDefaults();
+    this.repeats.set(false);
+    this.countdown.set(false);
+    this.profileIds.set([]);
+    this.calendarIds.set([]);
+    this.submitted.set(false);
+    this.saving.set(false);
+    this.retrying.set(false);
+    this.problems.set([]);
+    this.profileService.profiles.reload();
+  }
+
+  /** A new event: an hour long, starting at the next full hour today or 9 am on another day. */
+  private fillDefaults() {
     const now = new Date();
     const day = stripTime(this.date() ?? now);
     const start = sameDay(day, now)
@@ -119,16 +153,31 @@ export class EventFormDialog {
     this.startTime.set(toTime(start));
     this.endDate.set(stripTime(end));
     this.endTime.set(toTime(end));
-    this.repeats.set(false);
-    this.countdown.set(false);
-    this.profileIds.set([]);
-    this.calendarIds.set([]);
     this.description.set('');
-    this.submitted.set(false);
-    this.saving.set(false);
-    this.retrying.set(false);
-    this.problems.set([]);
-    this.profileService.profiles.reload();
+  }
+
+  /** An existing event. All-day events store an exclusive end day, so the form shows the day before it. */
+  private fill(ev: CalendarEvent) {
+    const allDay = isAllDay(ev);
+    const start = parseEventDate(ev.start);
+    const end = parseEventDate(ev.end);
+    const firstDay = stripTime(start);
+
+    this.title.set(ev.title);
+    this.description.set(ev.description ?? '');
+    this.allDay.set(allDay);
+    this.startDate.set(firstDay);
+    if (allDay) {
+      const lastDay = addDays(stripTime(end), -1);
+      this.endDate.set(lastDay < firstDay ? firstDay : lastDay);
+      // Times to start from if the event is switched to a timed one
+      this.startTime.set(`${pad(DEFAULT_START_HOUR)}:00`);
+      this.endTime.set(`${pad(DEFAULT_START_HOUR + 1)}:00`);
+    } else {
+      this.endDate.set(stripTime(end));
+      this.startTime.set(toTime(start));
+      this.endTime.set(toTime(end));
+    }
   }
 
   // ── Profiles and their calendars ──────────────────────────────
@@ -254,6 +303,27 @@ export class EventFormDialog {
     return { title, description, all_day: false, start: start.toISOString(), end: end.toISOString() };
   }
 
+  private async saveEdit(editing: CalendarEvent, base: NewEventInput) {
+    if (editing.id === undefined) throw new Error('This event has no id, so it can’t be changed.');
+    const result = await this.eventService.update(editing.id, {
+      title: base.title,
+      // Always sent, so an emptied description is cleared rather than left as it was
+      description: this.description().trim(),
+      all_day: base.all_day,
+      start: base.start,
+      end: base.end,
+    });
+    this.saved.emit();
+    if (result.sync?.status === 'failed') {
+      const where = this.eventCalendar()?.name ?? 'the calendar';
+      this.problems.set([
+        `Saved here, but not sent to ${where} yet: ${result.sync.error ?? 'unknown error'}. It will be retried.`,
+      ]);
+      return;
+    }
+    this.open.set(false);
+  }
+
   protected async onSubmit(event: Event, titleInput: HTMLInputElement) {
     event.preventDefault();
     if (this.saving()) return;
@@ -275,6 +345,11 @@ export class EventFormDialog {
 
     this.saving.set(true);
     try {
+      const editing = this.event();
+      if (editing) {
+        await this.saveEdit(editing, base);
+        return;
+      }
       if (!targets.length) {
         // No calendar chosen: keep it on this calendar only, in the first chosen profile's color
         const color = this.profiles().find((p) => p.id === this.profileIds()[0])?.color;

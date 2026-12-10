@@ -37,9 +37,14 @@
               @for (col of timeColumns(); track col.date.getTime()) {
                 <div class="time-allday__cell">
                   @for (ev of col.allDay; track $index) {
-                    <div class="event-chip" [style.--event-color]="ev.color || 'var(--accent)'">
+                    <button
+                      type="button"
+                      class="event-chip"
+                      [style.--event-color]="ev.color || 'var(--accent)'"
+                      (click)="editEvent(ev)"
+                    >
                       <span class="event-chip__title">{{ ev.title }}</span>
-                    </div>
+                    </button>
                   }
                 </div>
               }
@@ -57,7 +62,9 @@
                   <div class="time-slot"></div>
                 }
                 @for (b of col.blocks; track $index) {
-                  <div
+                  <button
+                    +
+                    type="button"
                     class="event-block"
                     [style.top.px]="b.top"
                     [style.height.px]="b.height"
@@ -65,9 +72,10 @@
                     [style.width.%]="b.width"
                     [style.--event-color]="b.ev.color || 'var(--accent)'"
                     [attr.title]="b.ev.title"
+                    (click)="editEvent(b.ev)"
                   >
                     {{ b.ev.title }}
-                  </div>
+                  </button>
                 }
               </div>
             }
@@ -77,5 +85,5 @@
     }
   </div>
 </div>
-<hl-fab icon="plus" ariaLabel="Add event" (pressed)="addOpen.set(true)" />
-<hl-event-form-dialog [(open)]="addOpen" [date]="state.date()" (saved)="onEventSaved()" />
+<hl-fab icon="plus" ariaLabel="Add event" (pressed)="addEvent()" />
+<hl-event-form-dialog [(open)]="addOpen" [date]="state.date()" [event]="editing()" (saved)="onEventSaved()" />

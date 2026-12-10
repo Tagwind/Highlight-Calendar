@@ -31,3 +31,6 @@ export interface NewEventInput {
   /** Row id of the calendar to create the event on (and send to the provider). Omit for a local event. */
   synced_calendar_id?: number;
 }
+
+/** Body for PUT /api/events/<id>: only the fields to change. */
+export type EventUpdateInput = Partial<Pick<NewEventInput, 'title' | 'start' | 'end' | 'all_day' | 'description'>>;
