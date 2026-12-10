@@ -6,9 +6,7 @@ export const routes: Routes = [
     pathMatch: 'full',
     // Google OAuth returns to /#calendar-accounts, which should land on Settings
     redirectTo: ({ fragment }) =>
-      fragment === 'calendar-accounts' || fragment?.startsWith('connect-wizard=')
-        ? 'settings'
-        : 'calendar',
+      fragment === 'calendar-accounts' || fragment?.startsWith('connect-wizard=') ? 'settings' : 'calendar',
   },
   {
     path: 'calendar',
@@ -20,6 +18,8 @@ export const routes: Routes = [
   },
   {
     path: 'settings',
+    // Settings fills the whole area beside the sidebar: no header bar, no page padding
+    data: { fullScreen: true },
     loadComponent: () => import('./views/settings/settings').then((m) => m.Settings),
   },
   { path: '**', redirectTo: 'calendar' },

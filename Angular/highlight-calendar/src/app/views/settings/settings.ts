@@ -4,7 +4,7 @@ import { Theme, ThemeService } from '../../services/theme.service';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { Profiles } from './profiles/profiles';
 import { Toggle, TextInput } from '../../base-components';
-import { AppSettingsService, CALENDAR_NAME_MAX, DEFAULT_CALENDAR_NAME } from '../../services/app-settings.service';
+import { AppSettingsService, CALENDAR_NAME_MAX, DEFAULT_CALENDAR_NAME } from '../../services';
 
 type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privacy';
 

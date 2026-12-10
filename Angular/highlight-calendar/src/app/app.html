@@ -4,8 +4,10 @@
   <a routerLink="/settings" routerLinkActive="active">Settings</a>
 </nav>
 
-<div class="main-content">
-  <div class="header-bar"><hl-header-bar /></div>
+<div class="main-content" [class.main-content--full]="fullScreen()">
+  @if (!fullScreen()) {
+    <div class="header-bar"><hl-header-bar /></div>
+  }
   <div class="view-container">
     <div class="view-content"><router-outlet /></div>
   </div>

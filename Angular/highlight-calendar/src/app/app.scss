@@ -30,6 +30,10 @@
   flex-direction: column;
   overflow: hidden;
   padding: 30px;
+
+  &--full {
+    padding: 0;
+  }
 }
 .header-bar {
   padding-bottom: 24px;

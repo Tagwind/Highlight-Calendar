@@ -1,8 +1,14 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal, WritableSignal } from '@angular/core';
+import { canonicalTimeZone, deviceTimeZone, TimeFormat } from '../utils/time-utils';
 
-export const DEFAULT_CALENDAR_NAME = 'Highlight';
+export const DEFAULT_CALENDAR_NAME = 'High Light';
 export const CALENDAR_NAME_MAX = 40;
 const SAVE_DELAY_MS = 500;
+
+interface TimeSettings {
+  time_zone: string;
+  time_format: TimeFormat;
+}
 
 /** App-wide settings kept in the backend's app_settings table. */
 @Injectable({ providedIn: 'root' })
@@ -13,19 +19,59 @@ export class AppSettingsService {
   readonly calendarTitle = computed(() => this.calendarName().trim() || DEFAULT_CALENDAR_NAME);
   readonly saveError = signal<string | null>(null);
 
-  private saveTimer?: ReturnType<typeof setTimeout>;
-  private edited = false;
+  /** The chosen IANA time zone; '' means "use this device's zone". */
+  readonly timeZone = signal('');
+  readonly timeFormat = signal<TimeFormat>('12');
+  /** The zone clocks should use: the chosen one if this browser knows it, otherwise the device's. */
+  readonly effectiveTimeZone = computed(() => canonicalTimeZone(this.timeZone()) ?? deviceTimeZone());
+  readonly timeSaveError = signal<string | null>(null);
+
+  private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private edited = new Set<string>();
+  private pendingTime: Partial<TimeSettings> = {};
 
   constructor() {
     void this.loadCalendarName();
+    void this.loadTimeSettings();
   }
 
   /** Shows the name right away and saves it once typing pauses. */
   setCalendarName(name: string) {
-    this.edited = true;
+    this.edited.add('calendar_name');
     this.calendarName.set(name);
-    clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => void this.saveCalendarName(), SAVE_DELAY_MS);
+    this.debounce('calendar_name', () =>
+      this.save('/api/settings/calendar-name', 'PUT', { name: this.calendarName() }, this.saveError),
+    );
+  }
+
+  /** Pass a zone name the browser knows (see canonicalTimeZone), or '' for the device's zone. */
+  setTimeZone(zone: string) {
+    this.edited.add('time_zone');
+    this.timeZone.set(zone);
+    this.pendingTime.time_zone = zone;
+    this.debounce('time', () => this.saveTime());
+  }
+
+  setTimeFormat(format: TimeFormat) {
+    this.edited.add('time_format');
+    this.timeFormat.set(format);
+    this.pendingTime.time_format = format;
+    this.debounce('time', () => this.saveTime());
+  }
+
+  private debounce(key: string, run: () => Promise<void>) {
+    clearTimeout(this.timers.get(key));
+    this.timers.set(
+      key,
+      setTimeout(() => void run(), SAVE_DELAY_MS),
+    );
+  }
+
+  private saveTime() {
+    // Only send what the user changed, so a setting that hasn't loaded yet is never overwritten
+    const changes = this.pendingTime;
+    this.pendingTime = {};
+    return this.save('/api/settings/time', 'PATCH', changes, this.timeSaveError);
   }
 
   private async loadCalendarName() {
@@ -34,26 +80,39 @@ export class AppSettingsService {
       if (!res.ok) return;
       const { name } = (await res.json()) as { name: string };
       // Don't overwrite something the user already started typing
-      if (!this.edited) this.calendarName.set(name);
+      if (!this.edited.has('calendar_name')) this.calendarName.set(name);
     } catch {
       // Backend unreachable: keep the default name
     }
   }
 
-  private async saveCalendarName() {
+  private async loadTimeSettings() {
     try {
-      const res = await fetch('/api/settings/calendar-name', {
-        method: 'PUT',
+      const res = await fetch('/api/settings/time');
+      if (!res.ok) return;
+      const saved = (await res.json()) as TimeSettings;
+      if (!this.edited.has('time_zone')) this.timeZone.set(saved.time_zone);
+      if (!this.edited.has('time_format')) this.timeFormat.set(saved.time_format === '24' ? '24' : '12');
+    } catch {
+      // Backend unreachable: use the device's zone and 12-hour time
+    }
+  }
+
+  private async save(url: string, method: string, body: unknown, error: WritableSignal<string | null>) {
+    try {
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: this.calendarName() }),
+        body: JSON.stringify(body),
       });
       if (res.ok) {
-        this.saveError.set(null);
+        error.set(null);
       } else {
-        this.saveError.set((await res.json().catch(() => ({}))).error ?? `Save failed (${res.status})`);
+        const failure = (await res.json().catch(() => ({}))) as { error?: string };
+        error.set(failure.error ?? `Save failed (${res.status})`);
       }
     } catch {
-      this.saveError.set('Could not reach the server');
+      error.set('Could not reach the server');
     }
   }
 }
