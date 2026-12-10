@@ -26,6 +26,22 @@
   </div>
 
   <div #dropdown class="hl-drop-down__dropdown">
+    @if (searchable()) {
+      <div class="hl-drop-down__search">
+        <input
+          #search
+          class="hl-drop-down__search-input"
+          type="text"
+          autocomplete="off"
+          [placeholder]="searchPlaceholder()"
+          [attr.aria-label]="searchPlaceholder()"
+          [attr.tabindex]="isOpen() ? 0 : -1"
+          [value]="query()"
+          (input)="query.set(search.value)"
+          (keydown)="onSearchKeydown($event)"
+        />
+      </div>
+    }
     <ul
       #list
       class="hl-drop-down__list"
@@ -35,7 +51,7 @@
       [attr.aria-multiselectable]="multiple()"
       (keydown)="onListKeydown($event)"
     >
-      @for (opt of options(); track opt.value; let i = $index) {
+      @for (opt of visibleOptions(); track opt.value; let i = $index) {
         <li
           class="hl-drop-down__option"
           role="option"
@@ -54,6 +70,8 @@
             <span class="hl-drop-down__check">{{ isSelected(opt.value) ? '✓' : '' }}</span>
           }
         </li>
+      } @empty {
+        <li class="hl-drop-down__empty" role="presentation">No matches</li>
       }
     </ul>
   </div>

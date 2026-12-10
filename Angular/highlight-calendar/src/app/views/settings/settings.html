@@ -60,31 +60,19 @@
         </div>
         <div class="setting-row">
           <div>
-            <label class="setting-row__label" for="time-zone">Time zone</label>
-            <div class="setting-row__desc">Choose a time zone for your calendar. Leave blank to use this device’s.</div>
+            <div class="setting-row__label">Time zone</div>
+            <div class="setting-row__desc">Choose a time zone for your calendar</div>
           </div>
           <div class="time-zone setting-row__control">
-            <hl-text-input
-              inputId="time-zone"
-              list="time-zone-options"
-              [placeholder]="deviceZone"
-              [describedBy]="zoneInvalid() || appSettings.timeSaveError() ? 'time-zone-message' : null"
-              [invalid]="zoneInvalid() || !!appSettings.timeSaveError()"
-              [value]="zoneText()"
-              (valueChange)="onZoneInput($event)"
-              (blurred)="onZoneBlur()"
+            <hl-drop-down
+              searchable
+              searchPlaceholder="Search time zones…"
+              [options]="zoneOptions"
+              [value]="zoneValue()"
+              (valueChange)="onZone($event)"
             />
-            <datalist id="time-zone-options">
-              @for (zone of zoneOptions; track zone) {
-                <option [value]="zone"></option>
-              }
-            </datalist>
-            @if (zoneInvalid()) {
-              <p id="time-zone-message" class="time-zone__error">
-                That isn’t a time zone this browser knows. Try something like America/Chicago.
-              </p>
-            } @else if (appSettings.timeSaveError(); as error) {
-              <p id="time-zone-message" class="time-zone__error">{{ error }}</p>
+            @if (appSettings.timeSaveError(); as error) {
+              <p class="time-zone__error">{{ error }}</p>
             }
           </div>
         </div>

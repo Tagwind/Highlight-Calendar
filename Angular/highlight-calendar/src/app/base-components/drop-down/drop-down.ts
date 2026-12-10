@@ -6,6 +6,7 @@ import {
   DestroyRef,
   ElementRef,
   inject,
+  Injector,
   input,
   model,
   Renderer2,
@@ -18,6 +19,13 @@ export interface DropDownOption {
   label: string;
   icon?: string; // emoji or short text, as before
   disabled?: boolean;
+  /** Extra words the search also matches, such as another name for the same thing. */
+  keywords?: string;
+}
+
+/** Lower-cases and turns "America/New_York" style separators into spaces so searches match across them. */
+function normalizeForSearch(text: string): string {
+  return text.toLowerCase().replace(/[_/-]+/g, ' ');
 }
 
 let nextDropDownId = 0;
@@ -37,21 +45,37 @@ export class DropDown {
   multiple = input(false, { transform: booleanAttribute });
   disabled = input(false, { transform: booleanAttribute });
   hover = input(false, { transform: booleanAttribute });
+  /** Shows a search box above the options that filters them as you type. */
+  searchable = input(false, { transform: booleanAttribute });
+  searchPlaceholder = input('Search…');
   value = model<string | string[] | null>(null);
 
   protected isOpen = signal(false);
   protected dropUp = signal(false);
+  protected query = signal('');
   protected listId = `hl-drop-down-list-${nextDropDownId++}`;
 
   private renderer = inject(Renderer2);
+  private injector = inject(Injector);
   private destroyRef = inject(DestroyRef);
   private listEl = viewChild.required<ElementRef<HTMLElement>>('list');
+  private searchEl = viewChild<ElementRef<HTMLInputElement>>('search');
 
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private triggerEl = viewChild.required<ElementRef<HTMLElement>>('trigger');
   private dropdownEl = viewChild.required<ElementRef<HTMLElement>>('dropdown');
   private hoverTimer?: ReturnType<typeof setTimeout>;
   private isTouch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+  /** The options matching the search words (every word must appear), or all of them when not searching. */
+  protected visibleOptions = computed(() => {
+    const words = normalizeForSearch(this.query()).split(' ').filter(Boolean);
+    if (!this.searchable() || words.length === 0) return this.options();
+    return this.options().filter((o) => {
+      const text = normalizeForSearch(`${o.label} ${o.value} ${o.keywords ?? ''}`);
+      return words.every((w) => text.includes(w));
+    });
+  });
 
   // Selected values, ignoring any that no longer exist in options
   protected selected = computed(() => {
@@ -81,7 +105,7 @@ export class DropDown {
       const off = this.renderer.listen(this.listEl().nativeElement, 'click', (e: MouseEvent) => {
         const li = (e.target as HTMLElement).closest<HTMLElement>('[data-index]');
         const index = li?.dataset['index'];
-        const opt = index === undefined ? undefined : this.options()[Number(index)];
+        const opt = index === undefined ? undefined : this.visibleOptions()[Number(index)];
         if (opt) this.select(opt);
       });
       this.destroyRef.onDestroy(off);
@@ -114,9 +138,20 @@ export class DropDown {
     const spaceBelow = window.innerHeight - triggerRect.bottom;
     this.dropUp.set(spaceBelow < dropHeight + 8 && triggerRect.top > dropHeight + 8);
     this.isOpen.set(true);
+    if (this.searchable()) {
+      // Wait for the panel to render, then jump to the search box and show the current choice
+      afterNextRender(
+        () => {
+          this.searchEl()?.nativeElement.focus({ preventScroll: true });
+          this.scrollToSelected();
+        },
+        { injector: this.injector },
+      );
+    }
   }
   protected close() {
     this.isOpen.set(false);
+    this.query.set('');
   }
   protected toggle() {
     if (this.isOpen()) {
@@ -153,7 +188,27 @@ export class DropDown {
       case 'ArrowDown':
         e.preventDefault();
         this.open();
+        if (!this.searchable()) this.optionEls()[0]?.focus();
+        break;
+    }
+  }
+
+  protected onSearchKeydown(e: KeyboardEvent) {
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault();
         this.optionEls()[0]?.focus();
+        break;
+      case 'Enter': {
+        // Enter picks the first match, so typing "tokyo" then Enter is enough
+        e.preventDefault();
+        const first = this.visibleOptions().find((o) => !o.disabled);
+        if (first) this.select(first);
+        break;
+      }
+      case 'Escape':
+        this.close();
+        this.triggerEl().nativeElement.focus();
         break;
     }
   }
@@ -169,7 +224,7 @@ export class DropDown {
         break;
       case 'ArrowUp':
         e.preventDefault();
-        if (idx <= 0) this.triggerEl().nativeElement.focus();
+        if (idx <= 0) (this.searchEl() ?? this.triggerEl()).nativeElement.focus();
         else items[idx - 1].focus();
         break;
       case 'Enter':
@@ -182,6 +237,14 @@ export class DropDown {
         this.triggerEl().nativeElement.focus();
         break;
     }
+  }
+
+  private scrollToSelected() {
+    const list = this.listEl().nativeElement;
+    const selected = list.querySelector<HTMLElement>('.hl-drop-down__option--selected');
+    if (!selected) return;
+    const top = selected.offsetTop - list.offsetTop - (list.clientHeight - selected.offsetHeight) / 2;
+    list.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
   }
 
   private optionEls() {

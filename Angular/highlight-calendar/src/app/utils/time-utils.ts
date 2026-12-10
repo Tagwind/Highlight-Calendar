@@ -16,6 +16,20 @@ export function canonicalTimeZone(name: string): string | null {
   }
 }
 
+/** Browsers still list some zones under their old names; these are the names people search for instead. */
+export const TIME_ZONE_SEARCH_NAMES: Record<string, string> = {
+  'Asia/Calcutta': 'Kolkata',
+  'Asia/Saigon': 'Ho Chi Minh City',
+  'Asia/Katmandu': 'Kathmandu',
+  'Asia/Rangoon': 'Yangon',
+  'Europe/Kiev': 'Kyiv',
+  'America/Buenos_Aires': 'Argentina',
+  'America/Godthab': 'Nuuk Greenland',
+  'Atlantic/Faeroe': 'Faroe',
+  'Pacific/Ponape': 'Pohnpei',
+  'Pacific/Truk': 'Chuuk',
+};
+
 /** Every zone this browser knows, for autocomplete. */
 export function timeZoneList(): string[] {
   try {

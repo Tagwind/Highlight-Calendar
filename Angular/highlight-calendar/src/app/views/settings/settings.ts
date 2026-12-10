@@ -4,7 +4,7 @@ import { Theme, ThemeService } from '../../services/theme.service';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { Profiles } from './profiles/profiles';
 import { DropDown, DropDownOption, TextInput, Toggle } from '../../base-components';
-import { canonicalTimeZone, deviceTimeZone, timeZoneList } from '../../utils/time-utils';
+import { deviceTimeZone, TIME_ZONE_SEARCH_NAMES, timeZoneList } from '../../utils/time-utils';
 import { AppSettingsService, CALENDAR_NAME_MAX, DEFAULT_CALENDAR_NAME } from '../../services';
 
 type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privacy';
@@ -17,26 +17,31 @@ type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privac
 })
 export class Settings {
   protected themeService = inject(ThemeService);
-  private route = inject(ActivatedRoute);
   protected appSettings = inject(AppSettingsService);
   protected readonly nameMax = CALENDAR_NAME_MAX;
   protected readonly nameDefault = DEFAULT_CALENDAR_NAME;
 
-  protected readonly deviceZone = deviceTimeZone();
-  protected readonly zoneOptions = timeZoneList();
+  // First option means "no zone chosen": follow whatever zone the device is set to
+  protected readonly zoneOptions: DropDownOption[] = [
+    { value: '', label: `This device (${deviceTimeZone()})` },
+    ...timeZoneList().map((zone) => ({
+      value: zone,
+      label: zone.replaceAll('_', ' '),
+      keywords: TIME_ZONE_SEARCH_NAMES[zone],
+    })),
+  ];
+  private zoneValues = new Set(this.zoneOptions.map((o) => o.value));
+  // A saved zone this browser doesn't list shows as the device option, matching what the clock does
+  protected zoneValue = computed(() => {
+    const saved = this.appSettings.timeZone();
+    return this.zoneValues.has(saved) ? saved : '';
+  });
   protected readonly timeFormatOptions: DropDownOption[] = [
     { value: '12', label: '12-hour (3:30 PM)' },
     { value: '24', label: '24-hour (15:30)' },
   ];
 
-  // What the user is typing in the time zone field; null means show the saved zone
-  private zoneDraft = signal<string | null>(null);
-  private zoneTouched = signal(false);
-  protected zoneText = computed(() => this.zoneDraft() ?? this.appSettings.timeZone());
-  protected zoneInvalid = computed(() => {
-    const typed = this.zoneDraft()?.trim();
-    return this.zoneTouched() && !!typed && canonicalTimeZone(typed) === null;
-  });
+  private route = inject(ActivatedRoute);
 
   protected sections: { id: SectionId; label: string; icon: string }[] = [
     { id: 'general', label: 'General', icon: '⚙️' },
@@ -55,23 +60,8 @@ export class Settings {
   // Landing from the Google OAuth redirect opens the Calendars section
   protected section = signal<SectionId>(this.initialSection());
 
-  protected onZoneInput(value: string) {
-    this.zoneDraft.set(value);
-    const typed = value.trim();
-    if (!typed) {
-      this.appSettings.setTimeZone('');
-      return;
-    }
-    // Only a zone the browser recognises is saved; half-typed text just waits
-    const zone = canonicalTimeZone(typed);
-    if (zone) this.appSettings.setTimeZone(zone);
-  }
-
-  protected onZoneBlur() {
-    this.zoneTouched.set(true);
-    const typed = this.zoneDraft()?.trim();
-    // A valid (or empty) entry snaps to the saved value; an invalid one stays so the error can be fixed
-    if (!typed || canonicalTimeZone(typed)) this.zoneDraft.set(null);
+  protected onZone(value: string | string[] | null) {
+    if (typeof value === 'string') this.appSettings.setTimeZone(value);
   }
 
   protected onTimeFormat(value: string | string[] | null) {
