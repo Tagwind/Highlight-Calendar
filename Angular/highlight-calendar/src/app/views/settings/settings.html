@@ -60,13 +60,45 @@
         </div>
         <div class="setting-row">
           <div>
-            <div class="setting-row__label">Time zone</div>
-            <div class="setting-row__desc">Choose a time zone for your calendar</div>
+            <label class="setting-row__label" for="time-zone">Time zone</label>
+            <div class="setting-row__desc">Choose a time zone for your calendar. Leave blank to use this device’s.</div>
           </div>
-          <div class="time-zone">
-            <label class="time-zone">
-              <input class="time-zone__input" type="input" />
-            </label>
+          <div class="time-zone setting-row__control">
+            <hl-text-input
+              inputId="time-zone"
+              list="time-zone-options"
+              [placeholder]="deviceZone"
+              [describedBy]="zoneInvalid() || appSettings.timeSaveError() ? 'time-zone-message' : null"
+              [invalid]="zoneInvalid() || !!appSettings.timeSaveError()"
+              [value]="zoneText()"
+              (valueChange)="onZoneInput($event)"
+              (blurred)="onZoneBlur()"
+            />
+            <datalist id="time-zone-options">
+              @for (zone of zoneOptions; track zone) {
+                <option [value]="zone"></option>
+              }
+            </datalist>
+            @if (zoneInvalid()) {
+              <p id="time-zone-message" class="time-zone__error">
+                That isn’t a time zone this browser knows. Try something like America/Chicago.
+              </p>
+            } @else if (appSettings.timeSaveError(); as error) {
+              <p id="time-zone-message" class="time-zone__error">{{ error }}</p>
+            }
+          </div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-row__label">Time format</div>
+            <div class="setting-row__desc">Show the clock as 12-hour or 24-hour time</div>
+          </div>
+          <div class="setting-row__control">
+            <hl-drop-down
+              [options]="timeFormatOptions"
+              [value]="appSettings.timeFormat()"
+              (valueChange)="onTimeFormat($event)"
+            />
           </div>
         </div>
         <div class="setting-row">

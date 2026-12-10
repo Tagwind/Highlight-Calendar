@@ -1,22 +1,13 @@
 <div class="header-container">
   <div class="left-group">
     <div class="calendar-name">{{ settings.calendarTitle() }}</div>
-    <div class="calendar-time">Time 12:12</div>
-    <div class="calendar-weather">90*sunny</div>
+    <div class="calendar-time">{{ time() }}</div>
   </div>
 
   <div class="right-group">
-    <hl-drop-down
-      [options]="viewOptions"
-      [value]="state.view()"
-      (valueChange)="onViewChange($event)"
-    />
+    <hl-drop-down [options]="viewOptions" [value]="state.view()" (valueChange)="onViewChange($event)" />
     <hl-button icon="chevron-left" (click)="state.step(-1)" />
-    <hl-date-label
-      [mode]="state.view()"
-      [value]="state.date()"
-      (valueChange)="state.pick($event)"
-    />
+    <hl-date-label [mode]="state.view()" [value]="state.date()" (valueChange)="state.pick($event)" />
     <hl-button icon="chevron-right" (click)="state.step(1)" />
     <div class="calendar-avatar"></div>
   </div>
