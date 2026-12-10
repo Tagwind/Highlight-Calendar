@@ -3,12 +3,13 @@ import { ActivatedRoute } from '@angular/router';
 import { Theme, ThemeService } from '../../services/theme.service';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { Profiles } from './profiles/profiles';
+import { Toggle } from '../../base-components';
 
 type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privacy';
 
 @Component({
   selector: 'hl-settings',
-  imports: [CalendarAccountsPanel, Profiles],
+  imports: [CalendarAccountsPanel, Profiles, Toggle],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })
