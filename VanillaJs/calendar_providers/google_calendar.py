@@ -2,14 +2,69 @@ import os
 import requests
 from urllib.parse import urlencode
 
-from .base import CalendarProvider
+from .base import (
+    CalendarProvider, ProviderError, ConflictError, NotFoundError,
+    AlreadyExistsError, PermissionDeniedError,
+)
 
 GOOGLE_CLIENT_ID = os.environ["GOOGLE_CLIENT_ID"]
 GOOGLE_CLIENT_SECRET = os.environ["GOOGLE_CLIENT_SECRET"]
 
 AUTH_BASE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
-SCOPE = "https://www.googleapis.com/auth/calendar.readonly openid email"
+# calendar.readonly is still needed for calendarList; calendar.events adds create/edit/delete.
+SCOPE = ("https://www.googleapis.com/auth/calendar.readonly "
+         "https://www.googleapis.com/auth/calendar.events openid email")
+WRITE_SCOPES = {
+    "https://www.googleapis.com/auth/calendar",
+    "https://www.googleapis.com/auth/calendar.events",
+}
+API = "https://www.googleapis.com/calendar/v3"
+
+
+def _events_url(calendar_id: str, event_id: str | None = None) -> str:
+    url = f"{API}/calendars/{requests.utils.quote(calendar_id, safe='')}/events"
+    return f"{url}/{requests.utils.quote(event_id, safe='')}" if event_id else url
+
+
+def _raise_for(resp):
+    """Map Google error responses onto the provider-agnostic exceptions."""
+    if resp.status_code < 400:
+        return
+    try:
+        message = resp.json().get("error", {}).get("message", "")
+    except ValueError:
+        message = ""
+    message = message or f"HTTP {resp.status_code}"
+    exc = {412: ConflictError, 404: NotFoundError, 410: NotFoundError,
+           409: AlreadyExistsError, 403: PermissionDeniedError}.get(resp.status_code, ProviderError)
+    raise exc(message)
+
+
+def _normalize(ev: dict) -> dict:
+    start, end = ev.get("start", {}), ev.get("end", {})
+    return {
+        "event_id": ev["id"],
+        "title": ev.get("summary", "(no title)"),
+        "description": ev.get("description"),
+        "start": start.get("dateTime") or start.get("date"),
+        "end": end.get("dateTime") or end.get("date"),
+        "all_day": "dateTime" not in start,
+        "etag": ev.get("etag"),
+        "updated": ev.get("updated"),
+        "cancelled": ev.get("status") == "cancelled",
+    }
+
+
+def _to_google_body(event: dict) -> dict:
+    """Local event -> Google body. All-day events use `date` with an exclusive end,
+    the same convention they're stored in locally (it came from Google)."""
+    if event.get("all_day"):
+        start, end = {"date": event["start"][:10]}, {"date": event["end"][:10]}
+    else:
+        start, end = {"dateTime": event["start"]}, {"dateTime": event["end"]}
+    return {"summary": event["title"], "description": event.get("description") or "",
+            "start": start, "end": end}
 
 
 class GoogleCalendarProvider(CalendarProvider):
@@ -47,6 +102,7 @@ class GoogleCalendarProvider(CalendarProvider):
             "refresh_token": resp.get("refresh_token"),
             "expires_in": resp["expires_in"],
             "email": userinfo["email"],
+            "scopes": resp.get("scope"),
         }
 
     def refresh_access_token(self, refresh_token: str) -> dict:
@@ -66,7 +122,8 @@ class GoogleCalendarProvider(CalendarProvider):
             headers={"Authorization": f"Bearer {access_token}"},
         ).json()
         return [
-            {"calendar_id": c["id"], "summary": c.get("summary"), "color": c.get("backgroundColor")}
+            {"calendar_id": c["id"], "summary": c.get("summary"), "color": c.get("backgroundColor"),
+             "access_role": c.get("accessRole")}
             for c in resp.get("items", [])
         ]
 
@@ -83,21 +140,50 @@ class GoogleCalendarProvider(CalendarProvider):
             if resp.status_code != 200:
                 # surface API problems instead of silently syncing nothing
                 raise RuntimeError(data.get("error", {}).get("message", f"HTTP {resp.status_code}"))
-            for ev in data.get("items", []):
-                start = ev.get("start", {}).get("dateTime") or ev.get("start", {}).get("date")
-                end = ev.get("end", {}).get("dateTime") or ev.get("end", {}).get("date")
-                events.append({
-                    "event_id": ev["id"],
-                    "title": ev.get("summary", "(no title)"),
-                    "start": start,
-                    "end": end,
-                    "all_day": "dateTime" not in ev.get("start", {}),
-                })
+            events.extend(_normalize(ev) for ev in data.get("items", []))
             page = data.get("nextPageToken")
             if not page:
                 break
             params["pageToken"] = page
         return events
+
+    # ------------------------------------------------------------------
+    # Writes
+    # ------------------------------------------------------------------
+    supports_write = True
+
+    def has_write_scope(self, scopes):
+        if not scopes:
+            return None
+        return bool(WRITE_SCOPES & set(scopes.split()))
+
+    def _headers(self, access_token):
+        return {"Authorization": f"Bearer {access_token}"}
+
+    def create_event(self, access_token, calendar_id, event_id, event):
+        body = {**_to_google_body(event), "id": event_id}
+        resp = requests.post(_events_url(calendar_id), headers=self._headers(access_token),
+                             json=body, timeout=30)
+        _raise_for(resp)
+        return _normalize(resp.json())
+
+    def update_event(self, access_token, calendar_id, event_id, event, etag=None):
+        headers = self._headers(access_token)
+        if etag:
+            headers["If-Match"] = etag
+        # PATCH only touches the fields we send, so attendees, reminders, conferencing,
+        # recurrence links etc. set elsewhere are left alone.
+        resp = requests.patch(_events_url(calendar_id, event_id), headers=headers,
+                              json=_to_google_body(event), timeout=30)
+        _raise_for(resp)
+        return _normalize(resp.json())
+
+    def delete_event(self, access_token, calendar_id, event_id):
+        resp = requests.delete(_events_url(calendar_id, event_id),
+                               headers=self._headers(access_token), timeout=30)
+        if resp.status_code in (404, 410):  # already gone
+            return
+        _raise_for(resp)
 
     def revoke_access(self, refresh_token: str) -> bool:
         resp = requests.post(

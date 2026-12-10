@@ -10,6 +10,26 @@ That's it — routes, DB schema, and sync logic are provider-agnostic.
 from abc import ABC, abstractmethod
 
 
+class ProviderError(RuntimeError):
+    """Any failed provider API call."""
+
+
+class ConflictError(ProviderError):
+    """The remote copy changed since we last saw it (HTTP 412 on an If-Match write)."""
+
+
+class NotFoundError(ProviderError):
+    """The remote event/calendar no longer exists (404/410)."""
+
+
+class AlreadyExistsError(ProviderError):
+    """An event with the client-chosen id already exists remotely (409)."""
+
+
+class PermissionDeniedError(ProviderError):
+    """Not allowed to write: missing scope or read-only calendar (403)."""
+
+
 class CalendarProvider(ABC):
     """One instance per provider (e.g. GoogleCalendarProvider()), stateless —
     account-specific data (tokens etc.) is always passed in / returned, never
@@ -38,15 +58,43 @@ class CalendarProvider(ABC):
 
     @abstractmethod
     def list_calendars(self, access_token: str) -> list[dict]:
-        """Returns [{"calendar_id", "summary", "color"}, ...]."""
+        """Returns [{"calendar_id", "summary", "color", "access_role"}, ...]."""
         ...
 
     @abstractmethod
     def list_events(self, access_token: str, calendar_id: str, time_min: str, time_max: str | None = None) -> list[dict]:
-        """Returns [{"event_id", "title", "start", "end"}, ...]."""
+        """Returns [{"event_id", "title", "description", "start", "end", "all_day",
+        "etag", "updated"}, ...]."""
         ...
 
     @abstractmethod
     def revoke_access(self, refresh_token: str) -> bool:
         """Revoke the grant on the provider's side. Returns True on success."""
         ...
+
+    # ------------------------------------------------------------------
+    # Write support (optional). Providers that can't write leave these as-is
+    # and keep supports_write False; two-way sync then skips them.
+    # An `event` dict is {"title", "description", "start", "end", "all_day"}; every
+    # method returns the remote event in list_events() shape (event_id, etag, updated, ...).
+    # ------------------------------------------------------------------
+    supports_write: bool = False
+
+    def has_write_scope(self, scopes: str | None) -> bool | None:
+        """True/False if the granted `scopes` string allows writing, None if unknown."""
+        return None
+
+    def create_event(self, access_token: str, calendar_id: str, event_id: str, event: dict) -> dict:
+        """Create an event using the client-chosen `event_id` (makes retries idempotent).
+        Raises AlreadyExistsError if that id is already taken."""
+        raise NotImplementedError
+
+    def update_event(self, access_token: str, calendar_id: str, event_id: str, event: dict,
+                     etag: str | None = None) -> dict:
+        """Patch an event. With `etag`, raises ConflictError if the remote copy changed.
+        Raises NotFoundError if it no longer exists."""
+        raise NotImplementedError
+
+    def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None:
+        """Delete an event. An already-missing event counts as success."""
+        raise NotImplementedError

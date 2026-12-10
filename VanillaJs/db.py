@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS calendar_accounts (
     access_token TEXT NOT NULL,
     refresh_token TEXT NOT NULL,
     expiry TEXT NOT NULL,             -- ISO8601 UTC
-    sync_direction TEXT NOT NULL DEFAULT 'pull',  -- 'pull' | 'two_way' (two_way not yet implemented)
+    sync_direction TEXT NOT NULL DEFAULT 'pull',  -- 'pull' | 'two_way'
+    scopes TEXT,                      -- space-separated scopes the provider granted (NULL = unknown)
     UNIQUE(provider, email)
 );
 
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS synced_calendars (
     summary TEXT,
     color TEXT,
     sync_enabled INTEGER DEFAULT 1,
+    access_role TEXT,                 -- 'owner' | 'writer' | 'reader' | ... (NULL = not yet known)
     UNIQUE(account_id, calendar_id)
 );
 
@@ -43,6 +45,11 @@ CREATE TABLE IF NOT EXISTS events (
     account_id INTEGER REFERENCES calendar_accounts(id) ON DELETE CASCADE,
     remote_calendar_id TEXT,
     remote_event_id TEXT,
+    remote_etag TEXT,                  -- provider's version tag; NULL = never confirmed by a pull/push
+    remote_updated TEXT,               -- provider's last-modified timestamp
+    dirty INTEGER NOT NULL DEFAULT 0,  -- 1 = local change waiting to be pushed to the provider
+    deleted INTEGER NOT NULL DEFAULT 0,-- 1 = tombstone: deleted locally, delete still to be pushed
+    sync_error TEXT,                   -- last push failure for this row, cleared on success
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(account_id, remote_calendar_id, remote_event_id)
@@ -89,16 +96,28 @@ def get_db():
     return conn
 
 
+def _add_column(db, table, column, ddl):
+    cols = [row["name"] for row in db.execute(f"PRAGMA table_info({table})")]
+    if column not in cols:
+        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
 def init_db():
     db = get_db()
     db.executescript(SCHEMA)
 
-    # Migration: sync_direction was added after calendar_accounts already
-    # existed on some installs — CREATE TABLE IF NOT EXISTS won't add a
-    # column to a table that's already there, so add it explicitly if missing.
-    existing_cols = [row["name"] for row in db.execute("PRAGMA table_info(calendar_accounts)")]
-    if "sync_direction" not in existing_cols:
-        db.execute("ALTER TABLE calendar_accounts ADD COLUMN sync_direction TEXT NOT NULL DEFAULT 'pull'")
+    # Migrations: CREATE TABLE IF NOT EXISTS won't add columns to tables that
+    # already exist, so add anything newer than the oldest install explicitly.
+    _add_column(db, "calendar_accounts", "sync_direction", "TEXT NOT NULL DEFAULT 'pull'")
+    _add_column(db, "calendar_accounts", "scopes", "TEXT")
+    _add_column(db, "synced_calendars", "access_role", "TEXT")
+    _add_column(db, "events", "remote_etag", "TEXT")
+    _add_column(db, "events", "remote_updated", "TEXT")
+    _add_column(db, "events", "dirty", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(db, "events", "deleted", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(db, "events", "sync_error", "TEXT")
+    # Created after the migration so it works on old databases too.
+    db.execute("CREATE INDEX IF NOT EXISTS idx_events_dirty ON events(account_id) WHERE dirty = 1")
 
     db.execute(
         "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('auto_sync_enabled', '1')"

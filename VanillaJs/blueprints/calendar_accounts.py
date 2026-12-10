@@ -18,14 +18,13 @@ import logging
 import requests
 from datetime import datetime, timedelta, timezone
 from flask import Blueprint, redirect, request, jsonify, session
-import threading
 
 from db import get_db
 from calendar_providers import get_provider, PROVIDERS
 from token_crypto import encrypt_token, decrypt_token
+from sync_engine import run_sync, sync_calendar_list as _sync_calendar_list
 
 logger = logging.getLogger(__name__)
-SYNC_LOOKBACK_DAYS = 90  # how far back to import past events
 calendar_bp = Blueprint("calendar_accounts", __name__)
 
 
@@ -47,7 +46,9 @@ def login(provider_key):
     session["oauth_provider"] = provider_key
     # Wizard's sync-direction choice, captured before the redirect to Google so
     # it survives the full page navigation and can be applied in the callback.
-    session["oauth_sync_direction"] = request.args.get("sync_direction", "pull")
+    # None when absent, so reconnecting just to grant new permissions keeps the existing setting.
+    direction = request.args.get("sync_direction")
+    session["oauth_sync_direction"] = direction if direction in ("pull", "two_way") else None
 
     return redirect(provider.get_auth_url(_redirect_uri(provider_key), state))
 
@@ -61,7 +62,7 @@ def callback(provider_key):
     returned_state = request.args.get("state")
     expected_state = session.pop("oauth_state", None)
     expected_provider = session.pop("oauth_provider", None)
-    sync_direction = session.pop("oauth_sync_direction", "pull")
+    sync_direction = session.pop("oauth_sync_direction", None)
 
     if not returned_state or not expected_state or returned_state != expected_state:
         return "Invalid or missing OAuth state — possible CSRF attempt. Please try connecting again.", 400
@@ -89,8 +90,9 @@ def callback(provider_key):
         else:
             refresh_token = existing["refresh_token"]  # already encrypted from before
         db.execute(
-            "UPDATE calendar_accounts SET access_token=?, refresh_token=?, expiry=?, sync_direction=? WHERE id=?",
-            (encrypted_access, refresh_token, expiry, sync_direction, existing["id"]),
+            "UPDATE calendar_accounts SET access_token=?, refresh_token=?, expiry=?, "
+            "sync_direction=COALESCE(?, sync_direction), scopes=? WHERE id=?",
+            (encrypted_access, refresh_token, expiry, sync_direction, tokens.get("scopes"), existing["id"]),
         )
         account_id = existing["id"]
     else:
@@ -98,10 +100,10 @@ def callback(provider_key):
             return ("No refresh token returned — disconnect this app in the provider's "
                     "account settings and reconnect."), 400
         cur = db.execute(
-            "INSERT INTO calendar_accounts (provider, email, access_token, refresh_token, expiry, sync_direction) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO calendar_accounts (provider, email, access_token, refresh_token, expiry, sync_direction, scopes) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (provider_key, tokens["email"], encrypted_access,
-             encrypt_token(tokens["refresh_token"]), expiry, sync_direction),
+             encrypt_token(tokens["refresh_token"]), expiry, sync_direction or "pull", tokens.get("scopes")),
         )
         account_id = cur.lastrowid
 
@@ -114,36 +116,6 @@ def callback(provider_key):
     return redirect(f"/#connect-wizard=pick-calendars&account_id={account_id}")
 
 
-def _sync_calendar_list(db, provider, account_id, access_token):
-    for cal in provider.list_calendars(access_token):
-        db.execute(
-            """INSERT INTO synced_calendars (account_id, calendar_id, summary, color)
-               VALUES (?, ?, ?, ?)
-               ON CONFLICT(account_id, calendar_id)
-               DO UPDATE SET summary=excluded.summary, color=excluded.color""",
-            (account_id, cal["calendar_id"], cal["summary"], cal["color"]),
-        )
-    db.commit()
-
-
-def _valid_access_token(db, provider, account_row):
-    """Returns a decrypted, usable access token — refreshing (and re-encrypting
-    the new one into the DB) if the stored one has expired."""
-    expiry = datetime.fromisoformat(account_row["expiry"])
-    if expiry > datetime.now(timezone.utc) + timedelta(seconds=60):
-        return decrypt_token(account_row["access_token"])
-
-    refresh_token = decrypt_token(account_row["refresh_token"])
-    refreshed = provider.refresh_access_token(refresh_token)
-    new_expiry = (datetime.now(timezone.utc) + timedelta(seconds=refreshed["expires_in"])).isoformat()
-    db.execute(
-        "UPDATE calendar_accounts SET access_token=?, expiry=? WHERE id=?",
-        (encrypt_token(refreshed["access_token"]), new_expiry, account_row["id"]),
-    )
-    db.commit()
-    return refreshed["access_token"]
-
-
 # ---------------------------------------------------------------------------
 # Settings UI endpoints
 # ---------------------------------------------------------------------------
@@ -151,16 +123,19 @@ def _valid_access_token(db, provider, account_row):
 @calendar_bp.route("/api/calendar-accounts")
 def list_accounts():
     db = get_db()
-    accounts = db.execute("SELECT id, provider, email FROM calendar_accounts").fetchall()
+    accounts = db.execute("SELECT id, provider, email, sync_direction, scopes FROM calendar_accounts").fetchall()
     result = []
     for acc in accounts:
         cals = db.execute(
-            "SELECT sc.id, sc.calendar_id, sc.summary, sc.color, sc.sync_enabled, pc.profile_id "
+            "SELECT sc.id, sc.calendar_id, sc.summary, sc.color, sc.sync_enabled, sc.access_role, pc.profile_id "
             "FROM synced_calendars sc LEFT JOIN profile_calendars pc ON pc.synced_calendar_id = sc.id "
             "WHERE sc.account_id=?",
             (acc["id"],),
         ).fetchall()
-        result.append({**dict(acc), "calendars": [dict(c) for c in cals]})
+        info = {k: acc[k] for k in ("id", "provider", "email", "sync_direction")}
+        # True/False once the granted scopes are known, None for accounts connected before they were stored
+        info["can_write"] = get_provider(acc["provider"]).has_write_scope(acc["scopes"])
+        result.append({**info, "calendars": [dict(c) for c in cals]})
     db.close()
     return jsonify(result)
 
@@ -234,82 +209,27 @@ def disconnect_account(account_id):
 # ---------------------------------------------------------------------------
 # Sync events from every enabled calendar, across every account/provider
 # ---------------------------------------------------------------------------
-_sync_lock = threading.Lock()
-def _run_sync(provider_key=None, account_id=None):
-    """
-    Core sync logic, usable from a Flask route or from a background scheduler
-    (i.e. no dependency on Flask's request context).
-    Returns {"imported": int, "errors": [str, ...]}.
-    """
+@calendar_bp.route("/api/calendar-accounts/<int:account_id>/sync-direction", methods=["POST"])
+def set_sync_direction(account_id):
+    """Body: {"direction": "pull" | "two_way"}. Switching to two_way on an account that was
+    connected read-only returns needs_reconnect=true; send the user through /auth/<provider>/login."""
+    direction = (request.get_json(force=True) or {}).get("direction")
+    if direction not in ("pull", "two_way"):
+        return jsonify({"error": "direction must be 'pull' or 'two_way'"}), 400
     db = get_db()
-    query = "SELECT * FROM calendar_accounts"
-    conditions, args = [], []
-    if provider_key:
-        conditions.append("provider=?")
-        args.append(provider_key)
-    if account_id is not None:
-        conditions.append("id=?")
-        args.append(account_id)
-    if conditions:
-        query += " WHERE " + " AND ".join(conditions)
-    accounts = db.execute(query, args).fetchall()
-
-    imported, errors = 0, []
-    # Look back 90 day rather than using the exact current instant — otherwise
-    # any event that already ended earlier today (e.g. a 9am meeting synced
-    # at 2pm) gets silently excluded by Google's timeMin filter.
-    time_min = (datetime.now(timezone.utc) - timedelta(days=SYNC_LOOKBACK_DAYS)).isoformat()
-    time_max = (datetime.now(timezone.utc) + timedelta(days=366)).isoformat()
-
-    for account in accounts:
-        provider = get_provider(account["provider"])
-        try:
-            access_token = _valid_access_token(db, provider, account)
-        except RuntimeError as e:
-            logger.warning("Sync: token refresh failed for %s: %s", account["email"], e)
-            errors.append(str(e))
-            continue
-
-        calendars = db.execute(
-            "SELECT * FROM synced_calendars WHERE account_id=? AND sync_enabled=1",
-            (account["id"],),
-        ).fetchall()
-
-        for cal in calendars:
-            try:
-                events = provider.list_events(access_token, cal["calendar_id"], time_min, time_max)
-            except Exception as e:
-                logger.warning("Sync: fetching events failed for calendar %s: %s", cal["calendar_id"], e)
-                errors.append(f"{cal['calendar_id']}: {e}")
-                continue
-
-            for ev in events:
-                db.execute(
-                    """INSERT INTO events
-                    (title, start_time, end_time, all_day, source, account_id,
-                        remote_calendar_id, remote_event_id, color)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(account_id, remote_calendar_id, remote_event_id)
-                    DO UPDATE SET title=excluded.title, start_time=excluded.start_time,
-                                    end_time=excluded.end_time, all_day=excluded.all_day""",
-                    (ev["title"], ev["start"], ev["end"], int(ev.get("all_day", False)),
-                    account["provider"], account["id"], cal["calendar_id"], ev["event_id"], cal["color"]),
-                )
-                imported += 1
-
+    acc = db.execute("SELECT provider, scopes FROM calendar_accounts WHERE id=?", (account_id,)).fetchone()
+    if not acc:
+        db.close()
+        return jsonify({"error": "Unknown account"}), 404
+    provider = get_provider(acc["provider"])
+    if direction == "two_way" and not provider.supports_write:
+        db.close()
+        return jsonify({"error": f"{acc['provider']} does not support two-way sync yet"}), 400
+    db.execute("UPDATE calendar_accounts SET sync_direction=? WHERE id=?", (direction, account_id))
     db.commit()
     db.close()
-
-    logger.info("Sync complete: %d events imported, %d errors", imported, len(errors))
-    return {"imported": imported, "errors": errors}
-
-def run_sync(provider_key=None, account_id=None):
-    if not _sync_lock.acquire(blocking=False):
-        return {"imported": 0, "errors": ["A sync is already running"]}
-    try:
-        return _run_sync(provider_key, account_id)
-    finally:
-        _sync_lock.release()
+    needs_reconnect = direction == "two_way" and provider.has_write_scope(acc["scopes"]) is False
+    return jsonify({"ok": True, "direction": direction, "needs_reconnect": needs_reconnect})
 
 
 @calendar_bp.route("/api/calendar/sync", methods=["POST"])
