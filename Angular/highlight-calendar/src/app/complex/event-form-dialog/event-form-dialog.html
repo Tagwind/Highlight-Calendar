@@ -10,7 +10,7 @@
         </p>
       }
 
-      <fieldset class="fields" [disabled]="readOnly()">
+      <fieldset class="fields" [disabled]="locked()">
         <div class="row">
           <label class="label" for="event-title">Title</label>
           <div class="control">
@@ -108,81 +108,83 @@
           </div>
         }
 
-        @if (isEdit()) {
-          <div class="row">
-            <span class="label">Calendar</span>
-            <p class="static">
-              @if (!event()?.synced_calendar_id) {
-                This calendar only
-              } @else if (eventCalendar(); as cal) {
-                {{ cal.name }} <span class="static__meta">{{ cal.account }}</span>
-              } @else {
-                Synced calendar
+        <div class="row row--top">
+          <span id="event-profiles-label" class="label">Profiles</span>
+          <div class="control">
+            <div class="profiles" role="group" aria-labelledby="event-profiles-label">
+              @for (p of profiles(); track p.id) {
+                <div class="profile">
+                  <hl-avatar
+                    size="lg"
+                    [clickable]="true"
+                    [icon]="p.icon"
+                    [color]="p.color"
+                    [label]="firstLetter(p.name)"
+                    [ariaLabel]="p.name"
+                    [selected]="profileIds().includes(p.id)"
+                    (avatarClick)="toggleProfile(p.id)"
+                  />
+                  <span class="profile__name">{{ p.name }}</span>
+                </div>
+              } @empty {
+                <p class="hint">No profiles yet. Add one in Settings.</p>
               }
-            </p>
-          </div>
-        } @else {
-          <div class="row row--top">
-            <span id="event-profiles-label" class="label">Profiles</span>
-            <div class="control">
-              <div class="profiles" role="group" aria-labelledby="event-profiles-label">
-                @for (p of profiles(); track p.id) {
-                  <div class="profile">
-                    <hl-avatar
-                      size="lg"
-                      [clickable]="true"
-                      [icon]="p.icon"
-                      [color]="p.color"
-                      [label]="firstLetter(p.name)"
-                      [ariaLabel]="p.name"
-                      [selected]="profileIds().includes(p.id)"
-                      (avatarClick)="toggleProfile(p.id)"
-                    />
-                    <span class="profile__name">{{ p.name }}</span>
-                  </div>
-                } @empty {
-                  <p class="hint">No profiles yet. Add one in Settings.</p>
-                }
-              </div>
             </div>
           </div>
+        </div>
 
-          <div class="row row--top">
-            <span id="event-calendars-label" class="label">Calendars</span>
-            <div class="control" role="group" aria-labelledby="event-calendars-label">
-              @if (!profileIds().length) {
-                <p class="hint">Choose who the event is for, then pick the calendars to send it to.</p>
+        <div class="row row--top">
+          <span id="event-calendars-label" class="label">Calendars</span>
+          <div class="control" role="group" aria-labelledby="event-calendars-label">
+            @if (!profileIds().length) {
+              @if (attached().length && !lockedIds().length) {
+                <p class="hint">Saving with no profile removes the event from every calendar, which deletes it.</p>
               } @else {
-                @if (calendarsFailed()) {
-                  <p class="error">Couldn’t load the calendars.</p>
-                } @else if (calendarsLoading()) {
-                  <p class="hint">Loading calendars…</p>
-                }
-                @for (g of groups(); track g.id) {
-                  <section class="group">
-                    <h3 class="group__title">
-                      <span class="group__dot" aria-hidden="true" [style.background]="g.color"></span>{{ g.name }}
-                    </h3>
-                    @for (c of g.calendars; track c.id) {
-                      <div class="calendar">
-                        <hl-checkbox
-                          [label]="c.name"
-                          [disabled]="!c.writable"
-                          [checked]="calendarIds().includes(c.id)"
-                          (checkedChange)="setCalendar(c.id, $event)"
-                        />
-                        <span class="calendar__meta">{{ c.reason ?? c.account }}</span>
-                      </div>
-                    } @empty {
-                      <p class="hint">No calendars are linked to {{ g.name }}.</p>
-                    }
-                  </section>
-                }
+                <p class="hint">Choose who the event is for, then pick the calendars to send it to.</p>
+              }
+            } @else {
+              @if (calendarsFailed()) {
+                <p class="error">Couldn’t load the calendars.</p>
+              } @else if (calendarsLoading()) {
+                <p class="hint">Loading calendars…</p>
+              }
+              @for (g of groups(); track g.id) {
+                <section class="group">
+                  <h3 class="group__title">
+                    <span class="group__dot" aria-hidden="true" [style.background]="g.color"></span>{{ g.name }}
+                  </h3>
+                  @for (c of g.calendars; track c.id) {
+                    <div class="calendar">
+                      <hl-checkbox
+                        [label]="c.name"
+                        [disabled]="!c.writable"
+                        [checked]="calendarIds().includes(c.id)"
+                        (checkedChange)="setCalendar(c.id, $event)"
+                      />
+                      <span class="calendar__meta">{{ c.reason ?? c.account }}</span>
+                    </div>
+                  } @empty {
+                    <p class="hint">No calendars are linked to {{ g.name }}.</p>
+                  }
+                </section>
+              }
+              @if (lockedIds().length) {
+                <p class="hint">
+                  Also on {{ lockedIds().length }} {{ lockedIds().length === 1 ? 'calendar' : 'calendars' }} that aren’t
+                  linked to a profile. {{ lockedIds().length === 1 ? 'It stays' : 'They stay' }} as
+                  {{ lockedIds().length === 1 ? 'it is' : 'they are' }}.
+                </p>
+              }
+              @if (attached().length) {
+                <p class="hint">
+                  Unticking a calendar deletes the event from it. With none left it is deleted everywhere.
+                </p>
+              } @else {
                 <p class="hint">With none ticked the event is saved here only and isn’t sent to Google.</p>
               }
-            </div>
+            }
           </div>
-        }
+        </div>
 
         <div class="row row--top">
           <label class="label" for="event-description">Description</label>
@@ -209,10 +211,15 @@
       }
     </div>
 
-    @if (!readOnly()) {
+    @if (!locked()) {
       <div class="footer">
-        <button type="submit" class="save" [disabled]="saving()">
-          {{ saving() ? 'Saving…' : retrying() ? 'Retry' : isEdit() ? 'Save changes' : 'Add event' }}
+        @if (isEdit()) {
+          <button type="button" class="trash" aria-label="Delete event" [disabled]="saving()" (click)="onDelete()">
+            <hl-icon name="trash" [size]="22" />
+          </button>
+        }
+        <button type="submit" class="save" [disabled]="saving() || (isEdit() && !calendarsReady())">
+          {{ saving() ? 'Saving…' : isEdit() ? 'Save changes' : 'Add event' }}
         </button>
       </div>
     }

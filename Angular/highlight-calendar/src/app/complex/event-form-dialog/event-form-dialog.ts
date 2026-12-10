@@ -8,8 +8,9 @@ import {
   TimePicker,
   Toggle,
 } from '../../base-components';
+import { Icon } from '../../icon';
 import { CalendarAccount, SyncedCalendar, CalendarEvent, NewEventInput } from '../../models';
-import { EventService, ProfileService } from '../../services';
+import { EventService, ProfileService, ConfirmService } from '../../services';
 import { isAllDay, parseEventDate, sameDay, stripTime, toISO } from '../../utils/date-utils';
 
 const DAY_MS = 86_400_000;
@@ -45,14 +46,15 @@ function combine(date: Date, time: string): Date | null {
 }
 
 /**
- * Dialog for adding or editing an event. When adding, the event can be sent to any of the calendars of the
- * chosen profiles; with no calendar ticked it is saved on this calendar only. When `event` is set the dialog
- * edits that event instead: the form is filled in, and saving changes it (and updates it at Google).
+ * Dialog for adding or editing an event. The event can be on any of the calendars of the chosen profiles;
+ * with none ticked a new event is saved on this calendar only. When `event` is set the dialog edits that
+ * event instead: the form is filled in, saving changes it on every calendar it is on (and at Google), calendars
+ * can be added or taken off, taking it off all of them deletes it, and the trash button deletes it outright.
  *   <hl-event-form-dialog [(open)]="open" [date]="day" [event]="selected" (saved)="reload()" />
  */
 @Component({
   selector: 'hl-event-form-dialog',
-  imports: [AvatarComponent, Checkbox, DatePicker, Dialog, TimePicker, Toggle],
+  imports: [AvatarComponent, Checkbox, DatePicker, Dialog, Icon, TimePicker, Toggle],
   templateUrl: './event-form-dialog.html',
   styleUrl: './event-form-dialog.scss',
 })
@@ -67,6 +69,7 @@ export class EventFormDialog {
 
   private readonly profileService = inject(ProfileService);
   private readonly eventService = inject(EventService);
+  private readonly confirm = inject(ConfirmService);
 
   protected readonly profiles = this.profileService.profiles.value;
 
@@ -84,19 +87,19 @@ export class EventFormDialog {
   protected readonly calendarsFailed = computed(() => this.accounts.status() === 'error');
 
   // ── Edit mode ─────────────────────────────────────────────────
-  protected readonly isEdit = computed(() => !!this.event());
+  /** The event being edited: the one clicked, or one this dialog just created but couldn't fully send. */
+  private readonly savedId = signal<number | string | undefined>(undefined);
+  protected readonly existingId = computed(() => this.event()?.id ?? this.savedId());
+  protected readonly isEdit = computed(() => this.existingId() !== undefined);
+  /** Calendars the existing event is on right now. */
+  protected readonly attached = signal<number[]>([]);
   /** Events on a read-only calendar or a pull-only account are shown, but can't be changed. */
   protected readonly readOnly = computed(() => this.event()?.editable === false);
-  /** The calendar the edited event lives on. It can't be moved to another one. */
-  protected readonly eventCalendar = computed(() => {
-    const id = this.event()?.synced_calendar_id;
-    if (id == null) return null;
-    for (const account of this.accounts.value()) {
-      const cal = account.calendars.find((c) => c.id === id);
-      if (cal) return { name: cal.summary || cal.calendar_id, account: account.email };
-    }
-    return null;
-  });
+  /** The event was deleted here but its calendars couldn't all be told yet. */
+  private readonly removed = signal(false);
+  protected readonly locked = computed(() => this.readOnly() || this.removed());
+  /** The calendars are needed to know what to keep, so an edit waits for them. */
+  protected readonly calendarsReady = computed(() => ['resolved', 'local'].includes(this.accounts.status()));
 
   // ── Form state ────────────────────────────────────────────────
   protected readonly title = signal('');
@@ -113,8 +116,6 @@ export class EventFormDialog {
 
   protected readonly submitted = signal(false);
   protected readonly saving = signal(false);
-  /** Set after some calendars failed: Add now only retries the ones still ticked. */
-  protected readonly retrying = signal(false);
   protected readonly problems = signal<string[]>([]);
 
   constructor() {
@@ -125,16 +126,18 @@ export class EventFormDialog {
 
   private reset() {
     const editing = this.event();
-    if (editing) this.fill(editing);
-    else this.fillDefaults();
     this.repeats.set(false);
     this.countdown.set(false);
     this.profileIds.set([]);
     this.calendarIds.set([]);
+    this.attached.set([]);
+    this.savedId.set(undefined);
+    this.removed.set(false);
     this.submitted.set(false);
     this.saving.set(false);
-    this.retrying.set(false);
     this.problems.set([]);
+    if (editing) this.fill(editing);
+    else this.fillDefaults();
     this.profileService.profiles.reload();
   }
 
@@ -162,6 +165,16 @@ export class EventFormDialog {
     const start = parseEventDate(ev.start);
     const end = parseEventDate(ev.end);
     const firstDay = stripTime(start);
+
+    // The profiles and calendars the event is on now
+    const onCalendars = ev.calendar_ids ?? [];
+    this.attached.set(onCalendars);
+    this.calendarIds.set(onCalendars);
+    this.profileIds.set(
+      this.profiles()
+        .filter((p) => p.calendar_ids.some((id) => onCalendars.includes(id)))
+        .map((p) => p.id),
+    );
 
     this.title.set(ev.title);
     this.description.set(ev.description ?? '');
@@ -279,10 +292,19 @@ export class EventFormDialog {
   });
 
   // ── Saving ────────────────────────────────────────────────────
-  private chosenCalendars(): CalendarChoice[] {
-    return this.groups()
+  /** Calendars on the existing event that no profile has, so the form can't show them. They stay as they are. */
+  protected readonly lockedIds = computed(() => {
+    const linked = new Set(this.profiles().flatMap((p) => p.calendar_ids));
+    return this.attached().filter((id) => !linked.has(id));
+  });
+
+  /** Every calendar the event should be on: the ticked ones, plus the ones the form can't show. */
+  private targetIds(): number[] {
+    const ticked = this.groups()
       .flatMap((g) => g.calendars)
-      .filter((c) => c.writable && this.calendarIds().includes(c.id));
+      .filter((c) => this.calendarIds().includes(c.id))
+      .map((c) => c.id);
+    return [...new Set([...ticked, ...this.lockedIds()])];
   }
 
   /** The event times in the form the API takes. Only called once the times are valid. */
@@ -303,30 +325,9 @@ export class EventFormDialog {
     return { title, description, all_day: false, start: start.toISOString(), end: end.toISOString() };
   }
 
-  private async saveEdit(editing: CalendarEvent, base: NewEventInput) {
-    if (editing.id === undefined) throw new Error('This event has no id, so it can’t be changed.');
-    const result = await this.eventService.update(editing.id, {
-      title: base.title,
-      // Always sent, so an emptied description is cleared rather than left as it was
-      description: this.description().trim(),
-      all_day: base.all_day,
-      start: base.start,
-      end: base.end,
-    });
-    this.saved.emit();
-    if (result.sync?.status === 'failed') {
-      const where = this.eventCalendar()?.name ?? 'the calendar';
-      this.problems.set([
-        `Saved here, but not sent to ${where} yet: ${result.sync.error ?? 'unknown error'}. It will be retried.`,
-      ]);
-      return;
-    }
-    this.open.set(false);
-  }
-
   protected async onSubmit(event: Event, titleInput: HTMLInputElement) {
     event.preventDefault();
-    if (this.saving()) return;
+    if (this.saving() || this.locked()) return;
     this.submitted.set(true);
     this.problems.set([]);
 
@@ -336,59 +337,112 @@ export class EventFormDialog {
     }
     const base = this.payload();
     if (this.timesError() || !base) return;
-
-    const targets = this.chosenCalendars();
-    if (this.retrying() && !targets.length) {
-      this.problems.set(['Tick the calendars you want to retry.']);
+    if (this.isEdit() && !this.calendarsReady()) {
+      this.problems.set(['The calendars are still loading. Try again in a moment.']);
       return;
     }
 
     this.saving.set(true);
     try {
-      const editing = this.event();
-      if (editing) {
-        await this.saveEdit(editing, base);
-        return;
-      }
-      if (!targets.length) {
-        // No calendar chosen: keep it on this calendar only, in the first chosen profile's color
-        const color = this.profiles().find((p) => p.id === this.profileIds()[0])?.color;
-        await this.eventService.create({ ...base, color });
-        this.saved.emit();
-        this.open.set(false);
-        return;
-      }
-
-      // One at a time: the backend sends each to Google before answering
-      const created: number[] = [];
-      const problems: string[] = [];
-      for (const target of targets) {
-        try {
-          const result = await this.eventService.create({ ...base, synced_calendar_id: target.id });
-          created.push(target.id);
-          if (result.sync?.status === 'failed') {
-            problems.push(`${target.name}: ${result.sync.error ?? 'not sent yet'}. It is saved and will be retried.`);
-          }
-        } catch (err) {
-          problems.push(`${target.name}: ${err instanceof Error ? err.message : 'could not be saved'}`);
-        }
-      }
-
-      if (created.length) this.saved.emit();
-      if (!problems.length) {
-        this.open.set(false);
-        return;
-      }
-      // Stay open so the failures can be retried, without adding the others again
-      this.calendarIds.update((ids) => ids.filter((id) => !created.includes(id)));
-      this.retrying.set(true);
-      this.problems.set(
-        created.length ? [`Saved to ${created.length} of ${targets.length} calendars.`, ...problems] : problems,
-      );
+      const id = this.existingId();
+      if (id === undefined) await this.create(base);
+      else await this.saveChanges(id, base);
     } catch (err) {
       this.problems.set([err instanceof Error ? err.message : 'The event could not be saved.']);
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private async create(base: NewEventInput) {
+    const ids = this.targetIds();
+    // No calendar chosen: keep it on this calendar only, in the first chosen profile's color
+    const color = ids.length ? undefined : this.profiles().find((p) => p.id === this.profileIds()[0])?.color;
+    const result = await this.eventService.create({
+      ...base,
+      color,
+      synced_calendar_ids: ids.length ? ids : undefined,
+    });
+    this.saved.emit();
+    if (result.sync?.status === 'failed') {
+      // The event exists but some calendars have not got it yet: from here on Save changes it
+      this.savedId.set(result.id);
+      this.attached.set(ids);
+      this.problems.set([`Saved here, but not sent everywhere yet: ${result.sync.error}. It will be retried.`]);
+      return;
+    }
+    this.open.set(false);
+  }
+
+  private async saveChanges(id: number | string, base: NewEventInput) {
+    const ids = this.targetIds();
+    if (!ids.length && this.attached().length) {
+      const sure = await this.confirm.ask({
+        title: 'Remove from every calendar?',
+        message:
+          'With no calendar left this event is deleted from every calendar it is on, including Google Calendar. ' +
+          'This can’t be undone.',
+        confirmLabel: 'Delete event',
+        danger: true,
+      });
+      if (sure) await this.removeEvent(id);
+      return;
+    }
+
+    const result = await this.eventService.update(id, {
+      title: base.title,
+      // Always sent, so an emptied description is cleared rather than left as it was
+      description: this.description().trim(),
+      all_day: base.all_day,
+      start: base.start,
+      end: base.end,
+      synced_calendar_ids: ids,
+    });
+    this.attached.set(ids);
+    this.saved.emit();
+    if (result.sync?.status === 'failed') {
+      this.problems.set([`Saved here, but not sent everywhere yet: ${result.sync.error}. It will be retried.`]);
+      return;
+    }
+    this.open.set(false);
+  }
+
+  /** The trash button. */
+  protected async onDelete() {
+    const id = this.existingId();
+    if (id === undefined || this.saving()) return;
+    const calendars = this.attached().length;
+    const where = calendars
+      ? ` from ${calendars === 1 ? 'its calendar' : `all ${calendars} of its calendars`}, including Google Calendar`
+      : '';
+    const sure = await this.confirm.ask({
+      title: 'Delete this event?',
+      message: `This deletes “${this.title().trim() || 'this event'}”${where}. This can’t be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!sure) return;
+
+    this.saving.set(true);
+    this.problems.set([]);
+    try {
+      await this.removeEvent(id);
+    } catch (err) {
+      this.problems.set([err instanceof Error ? err.message : 'The event could not be deleted.']);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private async removeEvent(id: number | string) {
+    const result = await this.eventService.remove(id);
+    this.saved.emit();
+    if (result.sync?.status === 'failed') {
+      // Gone here, but a calendar hasn't been told yet. It keeps trying, so the form just locks.
+      this.removed.set(true);
+      this.problems.set([`Deleted here, but not removed everywhere yet: ${result.sync.error}. It will be retried.`]);
+      return;
+    }
+    this.open.set(false);
   }
 }

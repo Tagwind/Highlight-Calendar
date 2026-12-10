@@ -1,0 +1,17 @@
+<input
+  #field
+  class="hl-text"
+  [type]="type()"
+  [value]="value()"
+  [placeholder]="placeholder()"
+  [disabled]="disabled()"
+  [readOnly]="readonly()"
+  [class.invalid]="invalid()"
+  [attr.id]="inputId()"
+  [attr.maxlength]="maxlength()"
+  [attr.autocomplete]="autocomplete()"
+  [attr.aria-label]="ariaLabel()"
+  [attr.aria-describedby]="describedBy()"
+  [attr.aria-invalid]="invalid() || null"
+  (input)="value.set(field.value)"
+/>

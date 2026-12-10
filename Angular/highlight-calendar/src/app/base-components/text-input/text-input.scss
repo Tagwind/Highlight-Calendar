@@ -1,0 +1,44 @@
+:host {
+  display: block;
+  font-family: inherit;
+}
+
+.hl-text {
+  box-sizing: border-box;
+  min-height: 40px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &::placeholder {
+    color: var(--text-placeholder);
+  }
+
+  &:hover:not(:disabled, :read-only),
+  &:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+
+  &.invalid {
+    border-color: var(--danger);
+
+    &:focus-visible {
+      box-shadow: 0 0 0 3px var(--danger-ring);
+    }
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}

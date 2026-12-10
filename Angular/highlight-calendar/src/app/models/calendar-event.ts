@@ -10,6 +10,10 @@ export interface CalendarEvent {
   description?: string | null;
   /** Row id of the synced calendar the event lives on; null for local-only events. */
   synced_calendar_id?: number | null;
+  /** Events on several calendars are one copy per calendar; copies of one event share a group_id. */
+  group_id?: string | null;
+  /** Every calendar (row id) the event is on, across all its copies. */
+  calendar_ids?: number[];
   /** False when the event's calendar can't be edited (pull-only account or read-only calendar). */
   editable?: boolean;
   /** A change is waiting to be sent to the provider. */
@@ -28,9 +32,11 @@ export interface NewEventInput {
   description?: string;
   /** Local events only; synced events take their color from the calendar or profile. */
   color?: string;
-  /** Row id of the calendar to create the event on (and send to the provider). Omit for a local event. */
-  synced_calendar_id?: number;
+  /** Row ids of the calendars to create the event on (and send to their providers). Omit for a local event. */
+  synced_calendar_ids?: number[];
 }
 
 /** Body for PUT /api/events/<id>: only the fields to change. */
-export type EventUpdateInput = Partial<Pick<NewEventInput, 'title' | 'start' | 'end' | 'all_day' | 'description'>>;
+export type EventUpdateInput = Partial<
+  Pick<NewEventInput, 'title' | 'start' | 'end' | 'all_day' | 'description' | 'synced_calendar_ids'>
+>;

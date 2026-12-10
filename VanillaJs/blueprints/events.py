@@ -3,16 +3,21 @@ Event read/write API. Serves both locally-created events and events imported
 from calendar providers (Google, etc.) — the `source` column distinguishes them,
 but the frontend consumes one unified shape either way.
 
-Two-way sync: creating, editing or deleting an event that belongs to a synced
-calendar (account on sync_direction='two_way', writable calendar) marks the row
-dirty and pushes it to the provider straight away. If the push can't run or fails
-the change stays queued (dirty=1) and the background sync retries it.
+An event can be on several calendars at once. Each calendar holds its own row (and its own copy
+at the provider); rows that are copies of one event share a group_id. Creating, editing and deleting
+act on the whole group, so one request changes every copy.
+
+Two-way sync: creating, editing or deleting an event on a synced calendar (account on
+sync_direction='two_way', writable calendar) marks its rows dirty and pushes them to the provider
+straight away. If a push can't run or fails the change stays queued (dirty=1) and the background
+sync retries it.
 
 Register with:
     from blueprints.events import events_bp
     app.register_blueprint(events_bp)
 """
 
+import uuid
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, request, jsonify
@@ -20,6 +25,12 @@ from db import get_db
 from sync_engine import run_sync, writable_calendar, new_remote_event_id, WRITABLE_ROLES
 
 events_bp = Blueprint("events", __name__)
+
+
+def _calendar_ids_of(row):
+    if row["group_calendar_ids"]:
+        return [int(i) for i in row["group_calendar_ids"].split(",")]
+    return [row["synced_calendar_id"]] if row["synced_calendar_id"] is not None else []
 
 
 def _row_to_event(row):
@@ -42,6 +53,9 @@ def _row_to_event(row):
         "source": row["source"],
         # Which synced calendar (synced_calendars.id) the event lives on; null for local events.
         "synced_calendar_id": row["synced_calendar_id"],
+        # Every synced calendar this event is on (its whole group), for editing which calendars it is on
+        "group_id": row["group_id"],
+        "calendar_ids": _calendar_ids_of(row),
         "editable": editable,
         "sync_pending": bool(row["dirty"]),
         "sync_error": row["sync_error"],
@@ -50,7 +64,10 @@ def _row_to_event(row):
 
 EVENT_SELECT = """
     SELECT e.*, p.id AS profile_id, COALESCE(p.color, e.color) AS display_color,
-           sc.id AS synced_calendar_id, sc.access_role, a.sync_direction
+           sc.id AS synced_calendar_id, sc.access_role, a.sync_direction,
+           (SELECT group_concat(sc2.id) FROM events e2
+              JOIN synced_calendars sc2 ON sc2.account_id = e2.account_id AND sc2.calendar_id = e2.remote_calendar_id
+              WHERE e2.group_id = e.group_id AND e2.deleted = 0) AS group_calendar_ids
     FROM events e
     LEFT JOIN synced_calendars sc ON sc.account_id = e.account_id AND sc.calendar_id = e.remote_calendar_id
     LEFT JOIN calendar_accounts a ON a.id = e.account_id
@@ -64,7 +81,7 @@ def _get_event_row(db, event_id):
 
 
 # ---------------------------------------------------------------------------
-# Validation / push helpers
+# Validation / helpers
 # ---------------------------------------------------------------------------
 
 def _parse_dt(value):
@@ -94,17 +111,93 @@ def _normalize_times(start, end, all_day, needs_offset):
     return start, end
 
 
-def _push_now(db, account_id, event_id):
-    """Push this account's queued changes immediately and report how it went for `event_id`.
+def _requested_calendars(data):
+    """The calendars (synced_calendars.id) a request asks for: a list, or None if it doesn't say.
+    `synced_calendar_id` (one calendar) is still accepted."""
+    if "synced_calendar_ids" in data:
+        raw = data["synced_calendar_ids"]
+    elif data.get("synced_calendar_id") is not None:
+        raw = [data["synced_calendar_id"]]
+    else:
+        return None
+    if not isinstance(raw, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in raw):
+        raise ValueError("synced_calendar_ids must be a list of calendar ids")
+    return list(dict.fromkeys(raw))
+
+
+def _resolve_calendars(db, ids):
+    """Checks that every calendar exists and can be written to.
+    Returns ({id: row}, None) or (None, (message, http_status))."""
+    found = {}
+    for cid in ids:
+        cal = db.execute(
+            """SELECT sc.id, sc.calendar_id, sc.color, sc.summary, sc.account_id, a.provider
+               FROM synced_calendars sc JOIN calendar_accounts a ON a.id = sc.account_id
+               WHERE sc.id=?""",
+            (cid,),
+        ).fetchone()
+        if not cal:
+            return None, (f"Unknown calendar {cid}", 404)
+        ok, reason = writable_calendar(db, cal["account_id"], cal["calendar_id"])
+        if not ok:
+            return None, (f"{cal['summary'] or cal['calendar_id']}: {reason}", 403)
+        found[cid] = cal
+    return found, None
+
+
+def _insert_synced(db, cal, group_id, fields):
+    """New row for an event on `cal`. The remote id is chosen here (not by the provider) so a
+    retried push can't create duplicates."""
+    title, description, start, end, all_day = fields
+    return db.execute(
+        """INSERT INTO events (title, description, start_time, end_time, all_day, color, source,
+                               account_id, remote_calendar_id, remote_event_id, group_id, dirty)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+        (title, description, start, end, all_day, cal["color"], cal["provider"],
+         cal["account_id"], cal["calendar_id"], new_remote_event_id(), group_id),
+    ).lastrowid
+
+
+def _group_rows(db, row):
+    """Every copy of this event (one row per calendar). An event not in a group is its own group."""
+    if not row["group_id"]:
+        return [row]
+    return db.execute(EVENT_SELECT + " WHERE e.group_id=? AND e.deleted=0 ORDER BY e.id", (row["group_id"],)).fetchall()
+
+
+def _check_group_writable(db, group):
+    """(error response) if any copy sits on a calendar that can't be changed, else None."""
+    for g in group:
+        if g["account_id"] is not None:
+            ok, reason = writable_calendar(db, g["account_id"], g["remote_calendar_id"])
+            if not ok:
+                return jsonify({"error": reason}), 403
+    return None
+
+
+def _push_now(db, account_ids, event_ids):
+    """Push these accounts' queued changes now and report how it went for `event_ids`.
     Statuses: 'synced', 'pending' (queued; will retry), 'failed' (queued, with an error)."""
     db.commit()
-    result = run_sync(account_id=account_id, push_only=True, wait=True)
-    row = db.execute("SELECT dirty, sync_error FROM events WHERE id=?", (event_id,)).fetchone()
-    if row is None or not row["dirty"]:
-        return {"status": "synced", "conflicts": result.get("conflicts", [])}
-    if row["sync_error"]:
-        return {"status": "failed", "error": row["sync_error"]}
-    return {"status": "pending", "error": "; ".join(result.get("errors", [])) or None}
+    conflicts = []
+    for account_id in sorted(set(account_ids)):
+        result = run_sync(account_id=account_id, push_only=True, wait=True)
+        conflicts += result.get("conflicts", [])
+    if not event_ids:
+        return {"status": "synced", "conflicts": conflicts}
+    marks = ",".join("?" * len(event_ids))
+    waiting = db.execute(
+        f"""SELECT e.dirty, e.sync_error, sc.summary FROM events e
+            LEFT JOIN synced_calendars sc ON sc.account_id = e.account_id AND sc.calendar_id = e.remote_calendar_id
+            WHERE e.id IN ({marks}) AND e.dirty = 1""",
+        event_ids,
+    ).fetchall()
+    if not waiting:
+        return {"status": "synced", "conflicts": conflicts}
+    errors = [f"{r['summary'] or 'calendar'}: {r['sync_error']}" for r in waiting if r["sync_error"]]
+    if errors:
+        return {"status": "failed", "error": "; ".join(errors)}
+    return {"status": "pending", "error": None}
 
 
 # ---------------------------------------------------------------------------
@@ -144,63 +237,50 @@ def create_event():
     """
     Create an event.
 
-    Without `synced_calendar_id` it is a local-only event. With it (an id from
-    GET /api/calendar-accounts -> calendars[].id) the event is created on that
-    calendar and pushed to the provider.
+    Without calendars it is a local-only event. With `synced_calendar_ids` (ids from
+    GET /api/calendar-accounts -> calendars[].id) one copy is created on each calendar and
+    sent to its provider. Every calendar is checked first: if one can't be written to, nothing is created.
 
-    Body: {title, start, end, description?, all_day?, color?, synced_calendar_id?}
+    Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?}
     """
     data = request.get_json(force=True) or {}
 
     required = ("title", "start", "end")
     if not all(k in data for k in required) or not str(data["title"]).strip():
         return jsonify({"error": f"Missing required fields: {required}"}), 400
+    try:
+        ids = _requested_calendars(data) or []
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
     db = get_db()
     try:
-        account_id = cal = None
-        if data.get("synced_calendar_id") is not None:
-            cal = db.execute(
-                """SELECT sc.calendar_id, sc.color, sc.account_id, a.provider
-                   FROM synced_calendars sc JOIN calendar_accounts a ON a.id = sc.account_id
-                   WHERE sc.id=?""",
-                (data["synced_calendar_id"],),
-            ).fetchone()
-            if not cal:
-                return jsonify({"error": "Unknown synced_calendar_id"}), 404
-            ok, reason = writable_calendar(db, cal["account_id"], cal["calendar_id"])
-            if not ok:
-                return jsonify({"error": reason}), 403
-            account_id = cal["account_id"]
+        cals, error = _resolve_calendars(db, ids)
+        if error:
+            return jsonify({"error": error[0]}), error[1]
 
         all_day = bool(data.get("all_day", False))
         try:
-            start, end = _normalize_times(data["start"], data["end"], all_day, needs_offset=cal is not None)
+            start, end = _normalize_times(data["start"], data["end"], all_day, needs_offset=bool(ids))
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
 
-        if cal:
-            # The id is chosen here (not by the provider) so a retried push can't create duplicates.
-            cur = db.execute(
-                """INSERT INTO events (title, description, start_time, end_time, all_day, color, source,
-                                       account_id, remote_calendar_id, remote_event_id, dirty)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
-                (data["title"], data.get("description"), start, end, int(all_day), cal["color"],
-                 cal["provider"], account_id, cal["calendar_id"], new_remote_event_id()),
-            )
-        else:
+        fields = (data["title"], data.get("description"), start, end, int(all_day))
+        if not ids:
             cur = db.execute(
                 """INSERT INTO events (title, description, start_time, end_time, all_day, color, source)
                    VALUES (?, ?, ?, ?, ?, ?, 'local')""",
-                (data["title"], data.get("description"), start, end, int(all_day), data.get("color")),
+                (*fields, data.get("color")),
             )
-        event_id = cur.lastrowid
+            db.commit()
+            return jsonify(_row_to_event(_get_event_row(db, cur.lastrowid))), 201
 
-        sync = _push_now(db, account_id, event_id) if cal else None
+        group_id = uuid.uuid4().hex
+        new_ids = [_insert_synced(db, cals[cid], group_id, fields) for cid in ids]
+        sync = _push_now(db, [c["account_id"] for c in cals.values()], new_ids)
         db.commit()
-        body = _row_to_event(_get_event_row(db, event_id))
-        if sync:
-            body["sync"] = sync
+        body = _row_to_event(_get_event_row(db, new_ids[0]))
+        body["sync"] = sync
         return jsonify(body), 201
     finally:
         db.close()
@@ -209,8 +289,12 @@ def create_event():
 @events_bp.route("/api/events/<int:event_id>", methods=["PUT", "PATCH"])
 def update_event(event_id):
     """
-    Edit an event. Send only the fields to change: title, description, start, end, all_day
-    (and color for local events). Moving an event to another calendar isn't supported.
+    Edit an event. Send only what to change: title, description, start, end, all_day (and color for
+    local events). The change applies to every copy of the event.
+
+    `synced_calendar_ids` is the full list of calendars the event should be on afterwards:
+    calendars added to the list get a copy, calendars left out lose theirs (deleted at the provider
+    too). An empty list on a synced event removes it from every calendar, which deletes it.
     """
     data = request.get_json(force=True) or {}
     db = get_db()
@@ -219,13 +303,22 @@ def update_event(event_id):
         if not row:
             return jsonify({"error": "Event not found"}), 404
 
-        synced = row["account_id"] is not None
-        if synced:
-            ok, reason = writable_calendar(db, row["account_id"], row["remote_calendar_id"])
-            if not ok:
-                return jsonify({"error": reason}), 403
-            if data.get("synced_calendar_id") not in (None, row["synced_calendar_id"]):
-                return jsonify({"error": "Moving an event to another calendar isn't supported"}), 400
+        group = _group_rows(db, row)
+        denied = _check_group_writable(db, group)
+        if denied:
+            return denied
+
+        is_local = row["account_id"] is None
+        current = [g["synced_calendar_id"] for g in group] if not is_local else []
+        try:
+            wanted = _requested_calendars(data)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        keep = current if wanted is None else wanted
+
+        added, error = _resolve_calendars(db, [i for i in keep if i not in current])
+        if error:
+            return jsonify({"error": error[0]}), error[1]
 
         title = data.get("title", row["title"])
         if not str(title).strip():
@@ -234,23 +327,65 @@ def update_event(event_id):
         try:
             start, end = _normalize_times(
                 data.get("start", row["start_time"]), data.get("end", row["end_time"]),
-                all_day, needs_offset=synced)
+                all_day, needs_offset=bool(keep))
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
-
         description = data["description"] if "description" in data else row["description"]
-        color = row["color"] if synced else data.get("color", row["color"])
+        fields = (title, description, start, end, int(all_day))
 
-        db.execute(
-            """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?, color=?,
-                      dirty=?, sync_error=NULL, updated_at=datetime('now') WHERE id=?""",
-            (title, description, start, end, int(all_day), color, int(synced), event_id),
-        )
-        sync = _push_now(db, row["account_id"], event_id) if synced else None
+        if is_local and not keep:  # stays a local event
+            db.execute(
+                """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?, color=?,
+                          updated_at=datetime('now') WHERE id=?""",
+                (*fields, data.get("color", row["color"]), event_id),
+            )
+            db.commit()
+            return jsonify(_row_to_event(_get_event_row(db, event_id)))
+
+        group_id = row["group_id"] or uuid.uuid4().hex
+        touched, accounts, kept_rows, to_add = [], set(), [], []
+        if is_local:
+            # The local event becomes its first calendar's copy; the others are new rows
+            first = added[keep[0]]
+            db.execute(
+                """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?, color=?,
+                          source=?, account_id=?, remote_calendar_id=?, remote_event_id=?, remote_etag=NULL,
+                          group_id=?, dirty=1, sync_error=NULL, updated_at=datetime('now') WHERE id=?""",
+                (*fields, first["color"], first["provider"], first["account_id"], first["calendar_id"],
+                 new_remote_event_id(), group_id, event_id),
+            )
+            touched.append(event_id)
+            accounts.add(first["account_id"])
+            kept_rows.append(event_id)
+            to_add = keep[1:]
+        else:
+            for g in group:
+                if g["synced_calendar_id"] in keep:
+                    db.execute(
+                        """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
+                                  group_id=?, dirty=1, sync_error=NULL, updated_at=datetime('now') WHERE id=?""",
+                        (*fields, group_id, g["id"]),
+                    )
+                    kept_rows.append(g["id"])
+                else:  # taken off this calendar: tombstone it, the push deletes it at the provider
+                    db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL WHERE id=?", (g["id"],))
+                touched.append(g["id"])
+                accounts.add(g["account_id"])
+            to_add = [i for i in keep if i not in current]
+
+        for cid in to_add:
+            new_id = _insert_synced(db, added[cid], group_id, fields)
+            touched.append(new_id)
+            kept_rows.append(new_id)
+            accounts.add(added[cid]["account_id"])
+
+        sync = _push_now(db, accounts, touched)
         db.commit()
-        body = _row_to_event(_get_event_row(db, event_id))
-        if sync:
-            body["sync"] = sync
+        if not kept_rows:  # removed from every calendar: the event is gone
+            return jsonify({"ok": True, "deleted": True, "sync": sync})
+        shown = event_id if event_id in kept_rows else kept_rows[0]
+        body = _row_to_event(_get_event_row(db, shown))
+        body["sync"] = sync
         return jsonify(body)
     finally:
         db.close()
@@ -258,25 +393,28 @@ def update_event(event_id):
 
 @events_bp.route("/api/events/<int:event_id>", methods=["DELETE"])
 def delete_event(event_id):
+    """Delete an event outright: every copy of it, on every calendar (and at each provider)."""
     db = get_db()
     try:
         row = _get_event_row(db, event_id)
         if not row:
             return jsonify({"ok": True})  # already gone
 
-        if row["account_id"] is None:
-            db.execute("DELETE FROM events WHERE id=?", (event_id,))
-            db.commit()
-            return jsonify({"ok": True})
+        group = _group_rows(db, row)
+        denied = _check_group_writable(db, group)  # deleting a pull-only copy would just bring it back
+        if denied:
+            return denied
 
-        ok, reason = writable_calendar(db, row["account_id"], row["remote_calendar_id"])
-        if not ok:
-            # Deleting a pull-only copy would just bring it back on the next sync.
-            return jsonify({"error": reason}), 403
-
-        # Tombstone first, then push; the row is removed once the provider confirms.
-        db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL WHERE id=?", (event_id,))
-        sync = _push_now(db, row["account_id"], event_id)
+        touched, accounts = [], set()
+        for g in group:
+            if g["account_id"] is None:
+                db.execute("DELETE FROM events WHERE id=?", (g["id"],))
+            else:  # tombstone first, the row is removed once the provider confirms
+                db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL WHERE id=?", (g["id"],))
+                touched.append(g["id"])
+                accounts.add(g["account_id"])
+        sync = _push_now(db, accounts, touched)
+        db.commit()
         return jsonify({"ok": True, "sync": sync})
     finally:
         db.close()

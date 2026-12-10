@@ -38,17 +38,6 @@
   border-radius: var(--radius-md);
 }
 
-.static {
-  margin: 0;
-  font-size: 0.9rem;
-
-  &__meta {
-    margin-inline-start: 6px;
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-  }
-}
-
 .heading {
   margin: 0;
   font-size: 1.25rem;
@@ -205,12 +194,39 @@ textarea.text {
 }
 
 .footer {
+  display: flex;
+  gap: 12px;
   padding: 16px 28px 24px;
+}
+.trash {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 54px;
+  cursor: pointer;
+  color: var(--danger);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+
+  &:hover:not(:disabled) {
+    background: var(--danger-ring);
+    border-color: var(--danger);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--danger);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
 }
 .save {
   all: unset;
   box-sizing: border-box;
-  width: 100%;
+  flex: 1;
   padding: 16px;
   text-align: center;
   font-size: 1rem;

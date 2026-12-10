@@ -10,7 +10,9 @@
     "deploy": "ng build && node scripts/deploy-frontend.mjs",
     "start:backend": "cd /d \"E:\\Github\\Highlight Calendar\\VanillaJs\" && venv\\Scripts\\python.exe app.py",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "debug:dbschema": "cd ../../VanillaJs && venv\\Scripts\\python.exe debug_scripts\\db_schema.py",
+    "debug:dbrows": "cd ../../VanillaJs && venv\\Scripts\\python.exe debug_scripts\\db_rows.py"
   },
   "private": true,
   "packageManager": "npm@12.2.3",

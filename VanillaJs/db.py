@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS events (
     dirty INTEGER NOT NULL DEFAULT 0,  -- 1 = local change waiting to be pushed to the provider
     deleted INTEGER NOT NULL DEFAULT 0,-- 1 = tombstone: deleted locally, delete still to be pushed
     sync_error TEXT,                   -- last push failure for this row, cleared on success
+    group_id TEXT,                     -- rows that are copies of one event on different calendars share this
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(account_id, remote_calendar_id, remote_event_id)
@@ -116,7 +117,9 @@ def init_db():
     _add_column(db, "events", "dirty", "INTEGER NOT NULL DEFAULT 0")
     _add_column(db, "events", "deleted", "INTEGER NOT NULL DEFAULT 0")
     _add_column(db, "events", "sync_error", "TEXT")
+    _add_column(db, "events", "group_id", "TEXT")
     # Created after the migration so it works on old databases too.
+    db.execute("CREATE INDEX IF NOT EXISTS idx_events_group ON events(group_id) WHERE group_id IS NOT NULL")
     db.execute("CREATE INDEX IF NOT EXISTS idx_events_dirty ON events(account_id) WHERE dirty = 1")
 
     db.execute(

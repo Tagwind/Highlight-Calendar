@@ -15,13 +15,11 @@
         <div class="section__subtitle">Manage your app preferences and appearance.</div>
         <div class="setting-row">
           <div>
-            <div class="setting-row__label">Calendar Name</div>
+            <label class="setting-row__label" for="calendar-name">Calendar Name</label>
             <div class="setting-row__desc">Choose a name for your calendar</div>
           </div>
           <div class="name-input">
-            <label class="name-input">
-              <input class="name-input__input" type="input" />
-            </label>
+            <hl-text-input inputId="calendar-name" placeholder="Highlight Calendar" [maxlength]="40" />
           </div>
         </div>
         <div class="setting-row">
