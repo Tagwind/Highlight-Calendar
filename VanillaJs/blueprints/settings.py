@@ -37,3 +37,34 @@ def set_auto_sync():
         scheduler.pause_job("calendar_sync")
 
     return jsonify({"enabled": enabled})
+
+CALENDAR_NAME_MAX = 40
+
+
+@settings_bp.route("/api/settings/calendar-name")
+def get_calendar_name():
+    db = get_db()
+    row = db.execute(
+        "SELECT value FROM app_settings WHERE key='calendar_name'"
+    ).fetchone()
+    db.close()
+    # Empty string means "never set"; the frontend shows its own default then
+    return jsonify({"name": row["value"] if row else ""})
+
+
+@settings_bp.route("/api/settings/calendar-name", methods=["PUT"])
+def set_calendar_name():
+    data = request.get_json(force=True)
+    name = str(data.get("name", "")).strip()
+    if len(name) > CALENDAR_NAME_MAX:
+        return jsonify({"error": f"Name must be {CALENDAR_NAME_MAX} characters or fewer"}), 400
+
+    db = get_db()
+    db.execute(
+        "INSERT INTO app_settings (key, value) VALUES ('calendar_name', ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (name,),
+    )
+    db.commit()
+    db.close()
+    return jsonify({"name": name})

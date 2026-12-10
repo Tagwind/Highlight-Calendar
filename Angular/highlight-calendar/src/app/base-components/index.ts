@@ -9,6 +9,7 @@ export * from './dialog/dialog';
 export * from './drawer/drawer';
 export * from './drop-down/drop-down';
 export * from './floating-action-button/floating-action-button';
+export * from './text-input/text-input';
 export * from './time-picker/time-picker';
 export * from './toggle/toggle';
 export * from './text-input/text-input';

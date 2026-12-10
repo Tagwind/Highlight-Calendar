@@ -19,7 +19,18 @@
             <div class="setting-row__desc">Choose a name for your calendar</div>
           </div>
           <div class="name-input">
-            <hl-text-input inputId="calendar-name" placeholder="Highlight Calendar" [maxlength]="40" />
+            <hl-text-input
+              inputId="calendar-name"
+              describedBy="calendar-name-error"
+              [placeholder]="nameDefault"
+              [maxlength]="nameMax"
+              [invalid]="!!appSettings.saveError()"
+              [value]="appSettings.calendarName()"
+              (valueChange)="appSettings.setCalendarName($event)"
+            />
+            @if (appSettings.saveError(); as error) {
+              <p id="calendar-name-error" class="name-input__error">{{ error }}</p>
+            }
           </div>
         </div>
         <div class="setting-row">

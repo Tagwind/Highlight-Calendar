@@ -1,3 +1,4 @@
+export * from './app-settings.service';
 export * from './calendar-state';
 export * from './confirm.service';
 export * from './event.service';

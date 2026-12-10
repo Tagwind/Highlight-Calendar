@@ -126,6 +126,7 @@
 }
 
 .setting-row__label {
+  display: block;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-primary, #1a1a1a);
@@ -252,4 +253,10 @@
 .theme-option:has(.theme-option__input:focus-visible) {
   outline: 2px solid currentColor;
   outline-offset: 2px;
+}
+
+.name-input__error {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  color: var(--danger);
 }

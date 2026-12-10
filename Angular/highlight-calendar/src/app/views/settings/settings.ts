@@ -4,6 +4,7 @@ import { Theme, ThemeService } from '../../services/theme.service';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { Profiles } from './profiles/profiles';
 import { Toggle, TextInput } from '../../base-components';
+import { AppSettingsService, CALENDAR_NAME_MAX, DEFAULT_CALENDAR_NAME } from '../../services/app-settings.service';
 
 type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privacy';
 
@@ -16,6 +17,9 @@ type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privac
 export class Settings {
   protected themeService = inject(ThemeService);
   private route = inject(ActivatedRoute);
+  protected appSettings = inject(AppSettingsService);
+  protected readonly nameMax = CALENDAR_NAME_MAX;
+  protected readonly nameDefault = DEFAULT_CALENDAR_NAME;
 
   protected sections: { id: SectionId; label: string; icon: string }[] = [
     { id: 'general', label: 'General', icon: '⚙️' },

@@ -1,1 +1,0 @@
-import{N as JE,Tt as tc,X as Yv,it as ec}from"./main-WVGUGWSB.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Yv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(ec(0,`p`),JE(1,`rewards works!`),tc())},encapsulation:2})};export{o as Rewards};
