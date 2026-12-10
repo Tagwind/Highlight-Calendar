@@ -77,4 +77,5 @@
     }
   </div>
 </div>
-<hl-fab icon="plus" ariaLabel="Add event" />
+<hl-fab icon="plus" ariaLabel="Add event" (pressed)="addOpen.set(true)" />
+<hl-event-form-dialog [(open)]="addOpen" [date]="state.date()" (saved)="onEventSaved()" />

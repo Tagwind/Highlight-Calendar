@@ -1,0 +1,39 @@
+:host {
+  display: inline-block;
+  font-family: inherit;
+}
+
+.hl-time {
+  box-sizing: border-box;
+  min-height: 40px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.hl-time:hover:not(:disabled),
+.hl-time:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.hl-time.invalid {
+  border-color: var(--danger);
+}
+.hl-time.invalid:focus-visible {
+  box-shadow: 0 0 0 3px var(--danger-ring);
+}
+
+.hl-time:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

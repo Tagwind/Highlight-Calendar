@@ -1,0 +1,188 @@
+<hl-dialog [(open)]="open">
+  <form class="form" novalidate (submit)="onSubmit($event, titleInput)">
+    <div class="body">
+      <h2 class="heading">New event</h2>
+
+      <div class="row">
+        <label class="label" for="event-title">Title</label>
+        <div class="control">
+          <input
+            #titleInput
+            id="event-title"
+            type="text"
+            class="text"
+            autocomplete="off"
+            maxlength="200"
+            [value]="title()"
+            [class.invalid]="titleError()"
+            [attr.aria-invalid]="titleError() || null"
+            [attr.aria-describedby]="titleError() ? 'event-title-error' : null"
+            (input)="title.set(titleInput.value)"
+          />
+          @if (titleError()) {
+            <p id="event-title-error" class="error">Enter a title for this event.</p>
+          }
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="label">All day</span>
+        <div class="control">
+          <hl-toggle ariaLabel="All day" [checked]="allDay()" (checkedChange)="allDay.set($event)" />
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="label">Start</span>
+        <div class="control pair">
+          <hl-date-picker
+            class="pair__date"
+            ariaLabel="Start date"
+            placeholder="Start date"
+            [value]="startDate()"
+            (valueChange)="onStartDate($event)"
+          />
+          @if (!allDay()) {
+            <hl-time-picker
+              class="pair__time"
+              ariaLabel="Start time"
+              [invalid]="!!timesError()"
+              [value]="startTime()"
+              (valueChange)="onStartTime($event)"
+            />
+          }
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="label">End</span>
+        <div class="control">
+          <div class="pair">
+            <hl-date-picker
+              class="pair__date"
+              ariaLabel="End date"
+              placeholder="End date"
+              [value]="endDate()"
+              [minDate]="startDate()"
+              (valueChange)="onEndDate($event)"
+            />
+            @if (!allDay()) {
+              <hl-time-picker class="pair__time" ariaLabel="End time" [invalid]="!!timesError()" [(value)]="endTime" />
+            }
+          </div>
+          @if (timesError(); as message) {
+            <p class="error" role="alert">{{ message }}</p>
+          }
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="label">Repeats</span>
+        <div class="control">
+          <hl-toggle ariaLabel="Repeats" [(checked)]="repeats" />
+          @if (repeats()) {
+            <p class="hint">Repeating events aren’t saved yet, so this adds a single event for now.</p>
+          }
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="label">Countdown</span>
+        <div class="control inline">
+          <hl-toggle ariaLabel="Show in the countdown area" disabled [(checked)]="countdown" />
+          <span class="soon">Coming soon</span>
+        </div>
+      </div>
+
+      <div class="row row--top">
+        <span id="event-profiles-label" class="label">Profiles</span>
+        <div class="control">
+          <div class="profiles" role="group" aria-labelledby="event-profiles-label">
+            @for (p of profiles(); track p.id) {
+              <div class="profile">
+                <hl-avatar
+                  size="lg"
+                  [clickable]="true"
+                  [icon]="p.icon"
+                  [color]="p.color"
+                  [label]="firstLetter(p.name)"
+                  [ariaLabel]="p.name"
+                  [selected]="profileIds().includes(p.id)"
+                  (avatarClick)="toggleProfile(p.id)"
+                />
+                <span class="profile__name">{{ p.name }}</span>
+              </div>
+            } @empty {
+              <p class="hint">No profiles yet. Add one in Settings.</p>
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="row row--top">
+        <span id="event-calendars-label" class="label">Calendars</span>
+        <div class="control" role="group" aria-labelledby="event-calendars-label">
+          @if (!profileIds().length) {
+            <p class="hint">Choose who the event is for, then pick the calendars to send it to.</p>
+          } @else {
+            @if (calendarsFailed()) {
+              <p class="error">Couldn’t load the calendars.</p>
+            } @else if (calendarsLoading()) {
+              <p class="hint">Loading calendars…</p>
+            }
+            @for (g of groups(); track g.id) {
+              <section class="group">
+                <h3 class="group__title">
+                  <span class="group__dot" aria-hidden="true" [style.background]="g.color"></span>{{ g.name }}
+                </h3>
+                @for (c of g.calendars; track c.id) {
+                  <div class="calendar">
+                    <hl-checkbox
+                      [label]="c.name"
+                      [disabled]="!c.writable"
+                      [checked]="calendarIds().includes(c.id)"
+                      (checkedChange)="setCalendar(c.id, $event)"
+                    />
+                    <span class="calendar__meta">{{ c.reason ?? c.account }}</span>
+                  </div>
+                } @empty {
+                  <p class="hint">No calendars are linked to {{ g.name }}.</p>
+                }
+              </section>
+            }
+            <p class="hint">With none ticked the event is saved here only and isn’t sent to Google.</p>
+          }
+        </div>
+      </div>
+
+      <div class="row row--top">
+        <label class="label" for="event-description">Description</label>
+        <div class="control">
+          <textarea
+            #descriptionInput
+            id="event-description"
+            class="text"
+            rows="3"
+            placeholder="Optional"
+            [value]="description()"
+            (input)="description.set(descriptionInput.value)"
+          ></textarea>
+        </div>
+      </div>
+
+      @if (problems().length) {
+        <ul class="problems" role="alert">
+          @for (message of problems(); track $index) {
+            <li>{{ message }}</li>
+          }
+        </ul>
+      }
+    </div>
+
+    <div class="footer">
+      <button type="submit" class="save" [disabled]="saving()">
+        {{ saving() ? 'Saving…' : retrying() ? 'Retry' : 'Add event' }}
+      </button>
+    </div>
+  </form>
+</hl-dialog>

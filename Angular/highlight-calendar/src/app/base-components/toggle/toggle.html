@@ -1,0 +1,12 @@
+<button
+  type="button"
+  class="hl-toggle"
+  role="switch"
+  [attr.aria-checked]="checked()"
+  [attr.aria-label]="ariaLabel()"
+  [disabled]="disabled()"
+  (click)="checked.set(!checked())"
+>
+  <span class="hl-toggle__track" aria-hidden="true"><span class="hl-toggle__thumb"></span></span>
+  <span class="hl-toggle__label">{{ label() }}<ng-content /></span>
+</button>

@@ -13,7 +13,7 @@ import {
 import { CalendarState } from '../../services/calendar-state';
 import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
-import { DayCard } from '../../complex/day-card/day-card';
+import { DayCard, EventFormDialog } from '../../complex';
 import { FloatingActionButton } from '../../base-components';
 
 const HOUR_HEIGHT = 60; // px, must match .time-slot height in the SCSS
@@ -28,12 +28,13 @@ const MIN_BLOCK_MIN = 15; // shortest a block is drawn, in minutes
 
 @Component({
   selector: 'hl-calendar',
-  imports: [DayCard, FloatingActionButton],
+  imports: [DayCard, EventFormDialog, FloatingActionButton],
   templateUrl: './calendar.html',
   styleUrl: './calendar.scss',
 })
 export class Calendar {
   protected state = inject(CalendarState);
+  protected readonly addOpen = signal(false);
   protected readonly dayNames = DAY_NAMES;
   protected readonly hours = HOURS;
   protected readonly hourLabels = HOUR_LABELS;
@@ -131,6 +132,10 @@ export class Calendar {
       observer.observe(el);
       onCleanup(() => observer.disconnect());
     });
+  }
+
+  protected onEventSaved() {
+    this.eventsRes.reload();
   }
 
   private eventsOn(date: Date): CalendarEvent[] {

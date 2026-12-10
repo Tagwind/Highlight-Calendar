@@ -1,0 +1,212 @@
+// The dialog panel is sized by its content: this wrapper gives the form its width and height cap.
+:host {
+  display: contents;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 680px);
+  max-height: min(90vh, 900px);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 28px 8px;
+  overflow-y: auto;
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+// Two columns: the label, then its controls
+.row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 16px;
+
+  &--top {
+    align-items: start;
+
+    > .label {
+      padding-top: 8px;
+    }
+  }
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.control {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+
+  &.inline {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+// Date and time next to each other
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  &__date {
+    flex: 1 1 180px;
+  }
+  &__time {
+    flex: 0 0 140px;
+  }
+}
+
+.text {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+
+  &:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+  &.invalid {
+    border-color: var(--danger);
+  }
+}
+textarea.text {
+  resize: vertical;
+  min-height: 72px;
+}
+
+.error {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--danger);
+}
+.hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.soon {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.profile {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 72px;
+
+  &__name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.group {
+  display: grid;
+  gap: 6px;
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  &__dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+}
+.calendar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  padding-inline-start: 18px;
+
+  &__meta {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+}
+
+.problems {
+  margin: 0;
+  padding: 10px 14px 10px 30px;
+  font-size: 0.875rem;
+  color: var(--danger);
+  background: var(--danger-ring);
+  border-radius: var(--radius-md);
+}
+
+.footer {
+  padding: 16px 28px 24px;
+}
+.save {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--bg-surface);
+  background: var(--accent);
+  border-radius: var(--radius-md);
+
+  &:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+@media (max-width: 520px) {
+  .row {
+    grid-template-columns: 1fr;
+  }
+  .row--top > .label {
+    padding-top: 0;
+  }
+}
