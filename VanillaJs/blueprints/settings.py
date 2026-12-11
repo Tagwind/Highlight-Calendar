@@ -1,3 +1,4 @@
+import json
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import Blueprint, jsonify, request
@@ -131,5 +132,99 @@ def update_time_settings():
         )
     db.commit()
     result = _read_time_settings(db)
+    db.close()
+    return jsonify(result)
+
+
+WEATHER_UNITS = ("imperial", "metric")
+
+
+def _clean_location(raw):
+    """Keeps only the fields we use from a chosen city; None if it isn't a usable location."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        name = str(raw["name"]).strip()[:100]
+        latitude = float(raw["latitude"])
+        longitude = float(raw["longitude"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    # NaN fails these comparisons too, so it is rejected
+    if not name or not (-90 <= latitude <= 90) or not (-180 <= longitude <= 180):
+        return None
+
+    cleaned = {"name": name, "latitude": latitude, "longitude": longitude}
+    for key in ("admin1", "country", "timezone"):
+        value = raw.get(key)
+        if isinstance(value, str) and value.strip():
+            cleaned[key] = value.strip()[:100]
+    place_id = raw.get("id")
+    if isinstance(place_id, int) and not isinstance(place_id, bool):
+        cleaned["id"] = place_id
+    return cleaned
+
+
+def _read_weather_settings(db):
+    rows = db.execute(
+        "SELECT key, value FROM app_settings "
+        "WHERE key IN ('weather_enabled', 'weather_units', 'weather_location')"
+    ).fetchall()
+    saved = {row["key"]: row["value"] for row in rows}
+
+    location = None
+    if saved.get("weather_location"):
+        try:
+            location = _clean_location(json.loads(saved["weather_location"]))
+        except ValueError:
+            location = None
+
+    return {
+        "enabled": saved.get("weather_enabled", "0") == "1",
+        "units": saved.get("weather_units", "imperial"),
+        "location": location,
+    }
+
+
+@settings_bp.route("/api/settings/weather")
+def get_weather_settings():
+    db = get_db()
+    result = _read_weather_settings(db)
+    db.close()
+    return jsonify(result)
+
+
+@settings_bp.route("/api/settings/weather", methods=["PATCH"])
+def update_weather_settings():
+    data = request.get_json(force=True)
+    changes = {}
+
+    if "enabled" in data:
+        if not isinstance(data["enabled"], bool):
+            return jsonify({"error": "enabled must be true or false"}), 400
+        changes["weather_enabled"] = "1" if data["enabled"] else "0"
+
+    if "units" in data:
+        if data["units"] not in WEATHER_UNITS:
+            return jsonify({"error": "units must be 'imperial' or 'metric'"}), 400
+        changes["weather_units"] = data["units"]
+
+    if "location" in data:
+        if data["location"] is None:
+            changes["weather_location"] = ""
+        else:
+            location = _clean_location(data["location"])
+            if location is None:
+                return jsonify({"error": "location needs a name and valid coordinates"}), 400
+            changes["weather_location"] = json.dumps(location)
+
+    db = get_db()
+    for key, value in changes.items():
+        db.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, value),
+        )
+    db.commit()
+    result = _read_weather_settings(db)
     db.close()
     return jsonify(result)

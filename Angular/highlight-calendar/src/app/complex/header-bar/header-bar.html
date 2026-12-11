@@ -2,6 +2,11 @@
   <div class="left-group">
     <div class="calendar-name">{{ settings.calendarTitle() }}</div>
     <div class="calendar-time">{{ time() }}</div>
+    @if (weather.current(); as w) {
+      <div class="calendar-weather" [attr.title]="w.city">
+        <span aria-hidden="true">{{ w.emoji }}</span> {{ w.temperature }}{{ w.unit }} {{ w.description }}
+      </div>
+    }
   </div>
 
   <div class="right-group">

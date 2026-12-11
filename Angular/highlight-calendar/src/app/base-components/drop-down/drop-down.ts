@@ -5,12 +5,14 @@ import {
   computed,
   DestroyRef,
   ElementRef,
+  effect,
   inject,
   Injector,
   input,
   model,
   Renderer2,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 
@@ -48,11 +50,20 @@ export class DropDown {
   /** Shows a search box above the options that filters them as you type. */
   searchable = input(false, { transform: booleanAttribute });
   searchPlaceholder = input('Search…');
+  /**
+   * The parent supplies the options for what is typed (see [(query)]) instead of the list filtering itself,
+   * e.g. a city lookup. Needs searchable. The chosen option keeps its label as the options change.
+   */
+  remote = input(false, { transform: booleanAttribute });
+  /** Shows "Searching…" instead of the empty text while a remote lookup is running. */
+  loading = input(false, { transform: booleanAttribute });
+  emptyText = input('No matches');
   value = model<string | string[] | null>(null);
+  /** What is typed in the search box; resets to '' when the list closes. */
+  query = model('');
 
   protected isOpen = signal(false);
   protected dropUp = signal(false);
-  protected query = signal('');
   protected listId = `hl-drop-down-list-${nextDropDownId++}`;
 
   private renderer = inject(Renderer2);
@@ -70,7 +81,7 @@ export class DropDown {
   /** The options matching the search words (every word must appear), or all of them when not searching. */
   protected visibleOptions = computed(() => {
     const words = normalizeForSearch(this.query()).split(' ').filter(Boolean);
-    if (!this.searchable() || words.length === 0) return this.options();
+    if (!this.searchable() || this.remote() || words.length === 0) return this.options();
     return this.options().filter((o) => {
       const text = normalizeForSearch(`${o.label} ${o.value} ${o.keywords ?? ''}`);
       return words.every((w) => text.includes(w));
@@ -80,14 +91,20 @@ export class DropDown {
   // Selected values, ignoring any that no longer exist in options
   protected selected = computed(() => {
     const v = this.value();
+    const chosen = v == null ? [] : Array.isArray(v) ? v : [v];
+    if (this.remote()) return chosen; // the choice may not be among the options shown right now
     const valid = new Set(this.options().map((o) => o.value));
-    return (v == null ? [] : Array.isArray(v) ? v : [v]).filter((x) => valid.has(x));
+    return chosen.filter((x) => valid.has(x));
   });
 
+  // Remote options change as you type, so remember the ones seen to keep the chosen option's label
+  private seen = signal(new Map<string, DropDownOption>());
+
   protected selectedOptions = computed(() => {
-    const opts = this.options();
+    const lookup = this.remote() ? new Map(this.seen()) : new Map<string, DropDownOption>();
+    for (const o of this.options()) lookup.set(o.value, o);
     return this.selected()
-      .map((v) => opts.find((o) => o.value === v))
+      .map((v) => lookup.get(v))
       .filter((o): o is DropDownOption => !!o);
   });
 
@@ -101,6 +118,16 @@ export class DropDown {
   protected triggerIcon = computed(() => (this.multiple() ? undefined : this.selectedOptions()[0]?.icon));
 
   constructor() {
+    effect(() => {
+      const options = this.options();
+      if (!this.remote()) return;
+      untracked(() => {
+        const chosen = new Set(this.selected());
+        const next = new Map([...this.seen()].filter(([value]) => chosen.has(value)));
+        for (const o of options) next.set(o.value, o);
+        this.seen.set(next);
+      });
+    });
     afterNextRender(() => {
       const off = this.renderer.listen(this.listEl().nativeElement, 'click', (e: MouseEvent) => {
         const li = (e.target as HTMLElement).closest<HTMLElement>('[data-index]');

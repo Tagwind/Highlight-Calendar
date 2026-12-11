@@ -1,4 +1,5 @@
 import { computed, Injectable, signal, WritableSignal } from '@angular/core';
+import { WeatherLocation, WeatherUnits } from '../models/weather';
 import { canonicalTimeZone, deviceTimeZone, TimeFormat } from '../utils/time-utils';
 
 export const DEFAULT_CALENDAR_NAME = 'High Light';
@@ -8,6 +9,12 @@ const SAVE_DELAY_MS = 500;
 interface TimeSettings {
   time_zone: string;
   time_format: TimeFormat;
+}
+
+interface WeatherSettings {
+  enabled: boolean;
+  units: WeatherUnits;
+  location: WeatherLocation | null;
 }
 
 /** App-wide settings kept in the backend's app_settings table. */
@@ -26,13 +33,20 @@ export class AppSettingsService {
   readonly effectiveTimeZone = computed(() => canonicalTimeZone(this.timeZone()) ?? deviceTimeZone());
   readonly timeSaveError = signal<string | null>(null);
 
+  readonly weatherEnabled = signal(false);
+  readonly weatherUnits = signal<WeatherUnits>('imperial');
+  readonly weatherLocation = signal<WeatherLocation | null>(null);
+  readonly weatherSaveError = signal<string | null>(null);
+
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private edited = new Set<string>();
   private pendingTime: Partial<TimeSettings> = {};
+  private pendingWeather: Partial<WeatherSettings> = {};
 
   constructor() {
     void this.loadCalendarName();
     void this.loadTimeSettings();
+    void this.loadWeatherSettings();
   }
 
   /** Shows the name right away and saves it once typing pauses. */
@@ -59,6 +73,27 @@ export class AppSettingsService {
     this.debounce('time', () => this.saveTime());
   }
 
+  setWeatherEnabled(enabled: boolean) {
+    this.edited.add('weather_enabled');
+    this.weatherEnabled.set(enabled);
+    this.pendingWeather.enabled = enabled;
+    this.debounce('weather', () => this.saveWeather());
+  }
+
+  setWeatherUnits(units: WeatherUnits) {
+    this.edited.add('weather_units');
+    this.weatherUnits.set(units);
+    this.pendingWeather.units = units;
+    this.debounce('weather', () => this.saveWeather());
+  }
+
+  setWeatherLocation(location: WeatherLocation | null) {
+    this.edited.add('weather_location');
+    this.weatherLocation.set(location);
+    this.pendingWeather.location = location;
+    this.debounce('weather', () => this.saveWeather());
+  }
+
   private debounce(key: string, run: () => Promise<void>) {
     clearTimeout(this.timers.get(key));
     this.timers.set(
@@ -72,6 +107,13 @@ export class AppSettingsService {
     const changes = this.pendingTime;
     this.pendingTime = {};
     return this.save('/api/settings/time', 'PATCH', changes, this.timeSaveError);
+  }
+
+  private saveWeather() {
+    // Only send what the user changed, so a setting that hasn't loaded yet is never overwritten
+    const changes = this.pendingWeather;
+    this.pendingWeather = {};
+    return this.save('/api/settings/weather', 'PATCH', changes, this.weatherSaveError);
   }
 
   private async loadCalendarName() {
@@ -95,6 +137,19 @@ export class AppSettingsService {
       if (!this.edited.has('time_format')) this.timeFormat.set(saved.time_format === '24' ? '24' : '12');
     } catch {
       // Backend unreachable: use the device's zone and 12-hour time
+    }
+  }
+
+  private async loadWeatherSettings() {
+    try {
+      const res = await fetch('/api/settings/weather');
+      if (!res.ok) return;
+      const saved = (await res.json()) as WeatherSettings;
+      if (!this.edited.has('weather_enabled')) this.weatherEnabled.set(saved.enabled);
+      if (!this.edited.has('weather_units')) this.weatherUnits.set(saved.units === 'metric' ? 'metric' : 'imperial');
+      if (!this.edited.has('weather_location')) this.weatherLocation.set(saved.location);
+    } catch {
+      // Backend unreachable: weather stays off until it comes back
     }
   }
 

@@ -71,7 +71,7 @@
           }
         </li>
       } @empty {
-        <li class="hl-drop-down__empty" role="presentation">No matches</li>
+        <li class="hl-drop-down__empty" role="presentation">{{ loading() ? 'Searching…' : emptyText() }}</li>
       }
     </ul>
   </div>

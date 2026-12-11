@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { AppSettingsService } from '../../services/app-settings.service';
+import { WeatherService } from '../../services/weather.service';
 import { CalendarState, ViewMode } from '../../services/calendar-state';
 import { DropDown, DropDownOption, Button } from '../../base-components';
 import { DateLabel } from '../date-label/date-label';
@@ -14,6 +15,7 @@ import { timeFormatter } from '../../utils/time-utils';
 export class HeaderBar {
   protected state = inject(CalendarState);
   protected settings = inject(AppSettingsService);
+  protected weather = inject(WeatherService);
 
   private now = signal(new Date());
   private formatter = computed(() => timeFormatter(this.settings.effectiveTimeZone(), this.settings.timeFormat()));

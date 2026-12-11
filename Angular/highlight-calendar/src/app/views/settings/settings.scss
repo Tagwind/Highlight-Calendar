@@ -260,6 +260,20 @@
   flex-shrink: 0;
 }
 
+.setting-row__control--wide {
+  width: 360px;
+}
+
+.setting-credit {
+  margin: 16px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.setting-credit a {
+  color: inherit;
+}
+
 .name-input__error,
 .time-zone__error {
   margin: 4px 0 0;

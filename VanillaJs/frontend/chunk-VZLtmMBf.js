@@ -1,0 +1,1 @@
+import{H as Jv,Mt as tc,ot as eI,vt as nc}from"./main-VUJIXHA4.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Jv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(tc(0,`p`),eI(1,`rewards works!`),nc())},encapsulation:2})};export{o as Rewards};
