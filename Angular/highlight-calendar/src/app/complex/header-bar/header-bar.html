@@ -10,7 +10,7 @@
   </div>
 
   <div class="right-group">
-    <hl-drop-down [options]="viewOptions" [value]="state.view()" (valueChange)="onViewChange($event)" />
+    <hl-drop-down fitLargest [options]="viewOptions" [value]="state.view()" (valueChange)="onViewChange($event)" />
     <hl-button icon="chevron-left" (click)="state.step(-1)" />
     <hl-date-label [mode]="state.view()" [value]="state.date()" (valueChange)="state.pick($event)" />
     <hl-button icon="chevron-right" (click)="state.step(1)" />

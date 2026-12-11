@@ -10,7 +10,7 @@
     (keydown)="onTriggerKeydown($event)"
   >
     <span class="hdl__icon">📅</span>
-    <span class="hdl__label">{{ label() }}</span>
+    <span #labelEl class="hdl__label" [style.min-width.px]="labelWidth()">{{ label() }}</span>
     <span class="hdl__arrow">▾</span>
   </div>
 

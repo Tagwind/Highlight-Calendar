@@ -1,1 +1,0 @@
-import{V as Jv,_t as nc,at as eI,jt as tc}from"./main-2YVUPPEE.js";var o=class e{static ɵfac=function(t){return new(t||e)};static ɵcmp=Jv({type:e,selectors:[[`hl-lists`]],decls:2,vars:0,template:function(t,m){t&1&&(tc(0,`p`),eI(1,`lists works!`),nc())},encapsulation:2})};export{o as Lists};

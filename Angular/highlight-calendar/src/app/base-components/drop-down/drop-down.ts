@@ -47,6 +47,8 @@ export class DropDown {
   multiple = input(false, { transform: booleanAttribute });
   disabled = input(false, { transform: booleanAttribute });
   hover = input(false, { transform: booleanAttribute });
+  /** Keeps the trigger as wide as the longest option, so it doesn't resize when the selection changes. */
+  fitLargest = input(false, { transform: booleanAttribute });
   /** Shows a search box above the options that filters them as you type. */
   searchable = input(false, { transform: booleanAttribute });
   searchPlaceholder = input('Search…');

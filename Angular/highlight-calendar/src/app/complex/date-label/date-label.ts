@@ -2,6 +2,7 @@ import {
   Component,
   ElementRef,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -14,6 +15,7 @@ import { sameDay, stripTime, weekRange } from '../../utils/date-utils';
 type Mode = 'day' | 'week' | 'month';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const LABEL_PADDING = 2; // px of slack so the widest label never wraps from rounding
 
 interface DayCell {
   day: number;
@@ -46,8 +48,13 @@ export class DateLabel {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private triggerEl = viewChild.required<ElementRef<HTMLElement>>('trigger');
   private dropdownEl = viewChild.required<ElementRef<HTMLElement>>('dropdown');
+  private labelEl = viewChild<ElementRef<HTMLElement>>('labelEl');
+
+  /** Width of the widest label this year in any mode, so the trigger never changes size. */
+  protected labelWidth = signal<number | null>(null);
 
   protected selected = computed(() => stripTime(this.value()));
+  private year = computed(() => this.selected().getFullYear());
 
   // First of the month being browsed; resets whenever the value or mode changes
   protected cursor = linkedSignal(() => {
@@ -56,9 +63,8 @@ export class DateLabel {
     return new Date(v.getFullYear(), v.getMonth(), 1);
   });
 
-  protected label = computed(() => {
-    const sel = this.selected();
-    switch (this.mode()) {
+  private formatLabel(sel: Date, mode: Mode): string {
+    switch (mode) {
       case 'month':
         return sel.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
       case 'week': {
@@ -83,7 +89,30 @@ export class DateLabel {
           year: 'numeric',
         });
     }
-  });
+  }
+
+  protected label = computed(() => this.formatLabel(this.selected(), this.mode()));
+
+  constructor() {
+    effect(() => {
+      const year = this.year();
+      const el = this.labelEl()?.nativeElement;
+      const ctx = document.createElement('canvas').getContext('2d');
+      if (!el || !ctx) return;
+      const cs = getComputedStyle(el);
+      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const measure = (d: Date, mode: Mode) => ctx.measureText(this.formatLabel(d, mode)).width;
+
+      let widest = 0;
+      let i = 0;
+      for (const d = new Date(year, 0, 1); d.getFullYear() === year; d.setDate(d.getDate() + 1), i++) {
+        widest = Math.max(widest, measure(d, 'day'));
+        if (i % 7 === 0) widest = Math.max(widest, measure(d, 'week'));
+        if (d.getDate() === 1) widest = Math.max(widest, measure(d, 'month'));
+      }
+      this.labelWidth.set(Math.ceil(widest) + LABEL_PADDING);
+    });
+  }
 
   protected navLabel = computed(() =>
     this.mode() === 'month'
