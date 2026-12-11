@@ -147,9 +147,14 @@
           <div class="control" role="group" aria-labelledby="event-calendars-label">
             @if (!profileIds().length) {
               @if (attached().length && !lockedIds().length) {
-                <p class="hint">Saving with no profile removes the event from every calendar, which deletes it.</p>
+                <p class="hint">
+                  Saving with no profile takes the event off its calendars and keeps it here as a local event.
+                </p>
               } @else {
-                <p class="hint">Choose who the event is for, then pick the calendars to send it to.</p>
+                <p class="hint">
+                  Choose who the event is for, then pick the calendars to send it to. With no one chosen it is saved
+                  here only.
+                </p>
               }
             } @else {
               @if (calendarsFailed()) {
@@ -186,7 +191,7 @@
               }
               @if (attached().length) {
                 <p class="hint">
-                  Unticking a calendar deletes the event from it. With none left it is deleted everywhere.
+                  Unticking a calendar deletes the event from it. With none left it stays here as a local event.
                 </p>
               } @else {
                 <p class="hint">With none ticked the event is saved here only and isn’t sent to Google.</p>

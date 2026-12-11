@@ -41,7 +41,8 @@ function combine(date: Date, time: string): Date | null {
  * Dialog for adding or editing an event. The event can be on any of the calendars of the chosen profiles;
  * with none ticked a new event is saved on this calendar only. When `event` is set the dialog edits that
  * event instead: the form is filled in, saving changes it on every calendar it is on (and at Google), calendars
- * can be added or taken off, taking it off all of them deletes it, and the trash button deletes it outright.
+ * can be added or taken off, taking it off all of them keeps it as a local event, and the trash button deletes it
+ * outright (every copy, local or synced).
  *   <hl-event-form-dialog [(open)]="open" [date]="day" [event]="selected" (saved)="reload()" />
  */
 @Component({
@@ -80,9 +81,12 @@ export class EventFormDialog {
   protected readonly calendarsFailed = computed(() => this.accounts.status() === 'error');
 
   // ── Edit mode ─────────────────────────────────────────────────
-  /** The event being edited: the one clicked, or one this dialog just created but couldn't fully send. */
+  /**
+   * The event this dialog created or replaced since it opened (a new event that couldn't be fully sent, or an
+   * event that became a local one with a new id). It takes over from the event that was clicked.
+   */
   private readonly savedId = signal<number | string | undefined>(undefined);
-  protected readonly existingId = computed(() => this.event()?.id ?? this.savedId());
+  protected readonly existingId = computed(() => this.savedId() ?? this.event()?.id);
   protected readonly isEdit = computed(() => this.existingId() !== undefined);
   /** Calendars the existing event is on right now. */
   protected readonly attached = signal<number[]>([]);
@@ -163,10 +167,13 @@ export class EventFormDialog {
     const onCalendars = ev.calendar_ids ?? [];
     this.attached.set(onCalendars);
     this.calendarIds.set(onCalendars);
+    // On calendars, the profiles come from those calendars; a local event remembers its own
     this.profileIds.set(
-      this.profiles()
-        .filter((p) => p.calendar_ids.some((id) => onCalendars.includes(id)))
-        .map((p) => p.id),
+      onCalendars.length
+        ? this.profiles()
+            .filter((p) => p.calendar_ids.some((id) => onCalendars.includes(id)))
+            .map((p) => p.id)
+        : (ev.profile_ids ?? []),
     );
 
     this.title.set(ev.title);
@@ -357,12 +364,11 @@ export class EventFormDialog {
 
   private async create(base: NewEventInput) {
     const ids = this.targetIds();
-    // No calendar chosen: keep it on this calendar only, in the first chosen profile's color
-    const color = ids.length ? undefined : this.profiles().find((p) => p.id === this.profileIds()[0])?.color;
+    // No calendar chosen: the event stays local, for the chosen profiles (the first one's color) or for nobody
     const result = await this.eventService.create({
       ...base,
-      color,
       synced_calendar_ids: ids.length ? ids : undefined,
+      profile_ids: ids.length ? undefined : this.profileIds(),
     });
     this.saved.emit();
     if (result.sync?.status === 'failed') {
@@ -378,16 +384,17 @@ export class EventFormDialog {
   private async saveChanges(id: number | string, base: NewEventInput) {
     const ids = this.targetIds();
     if (!ids.length && this.attached().length) {
+      const names = this.attachedNames();
+      const from = names.length ? names.join(', ') : 'its calendars';
       const sure = await this.confirm.ask({
-        title: 'Remove from every calendar?',
+        title: 'Keep as a local event?',
         message:
-          'With no calendar left this event is deleted from every calendar it is on, including Google Calendar. ' +
-          'This can’t be undone.',
-        confirmLabel: 'Delete event',
+          `This takes the event off ${from}, including at the provider (Google Calendar), and keeps it here ` +
+          'as a local event. Use the trash button to delete it everywhere.',
+        confirmLabel: 'Keep locally',
         danger: true,
       });
-      if (sure) await this.removeEvent(id);
-      return;
+      if (!sure) return;
     }
 
     const result = await this.eventService.update(id, {
@@ -398,7 +405,10 @@ export class EventFormDialog {
       start: base.start,
       end: base.end,
       synced_calendar_ids: ids,
+      profile_ids: this.profileIds(),
     });
+    // An event taken off all its calendars comes back as a new local event: carry on editing that one
+    if (String(result.id) !== String(id)) this.savedId.set(result.id);
     this.attached.set(ids);
     this.saved.emit();
     if (result.sync?.status === 'failed') {
@@ -406,6 +416,17 @@ export class EventFormDialog {
       return;
     }
     this.open.set(false);
+  }
+
+  /** Names of the calendars the existing event is on, for the confirmation message. */
+  private attachedNames(): string[] {
+    const names = new Map<number, string>();
+    for (const account of this.accounts.value()) {
+      for (const cal of account.calendars) names.set(cal.id, cal.summary || cal.calendar_id);
+    }
+    return this.attached()
+      .map((id) => names.get(id))
+      .filter((name): name is string => !!name);
   }
 
   /** The trash button. */

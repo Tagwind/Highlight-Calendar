@@ -6,7 +6,7 @@
           <hl-day-card [date]="cell.date" [dim]="cell.dim" (click)="state.openDay(cell.date)">
             @for (item of cell.events; track $index) {
               @if (isPhone()) {
-                <div class="event-chip" [style.--event-color]="item.ev.color || 'var(--accent)'">
+                <div class="event-chip" [style.--event-color]="item.ev.color" [class.event--outline]="!item.ev.color">
                   <span class="event-chip__title">{{ item.ev.title }}</span>
                   @if (item.time) {
                     <span class="event-chip__time">{{ item.time }}</span>
@@ -16,7 +16,8 @@
                 <button
                   type="button"
                   class="event-chip"
-                  [style.--event-color]="item.ev.color || 'var(--accent)'"
+                  [style.--event-color]="item.ev.color"
+                  [class.event--outline]="!item.ev.color"
                   (click)="onChipClick($event, item.ev)"
                 >
                   <span class="event-chip__title">{{ item.ev.title }}</span>
@@ -54,7 +55,8 @@
                     <button
                       type="button"
                       class="event-chip"
-                      [style.--event-color]="ev.color || 'var(--accent)'"
+                      [style.--event-color]="ev.color"
+                      [class.event--outline]="!ev.color"
                       (click)="editEvent(ev)"
                     >
                       <span class="event-chip__title">{{ ev.title }}</span>
@@ -83,7 +85,8 @@
                     [style.height.px]="b.height"
                     [style.left.%]="b.left"
                     [style.width.%]="b.width"
-                    [style.--event-color]="b.ev.color || 'var(--accent)'"
+                    [style.--event-color]="b.ev.color"
+                    [class.event--outline]="!b.ev.color"
                     [attr.title]="b.ev.title"
                     (click)="editEvent(b.ev)"
                   >

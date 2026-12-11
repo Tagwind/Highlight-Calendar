@@ -182,6 +182,13 @@
   border: 1px solid var(--bg-surface);
 }
 
+// An event with no color (a local event for nobody) is drawn as an outline
+.event--outline {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1.5px var(--text-secondary);
+}
+
 // Events in the day and week views are buttons: they open the event in the form
 button.event-chip,
 button.event-block {

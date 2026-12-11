@@ -1,0 +1,1 @@
+import{V as Jv,_t as nc,at as eI,jt as tc}from"./main-YDNYXG6S.js";var i=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Jv({type:t,selectors:[[`hl-tasks`]],decls:2,vars:0,template:function(e,r){e&1&&(tc(0,`p`),eI(1,`tasks works!`),nc())},encapsulation:2})};export{i as Tasks};

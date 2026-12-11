@@ -8,6 +8,8 @@ export interface CalendarEvent {
   /** Set when the event's calendar is linked to a profile (color is then the profile's). */
   profile_id?: number | null;
   description?: string | null;
+  /** Who a local event is for, first one sets its color. Empty for events on a calendar (see profile_id). */
+  profile_ids?: number[];
   /** Row id of the synced calendar the event lives on; null for local-only events. */
   synced_calendar_id?: number | null;
   /** Events on several calendars are one copy per calendar; copies of one event share a group_id. */
@@ -30,13 +32,15 @@ export interface NewEventInput {
   end: string;
   all_day: boolean;
   description?: string;
-  /** Local events only; synced events take their color from the calendar or profile. */
+  /** Local events only; synced events take their color from the calendar or profile. Omit for none (outlined). */
   color?: string;
   /** Row ids of the calendars to create the event on (and send to their providers). Omit for a local event. */
   synced_calendar_ids?: number[];
+  /** Who a local event is for, in order: the first one's color is used. Ignored when it is put on a calendar. */
+  profile_ids?: number[];
 }
 
 /** Body for PUT /api/events/<id>: only the fields to change. */
 export type EventUpdateInput = Partial<
-  Pick<NewEventInput, 'title' | 'start' | 'end' | 'all_day' | 'description' | 'synced_calendar_ids'>
+  Pick<NewEventInput, 'title' | 'start' | 'end' | 'all_day' | 'description' | 'synced_calendar_ids' | 'profile_ids'>
 >;

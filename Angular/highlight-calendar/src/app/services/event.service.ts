@@ -2,9 +2,8 @@ import { Injectable } from '@angular/core';
 import { EventUpdateInput, NewEventInput } from '../models';
 
 export interface CreatedEvent {
+  /** After an edit that took the event off all its calendars this is the new local event's id. */
   id: number;
-  /** True when an edit left the event on no calendar, which deletes it. */
-  deleted?: boolean;
   /** Only present for events on a synced calendar. */
   sync?: {
     /** synced: it is in Google. pending: queued, the next sync sends it. failed: queued with an error. */
@@ -20,7 +19,10 @@ export class EventService {
     return this.send('/api/events', 'POST', input);
   }
 
-  /** Changes an event on every calendar it is on. synced_calendar_ids is the full list it should be on afterwards. */
+  /**
+   * Changes an event on every calendar it is on. synced_calendar_ids is the full list it should be on afterwards;
+   * an empty list turns an event on calendars into a local one, which has a new id (see CreatedEvent).
+   */
   async update(id: number | string, changes: EventUpdateInput): Promise<CreatedEvent> {
     return this.send(`/api/events/${id}`, 'PUT', changes);
   }

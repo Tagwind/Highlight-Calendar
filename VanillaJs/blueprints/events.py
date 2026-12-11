@@ -50,6 +50,8 @@ def _row_to_event(row):
         # resolved at read time, so recoloring a profile needs no resync.
         "color": row["display_color"],
         "profile_id": row["profile_id"],
+        # Who a local event is for (synced events get theirs from their calendar, see profile_id)
+        "profile_ids": [int(i) for i in row["local_profile_ids"].split(",")] if row["local_profile_ids"] else [],
         "source": row["source"],
         # Which synced calendar (synced_calendars.id) the event lives on; null for local events.
         "synced_calendar_id": row["synced_calendar_id"],
@@ -63,7 +65,12 @@ def _row_to_event(row):
 
 
 EVENT_SELECT = """
-    SELECT e.*, p.id AS profile_id, COALESCE(p.color, e.color) AS display_color,
+    SELECT e.*, p.id AS profile_id,
+           -- calendar's profile first, then a local event's first profile, then the event's own color (NULL = none)
+           COALESCE(p.color, (SELECT p3.color FROM event_profiles ep3 JOIN profiles p3 ON p3.id = ep3.profile_id
+                              WHERE ep3.event_id = e.id ORDER BY ep3.position LIMIT 1), e.color) AS display_color,
+           (SELECT group_concat(profile_id) FROM
+              (SELECT profile_id FROM event_profiles WHERE event_id = e.id ORDER BY position)) AS local_profile_ids,
            sc.id AS synced_calendar_id, sc.access_role, a.sync_direction,
            (SELECT group_concat(sc2.id) FROM events e2
               JOIN synced_calendars sc2 ON sc2.account_id = e2.account_id AND sc2.calendar_id = e2.remote_calendar_id
@@ -123,6 +130,34 @@ def _requested_calendars(data):
     if not isinstance(raw, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in raw):
         raise ValueError("synced_calendar_ids must be a list of calendar ids")
     return list(dict.fromkeys(raw))
+
+
+def _requested_profiles(data):
+    """The profiles (profiles.id) a request says a local event is for: a list, or None if it doesn't say."""
+    if "profile_ids" not in data:
+        return None
+    raw = data["profile_ids"]
+    if not isinstance(raw, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in raw):
+        raise ValueError("profile_ids must be a list of profile ids")
+    return list(dict.fromkeys(raw))
+
+
+def _check_profiles(db, ids):
+    """An error message if any profile doesn't exist, else None."""
+    for pid in ids or []:
+        if db.execute("SELECT 1 FROM profiles WHERE id=?", (pid,)).fetchone() is None:
+            return f"Unknown profile {pid}"
+    return None
+
+
+def _set_event_profiles(db, event_id, ids):
+    """Replace who a local event is for. The order given is kept: the first profile sets the color."""
+    db.execute("DELETE FROM event_profiles WHERE event_id=?", (event_id,))
+    for position, pid in enumerate(ids):
+        db.execute(
+            "INSERT INTO event_profiles (event_id, profile_id, position) VALUES (?, ?, ?)",
+            (event_id, pid, position),
+        )
 
 
 def _resolve_calendars(db, ids):
@@ -241,7 +276,10 @@ def create_event():
     GET /api/calendar-accounts -> calendars[].id) one copy is created on each calendar and
     sent to its provider. Every calendar is checked first: if one can't be written to, nothing is created.
 
-    Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?}
+    A local event can say who it is for with `profile_ids`; the first profile's color is used, live. With no
+    profile and no color it has none, and the frontend draws it as an outline.
+
+    Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?, profile_ids?}
     """
     data = request.get_json(force=True) or {}
 
@@ -250,6 +288,7 @@ def create_event():
         return jsonify({"error": f"Missing required fields: {required}"}), 400
     try:
         ids = _requested_calendars(data) or []
+        profiles = _requested_profiles(data) or []
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
 
@@ -258,6 +297,8 @@ def create_event():
         cals, error = _resolve_calendars(db, ids)
         if error:
             return jsonify({"error": error[0]}), error[1]
+        if not ids and (message := _check_profiles(db, profiles)):
+            return jsonify({"error": message}), 400
 
         all_day = bool(data.get("all_day", False))
         try:
@@ -272,6 +313,7 @@ def create_event():
                    VALUES (?, ?, ?, ?, ?, ?, 'local')""",
                 (*fields, data.get("color")),
             )
+            _set_event_profiles(db, cur.lastrowid, profiles)
             db.commit()
             return jsonify(_row_to_event(_get_event_row(db, cur.lastrowid))), 201
 
@@ -294,7 +336,12 @@ def update_event(event_id):
 
     `synced_calendar_ids` is the full list of calendars the event should be on afterwards:
     calendars added to the list get a copy, calendars left out lose theirs (deleted at the provider
-    too). An empty list on a synced event removes it from every calendar, which deletes it.
+    too). An empty list on a synced event takes it off every calendar but keeps it as a local event:
+    a new local event (with a new id, returned in the response) replaces the synced copies. Use DELETE
+    to remove an event entirely.
+
+    `profile_ids` says who the event is for while it is local (see POST). It is ignored for events that
+    are on a calendar, which get their profile from the calendar.
     """
     data = request.get_json(force=True) or {}
     db = get_db()
@@ -312,9 +359,12 @@ def update_event(event_id):
         current = [g["synced_calendar_id"] for g in group] if not is_local else []
         try:
             wanted = _requested_calendars(data)
+            profiles = _requested_profiles(data)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         keep = current if wanted is None else wanted
+        if not keep and (message := _check_profiles(db, profiles)):
+            return jsonify({"error": message}), 400
 
         added, error = _resolve_calendars(db, [i for i in keep if i not in current])
         if error:
@@ -339,8 +389,29 @@ def update_event(event_id):
                           updated_at=datetime('now') WHERE id=?""",
                 (*fields, data.get("color", row["color"]), event_id),
             )
+            if profiles is not None:
+                _set_event_profiles(db, event_id, profiles)
             db.commit()
             return jsonify(_row_to_event(_get_event_row(db, event_id)))
+
+        if not is_local and not keep:
+            # Taken off every calendar: the event stays as a local one, and the synced copies are deleted
+            new_id = db.execute(
+                """INSERT INTO events (title, description, start_time, end_time, all_day, color, source)
+                   VALUES (?, ?, ?, ?, ?, ?, 'local')""",
+                (*fields, data.get("color")),
+            ).lastrowid
+            _set_event_profiles(db, new_id, profiles or [])
+            touched, accounts = [], set()
+            for g in group:  # tombstones: the push deletes them at the provider
+                db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL WHERE id=?", (g["id"],))
+                touched.append(g["id"])
+                accounts.add(g["account_id"])
+            sync = _push_now(db, accounts, touched)
+            db.commit()
+            body = _row_to_event(_get_event_row(db, new_id))
+            body["sync"] = sync
+            return jsonify(body)
 
         group_id = row["group_id"] or uuid.uuid4().hex
         touched, accounts, kept_rows, to_add = [], set(), [], []
@@ -354,6 +425,7 @@ def update_event(event_id):
                 (*fields, first["color"], first["provider"], first["account_id"], first["calendar_id"],
                  new_remote_event_id(), group_id, event_id),
             )
+            db.execute("DELETE FROM event_profiles WHERE event_id=?", (event_id,))  # its calendar decides now
             touched.append(event_id)
             accounts.add(first["account_id"])
             kept_rows.append(event_id)
@@ -381,8 +453,6 @@ def update_event(event_id):
 
         sync = _push_now(db, accounts, touched)
         db.commit()
-        if not kept_rows:  # removed from every calendar: the event is gone
-            return jsonify({"ok": True, "deleted": True, "sync": sync})
         shown = event_id if event_id in kept_rows else kept_rows[0]
         body = _row_to_event(_get_event_row(db, shown))
         body["sync"] = sync

@@ -81,6 +81,18 @@ CREATE TABLE IF NOT EXISTS profile_calendars (
 
 CREATE INDEX IF NOT EXISTS idx_profile_calendars_profile ON profile_calendars(profile_id);
 
+-- Who a local event is for. Synced events get their profile from their calendar instead, so this is
+-- only used while an event is local. `position` keeps the order they were picked in: the first one
+-- gives the event its color.
+CREATE TABLE IF NOT EXISTS event_profiles (
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (event_id, profile_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_event_profiles_profile ON event_profiles(profile_id);
+
 CREATE TABLE IF NOT EXISTS profile_settings (
     profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     key TEXT NOT NULL,
