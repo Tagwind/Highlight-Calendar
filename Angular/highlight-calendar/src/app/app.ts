@@ -3,16 +3,40 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { HeaderBar } from './complex/header-bar/header-bar';
+import { Icon } from './icon';
 import { ThemeService } from './services/theme.service';
 import { ConfirmDialog } from './base-components';
 
+interface NavItem {
+  path: string;
+  label: string;
+  icon: string;
+}
+
 @Component({
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, HeaderBar, ConfirmDialog],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, HeaderBar, ConfirmDialog, Icon],
   selector: 'hl-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
 })
 export class App {
+  /** Sidebar links, stacked from the top. */
+  protected readonly topNav: NavItem[] = [
+    { path: '/home', label: 'Home', icon: 'home' },
+    { path: '/calendar', label: 'Calendar', icon: 'calendar' },
+    { path: '/tasks', label: 'Tasks', icon: 'tasks' },
+    { path: '/rewards', label: 'Rewards', icon: 'rewards' },
+    { path: '/meals', label: 'Meals', icon: 'meals' },
+    { path: '/smarthome', label: 'Smart Home', icon: 'smart-home' },
+    { path: '/wordgame', label: 'Word Game', icon: 'word-game' },
+    { path: '/lists', label: 'Lists', icon: 'lists' },
+  ];
+  /** Sidebar links, stacked at the bottom. */
+  protected readonly bottomNav: NavItem[] = [
+    { path: '/sleep', label: 'Sleep', icon: 'sleep' },
+    { path: '/settings', label: 'Settings', icon: 'settings' },
+  ];
+
   private theme = inject(ThemeService);
   private router = inject(Router);
 

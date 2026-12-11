@@ -16,6 +16,15 @@ export class IconService {
       'google',
       'calendar',
       'clock',
+      'home',
+      'tasks',
+      'rewards',
+      'meals',
+      'smart-home',
+      'word-game',
+      'lists',
+      'sleep',
+      'settings',
       'plus',
     ]) {
       fetch(`icons/${name}.svg`)

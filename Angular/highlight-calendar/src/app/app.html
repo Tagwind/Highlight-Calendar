@@ -1,14 +1,20 @@
-<nav class="sidebar">
-  <a routerLink="/home" routerLinkActive="active">Home</a>
-  <a routerLink="/calendar" routerLinkActive="active">Calendar</a>
-  <a routerLink="/tasks" routerLinkActive="active">Tasks</a>
-  <a routerLink="/rewards" routerLinkActive="active">Rewards</a>
-  <a routerLink="/meals" routerLinkActive="active">Meals</a>
-  <a routerLink="/lists" routerLinkActive="active">Lists</a>
-  <a routerLink="/smarthome" routerLinkActive="active">Smart Home</a>
-  <a routerLink="/wordgame" routerLinkActive="active">Word Game</a>
-  <a routerLink="/sleep" routerLinkActive="active">Sleep</a>
-  <a routerLink="/settings" routerLinkActive="active">Settings</a>
+<nav class="sidebar" aria-label="Main">
+  <div class="sidebar__group">
+    @for (item of topNav; track item.path) {
+      <a class="sidebar__link" [routerLink]="item.path" routerLinkActive="active">
+        <hl-icon [name]="item.icon" [size]="24" />
+        <span>{{ item.label }}</span>
+      </a>
+    }
+  </div>
+  <div class="sidebar__group sidebar__group--bottom">
+    @for (item of bottomNav; track item.path) {
+      <a class="sidebar__link" [routerLink]="item.path" routerLinkActive="active">
+        <hl-icon [name]="item.icon" [size]="24" />
+        <span>{{ item.label }}</span>
+      </a>
+    }
+  </div>
 </nav>
 
 <div class="main-content" [class.main-content--full]="fullScreen()">
