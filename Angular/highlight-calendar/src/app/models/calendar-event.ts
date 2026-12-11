@@ -8,6 +8,8 @@ export interface CalendarEvent {
   /** Set when the event's calendar is linked to a profile (color is then the profile's). */
   profile_id?: number | null;
   description?: string | null;
+  /** The colors of every profile the event is for, in order. Two or more are shown split; empty when it has none. */
+  colors?: string[];
   /** Who a local event is for, first one sets its color. Empty for events on a calendar (see profile_id). */
   profile_ids?: number[];
   /** Row id of the synced calendar the event lives on; null for local-only events. */

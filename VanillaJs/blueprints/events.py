@@ -34,6 +34,7 @@ def _calendar_ids_of(row):
 
 
 def _row_to_event(row):
+    colors = list(dict.fromkeys(row["profile_colors"].split(","))) if row["profile_colors"] else []
     synced = row["account_id"] is not None
     editable = (not synced) or (
         row["sync_direction"] == "two_way"
@@ -48,7 +49,10 @@ def _row_to_event(row):
         "all_day": bool(row["all_day"]),
         # A linked profile's color overrides the calendar's own color. It is
         # resolved at read time, so recoloring a profile needs no resync.
-        "color": row["display_color"],
+        "color": colors[0] if colors else row["display_color"],
+        # Every profile the event is for, in order, so the frontend can split the color between them. Empty when
+        # it isn't for any profile (then `color` is the calendar's own color, or none).
+        "colors": colors,
         "profile_id": row["profile_id"],
         # Who a local event is for (synced events get theirs from their calendar, see profile_id)
         "profile_ids": [int(i) for i in row["local_profile_ids"].split(",")] if row["local_profile_ids"] else [],
@@ -71,6 +75,19 @@ EVENT_SELECT = """
                               WHERE ep3.event_id = e.id ORDER BY ep3.position LIMIT 1), e.color) AS display_color,
            (SELECT group_concat(profile_id) FROM
               (SELECT profile_id FROM event_profiles WHERE event_id = e.id ORDER BY position)) AS local_profile_ids,
+           -- the colors of every profile the event is for: those of its calendars' profiles (one copy per
+           -- calendar), or for a local event the profiles it was given
+           COALESCE(
+             (SELECT group_concat(gc) FROM
+                (SELECT p4.color AS gc FROM events e4
+                   JOIN synced_calendars sc4 ON sc4.account_id = e4.account_id AND sc4.calendar_id = e4.remote_calendar_id
+                   JOIN profile_calendars pc4 ON pc4.synced_calendar_id = sc4.id
+                   JOIN profiles p4 ON p4.id = pc4.profile_id
+                  WHERE e4.group_id = e.group_id AND e4.deleted = 0 ORDER BY e4.id)),
+             (SELECT group_concat(lc) FROM
+                (SELECT p5.color AS lc FROM event_profiles ep5 JOIN profiles p5 ON p5.id = ep5.profile_id
+                  WHERE ep5.event_id = e.id ORDER BY ep5.position))
+           ) AS profile_colors,
            sc.id AS synced_calendar_id, sc.access_role, a.sync_direction,
            (SELECT group_concat(sc2.id) FROM events e2
               JOIN synced_calendars sc2 ON sc2.account_id = e2.account_id AND sc2.calendar_id = e2.remote_calendar_id
@@ -251,7 +268,13 @@ def list_events():
     start = request.args.get("start")
     end = request.args.get("end")
 
-    query = EVENT_SELECT + " WHERE e.deleted = 0"  # hide events waiting for their delete to be pushed
+    # Hide events waiting for their delete to be pushed. An event on several calendars has one row per
+    # calendar: list it once (its first copy), its `colors` cover all of them.
+    query = (
+        EVENT_SELECT
+        + """ WHERE e.deleted = 0 AND (e.group_id IS NULL OR e.id =
+              (SELECT MIN(e6.id) FROM events e6 WHERE e6.group_id = e.group_id AND e6.deleted = 0))"""
+    )
     params = []
     if start and end:
         # datetime() converts mixed formats ("-06:00" offsets, "Z", plain dates) to UTC

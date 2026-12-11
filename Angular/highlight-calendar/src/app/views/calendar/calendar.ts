@@ -154,6 +154,15 @@ export class Calendar {
     this.addOpen.set(true);
   }
 
+  /** Background for an event that is for several profiles: their colors in equal bands. Null = one color. */
+  protected splitColor(ev: CalendarEvent): string | null {
+    const colors = ev.colors ?? [];
+    if (colors.length < 2) return null;
+    const step = 100 / colors.length;
+    const stops = colors.map((c, i) => `${c} ${+(i * step).toFixed(2)}% ${+((i + 1) * step).toFixed(2)}%`);
+    return `linear-gradient(to right, ${stops.join(', ')})`;
+  }
+
   /** Month chip click: open the event, and keep the click from also opening the day behind it. */
   protected onChipClick(event: Event, ev: CalendarEvent) {
     event.stopPropagation();
