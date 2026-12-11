@@ -17,13 +17,13 @@
     (keydown)="onTriggerKeydown($event)"
   >
     <span class="hl-drop-down__label-wrap">
-      <span class="hl-drop-down__label" [class.hl-drop-down__label--placeholder]="!label()">
-        @if (triggerIcon(); as icon) {
+      <span class="hl-drop-down__label" [class.hl-drop-down__label--placeholder]="!fixedLabel() && !label()">
+        @if (!fixedLabel() && triggerIcon(); as icon) {
           <span class="hl-drop-down__trigger-icon">{{ icon }}</span>
         }
-        {{ label() ?? placeholder() }}
+        {{ fixedLabel() ?? label() ?? placeholder() }}
       </span>
-      @if (fitLargest()) {
+      @if (fitLargest() && !fixedLabel()) {
         @for (opt of options(); track opt.value) {
           <span class="hl-drop-down__sizer" aria-hidden="true">
             @if (opt.icon) {
@@ -37,7 +37,7 @@
     <span class="hl-drop-down__arrow">▾</span>
   </div>
 
-  <div #dropdown class="hl-drop-down__dropdown">
+  <div #dropdown class="hl-drop-down__dropdown" [style.min-width.px]="panelMinWidth()">
     @if (searchable()) {
       <div class="hl-drop-down__search">
         <input
@@ -70,16 +70,24 @@
           tabindex="-1"
           [attr.data-index]="i"
           [class.hl-drop-down__option--selected]="isSelected(opt.value)"
+          [class.hl-drop-down__option--plain]="!!optionTemplate()"
           [class.hl-drop-down__option--disabled]="opt.disabled"
           [attr.aria-selected]="isSelected(opt.value)"
           [attr.aria-disabled]="opt.disabled ? true : null"
         >
-          @if (opt.icon) {
-            <span class="hl-drop-down__icon">{{ opt.icon }}</span>
-          }
-          <span class="hl-drop-down__option-label">{{ opt.label }}</span>
-          @if (multiple()) {
-            <span class="hl-drop-down__check">{{ isSelected(opt.value) ? '✓' : '' }}</span>
+          @if (optionTemplate(); as template) {
+            <ng-container
+              [ngTemplateOutlet]="template"
+              [ngTemplateOutletContext]="{ $implicit: opt, selected: isSelected(opt.value) }"
+            />
+          } @else {
+            @if (opt.icon) {
+              <span class="hl-drop-down__icon">{{ opt.icon }}</span>
+            }
+            <span class="hl-drop-down__option-label">{{ opt.label }}</span>
+            @if (multiple()) {
+              <span class="hl-drop-down__check">{{ isSelected(opt.value) ? '✓' : '' }}</span>
+            }
           }
         </li>
       } @empty {

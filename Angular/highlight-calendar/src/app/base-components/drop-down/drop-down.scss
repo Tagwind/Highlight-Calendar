@@ -240,6 +240,13 @@
   font-weight: 600;
 }
 
+/* Rows drawn from a template show their own selected state, so they don't get the highlight */
+.hl-drop-down__option--plain.hl-drop-down__option--selected:not(:hover):not(:focus-visible) {
+  background: transparent;
+  color: var(--text-primary);
+  font-weight: inherit;
+}
+
 .hl-drop-down__option--disabled {
   opacity: 0.4;
   cursor: not-allowed;

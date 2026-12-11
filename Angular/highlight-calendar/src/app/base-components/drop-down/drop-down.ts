@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   booleanAttribute,
@@ -12,6 +13,7 @@ import {
   model,
   Renderer2,
   signal,
+  TemplateRef,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -25,6 +27,12 @@ export interface DropDownOption {
   keywords?: string;
 }
 
+/** What a custom row template (see optionTemplate) gets: the option, and whether it is selected. */
+export interface DropDownOptionContext {
+  $implicit: DropDownOption;
+  selected: boolean;
+}
+
 /** Lower-cases and turns "America/New_York" style separators into spaces so searches match across them. */
 function normalizeForSearch(text: string): string {
   return text.toLowerCase().replace(/[_/-]+/g, ' ');
@@ -32,7 +40,7 @@ function normalizeForSearch(text: string): string {
 
 let nextDropDownId = 0;
 @Component({
-  imports: [],
+  imports: [NgTemplateOutlet],
   selector: 'hl-drop-down',
   styleUrl: './drop-down.scss',
   templateUrl: './drop-down.html',
@@ -49,6 +57,16 @@ export class DropDown {
   hover = input(false, { transform: booleanAttribute });
   /** Keeps the trigger as wide as the longest option, so it doesn't resize when the selection changes. */
   fitLargest = input(false, { transform: booleanAttribute });
+  /** The trigger always shows this text, whatever is selected, e.g. "Filter". */
+  fixedLabel = input<string | null>(null);
+  /**
+   * Draws each row from this template instead of the icon and label, e.g. a name with a switch:
+   * `<ng-template #row let-opt let-selected="selected">…</ng-template>`. Clicking anywhere on a row still
+   * selects it, so anything interactive in the template should be `inert`.
+   */
+  optionTemplate = input<TemplateRef<DropDownOptionContext> | null>(null);
+  /** Minimum width of the open list in px, for when the trigger is narrower than the rows need. */
+  panelMinWidth = input<number | null>(null);
   /** Shows a search box above the options that filters them as you type. */
   searchable = input(false, { transform: booleanAttribute });
   searchPlaceholder = input('Search…');

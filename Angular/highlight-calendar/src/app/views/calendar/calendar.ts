@@ -11,6 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { CalendarState } from '../../services/calendar-state';
+import { ProfileFilter } from '../../services/profile-filter.service';
 import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
 import { DayCard, EventFormDialog } from '../../complex';
@@ -126,6 +127,10 @@ export class Calendar {
     computation: (value, previous) => value ?? previous?.value ?? [],
   });
 
+  // What the Filter in the header lets through. Hidden events are still loaded, they just aren't drawn.
+  private filter = inject(ProfileFilter);
+  private visibleEvents = computed(() => this.events().filter((ev) => this.filter.isEventVisible(ev)));
+
   constructor() {
     // Kiosk auto-refresh, same 1-minute cadence as the original
     const timer = setInterval(() => this.eventsRes.reload(), 60_000);
@@ -154,13 +159,14 @@ export class Calendar {
     this.addOpen.set(true);
   }
 
-  /** Background for an event that is for several profiles: their colors in equal bands. Null = one color. */
+  /** Background for an event for several profiles: their colors in equal bands meeting at 45°. Null = one color. */
   protected splitColor(ev: CalendarEvent): string | null {
     const colors = ev.colors ?? [];
     if (colors.length < 2) return null;
     const step = 100 / colors.length;
     const stops = colors.map((c, i) => `${c} ${+(i * step).toFixed(2)}% ${+((i + 1) * step).toFixed(2)}%`);
-    return `linear-gradient(to right, ${stops.join(', ')})`;
+    // 135deg makes the bands meet along a / line
+    return `linear-gradient(135deg, ${stops.join(', ')})`;
   }
 
   /** Month chip click: open the event, and keep the click from also opening the day behind it. */
@@ -176,7 +182,7 @@ export class Calendar {
   private eventsOn(date: Date): CalendarEvent[] {
     const dayStart = stripTime(date);
     const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
-    return this.events().filter((ev) => parseEventDate(ev.start) < dayEnd && parseEventDate(ev.end) > dayStart);
+    return this.visibleEvents().filter((ev) => parseEventDate(ev.start) < dayEnd && parseEventDate(ev.end) > dayStart);
   }
 
   // ---- Template data ----

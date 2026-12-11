@@ -1,0 +1,1 @@
+import{$ as Xv,Mt as tI,Ot as rc,xt as nc}from"./main-2NZGTEBY.js";var s=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Xv({type:t,selectors:[[`hl-smart-home`]],decls:2,vars:0,template:function(e,i){e&1&&(nc(0,`p`),tI(1,`smart-home works!`),rc())},encapsulation:2})};export{s as SmartHome};

@@ -4,5 +4,6 @@ export * from './confirm.service';
 export * from './event.service';
 export * from './icon.service';
 export * from './profile.service';
+export * from './profile-filter.service';
 export * from './theme.service';
 export * from './weather.service';

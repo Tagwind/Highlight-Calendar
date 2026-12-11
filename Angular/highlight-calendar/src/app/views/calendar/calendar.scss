@@ -1,4 +1,6 @@
 :host {
+  // A small lift so events don't look flat. Set to `none` to turn it off.
+  --event-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 2px 5px rgb(0 0 0 / 0.14);
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -133,6 +135,7 @@
 
 .event-chip {
   background: var(--event-color, var(--accent));
+  box-shadow: var(--event-shadow);
   color: white;
   font-size: 0.75rem;
   padding: 2px 6px;
@@ -172,6 +175,7 @@
 
 .event-block {
   background: var(--event-color, var(--accent));
+  box-shadow: var(--event-shadow);
   color: white;
   font-size: 0.75rem;
   padding: 2px 4px;
@@ -186,7 +190,9 @@
 .event--outline {
   background: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: inset 0 0 0 1.5px var(--text-secondary);
+  box-shadow:
+    inset 0 0 0 1.5px var(--text-secondary),
+    var(--event-shadow);
 }
 
 // Events in the day and week views are buttons: they open the event in the form

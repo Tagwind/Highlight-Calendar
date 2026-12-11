@@ -12,6 +12,14 @@
   gap: 1rem; /* spacing between items */
 }
 
+.filter-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .weather-credit {
   font-size: 0.7rem;
   color: var(--text-secondary);
