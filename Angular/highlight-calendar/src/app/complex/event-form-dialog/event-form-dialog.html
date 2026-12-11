@@ -50,11 +50,15 @@
               (valueChange)="onStartDate($event)"
             />
             @if (!allDay()) {
-              <hl-time-picker
+              <hl-date-picker
                 class="pair__time"
+                view="time"
                 ariaLabel="Start time"
+                placeholder="Start time"
+                [hourFormat]="settings.timeFormat()"
+                [stepMinute]="5"
                 [invalid]="!!timesError()"
-                [value]="startTime()"
+                [value]="startTimeValue()"
                 (valueChange)="onStartTime($event)"
               />
             }
@@ -74,11 +78,16 @@
                 (valueChange)="onEndDate($event)"
               />
               @if (!allDay()) {
-                <hl-time-picker
+                <hl-date-picker
                   class="pair__time"
+                  view="time"
                   ariaLabel="End time"
+                  placeholder="End time"
+                  [hourFormat]="settings.timeFormat()"
+                  [stepMinute]="5"
                   [invalid]="!!timesError()"
-                  [(value)]="endTime"
+                  [value]="endTimeValue()"
+                  (valueChange)="onEndTime($event)"
                 />
               }
             </div>

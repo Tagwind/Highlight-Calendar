@@ -1,16 +1,8 @@
 import { Component, computed, effect, inject, input, model, output, resource, signal, untracked } from '@angular/core';
-import {
-  AvatarComponent,
-  Checkbox,
-  DatePicker,
-  DatePickerValue,
-  Dialog,
-  TimePicker,
-  Toggle,
-} from '../../base-components';
+import { AvatarComponent, Checkbox, DatePicker, DatePickerValue, Dialog, Toggle } from '../../base-components';
 import { Icon } from '../../icon';
 import { CalendarAccount, SyncedCalendar, CalendarEvent, NewEventInput } from '../../models';
-import { EventService, ProfileService, ConfirmService } from '../../services';
+import { AppSettingsService, ConfirmService, EventService, ProfileService } from '../../services';
 import { isAllDay, parseEventDate, sameDay, stripTime, toISO } from '../../utils/date-utils';
 
 const DAY_MS = 86_400_000;
@@ -54,7 +46,7 @@ function combine(date: Date, time: string): Date | null {
  */
 @Component({
   selector: 'hl-event-form-dialog',
-  imports: [AvatarComponent, Checkbox, DatePicker, Dialog, Icon, TimePicker, Toggle],
+  imports: [AvatarComponent, Checkbox, DatePicker, Dialog, Icon, Toggle],
   templateUrl: './event-form-dialog.html',
   styleUrl: './event-form-dialog.scss',
 })
@@ -67,6 +59,7 @@ export class EventFormDialog {
   /** At least one event was created. */
   readonly saved = output<void>();
 
+  protected readonly settings = inject(AppSettingsService);
   private readonly profileService = inject(ProfileService);
   private readonly eventService = inject(EventService);
   private readonly confirm = inject(ConfirmService);
@@ -255,8 +248,16 @@ export class EventFormDialog {
     this.moveStart(() => this.startDate.set(value instanceof Date ? stripTime(value) : null));
   }
 
-  protected onStartTime(time: string) {
-    this.moveStart(() => this.startTime.set(time));
+  /** The time pickers take and give a Date, while the form keeps "HH:mm" text. */
+  protected readonly startTimeValue = computed(() => combine(new Date(), this.startTime()));
+  protected readonly endTimeValue = computed(() => combine(new Date(), this.endTime()));
+
+  protected onStartTime(value: DatePickerValue) {
+    this.moveStart(() => this.startTime.set(value instanceof Date ? toTime(value) : ''));
+  }
+
+  protected onEndTime(value: DatePickerValue) {
+    this.endTime.set(value instanceof Date ? toTime(value) : '');
   }
 
   protected onEndDate(value: DatePickerValue) {

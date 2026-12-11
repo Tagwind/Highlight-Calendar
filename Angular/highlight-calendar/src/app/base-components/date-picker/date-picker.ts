@@ -20,8 +20,8 @@ import { Icon } from '../../icon';
 import { parseISO, sameDay, stripTime, toISO } from '../../utils/date-utils';
 
 export type SelectionMode = 'single' | 'multiple' | 'range';
-/** What the picker selects: whole days (optionally with a time), whole months, or whole years. */
-export type PickerView = 'date' | 'month' | 'year';
+/** What the picker selects: days (optionally with a time), whole months, whole years, or just a time of day. */
+export type PickerView = 'date' | 'month' | 'year' | 'time';
 /** single → Date · multiple → Date[] · range → [start, end] (end is null until the second click) */
 export type DatePickerValue = Date | Date[] | (Date | null)[] | null;
 
@@ -86,7 +86,10 @@ export class DatePicker implements OnInit {
   value = model<DatePickerValue>(null);
 
   selectionMode = input<SelectionMode>('single');
-  /** 'date' picks days · 'month' picks months · 'year' picks years. */
+  /**
+   * 'date' picks days · 'month' picks months · 'year' picks years · 'time' picks only a time of day.
+   * A time-only value is a Date on today's day (or the day of the value you pass in); read its hours and minutes.
+   */
   view = input<PickerView>('date');
 
   showTime = input(false, { transform: booleanAttribute });
@@ -107,7 +110,14 @@ export class DatePicker implements OnInit {
   showButtonBar = input(true, { transform: booleanAttribute });
   placeholder = input('');
   disabled = input(false, { transform: booleanAttribute });
+  /** Red border, for a value that failed validation. */
+  invalid = input(false, { transform: booleanAttribute });
   ariaLabel = input<string | null>(null);
+
+  protected readonly panelLabel = computed(() => this.ariaLabel() ?? (this.view() === 'time' ? 'Time' : 'Calendar'));
+  protected readonly iconLabel = computed(() =>
+    this.view() === 'time' ? 'Show or hide time picker' : 'Show or hide calendar',
+  );
 
   protected readonly isOpen = signal(false);
   /** What the grid is showing right now. Header clicks navigate between date → month → year. */
@@ -173,18 +183,20 @@ export class DatePicker implements OnInit {
     const g = this.view();
     if (g === 'year') return String(d.getFullYear());
     if (g === 'month') return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    if (g === 'time') return this.formatTime(d);
     let text = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-    if (this.showTime()) {
-      text +=
-        ' ' +
-        d.toLocaleTimeString(undefined, {
-          hour: 'numeric',
-          minute: '2-digit',
-          second: this.showSeconds() ? '2-digit' : undefined,
-          hour12: this.hourFormat() === '12',
-        });
-    }
+    if (this.showTime()) text += ' ' + this.formatTime(d);
     return text;
+  }
+
+  private formatTime(d: Date): string {
+    return d.toLocaleTimeString(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+      second: this.showSeconds() ? '2-digit' : undefined,
+      // hourCycle rather than hour12: hour12 false can print midnight as "24:05"
+      hourCycle: this.hourFormat() === '24' ? 'h23' : 'h12',
+    });
   }
 
   private now(): TimeOfDay {
@@ -200,6 +212,8 @@ export class DatePicker implements OnInit {
     this.activeView.set(this.view());
     if (first) this.startTime.set({ h: first.getHours(), m: first.getMinutes(), s: first.getSeconds() });
     if (second) this.endTime.set({ h: second.getHours(), m: second.getMinutes(), s: second.getSeconds() });
+    // Nothing chosen yet: start the spinners at the current time
+    if (!first && this.view() === 'time') this.startTime.set(this.now());
     this.hover.set(null);
   }
 
@@ -327,7 +341,7 @@ export class DatePicker implements OnInit {
   protected readonly yearTitle = computed(() => String(this.cursor().getFullYear()));
   protected readonly yearRangeTitle = computed(() => `${this.yearStart()} – ${this.yearStart() + YEARS_PER_PAGE - 1}`);
   protected readonly stepLabel = computed(
-    () => (({ date: 'month', month: 'year', year: 'years' }) as const)[this.activeView()],
+    () => (({ date: 'month', month: 'year', year: 'years', time: 'minute' }) as const)[this.activeView()],
   );
 
   protected step(dir: 1 | -1) {
@@ -422,6 +436,11 @@ export class DatePicker implements OnInit {
   protected goToday() {
     const now = new Date();
     const g = this.view();
+    if (g === 'time') {
+      this.startTime.set(this.now());
+      this.value.set(this.compose(now, 'start'));
+      return;
+    }
     this.cursor.set(new Date(now.getFullYear(), now.getMonth(), 1));
     this.activeView.set(g);
     this.choose(
@@ -444,11 +463,11 @@ export class DatePicker implements OnInit {
 
   // ── Time ──────────────────────────────────────────────────────
   protected readonly timeVisible = computed(
-    () => this.showTime() && this.view() === 'date' && this.activeView() === 'date',
+    () => this.view() === 'time' || (this.showTime() && this.view() === 'date' && this.activeView() === 'date'),
   );
 
   protected readonly timeRows = computed<{ key: TimeKey; label: string }[]>(() =>
-    this.selectionMode() === 'range'
+    this.selectionMode() === 'range' && this.view() !== 'time'
       ? [
           { key: 'start', label: 'Start' },
           { key: 'end', label: 'End' },
@@ -507,6 +526,11 @@ export class DatePicker implements OnInit {
 
   /** Re-stamp the current selection with the times shown in the spinners. */
   private applyTimes() {
+    if (this.view() === 'time') {
+      // A time on its own has no day to pick, so use the one already chosen, or today
+      this.value.set(this.compose(this.list()[0] ?? new Date(), 'start'));
+      return;
+    }
     const list = this.list();
     if (!list.length) return;
     if (this.selectionMode() === 'range') {
@@ -524,7 +548,8 @@ export class DatePicker implements OnInit {
 
   /** The day (or month / year) of `d` at the right time: the spinner time when showing time, otherwise midnight. */
   private compose(d: Date, key: TimeKey): Date {
-    if (!(this.showTime() && this.view() === 'date')) return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const withTime = this.view() === 'time' || (this.showTime() && this.view() === 'date');
+    if (!withTime) return new Date(d.getFullYear(), d.getMonth(), d.getDate());
     const t = this.timeOf(key);
     return new Date(d.getFullYear(), d.getMonth(), d.getDate(), t.h, t.m, this.showSeconds() ? t.s : 0);
   }
@@ -623,6 +648,8 @@ export class DatePicker implements OnInit {
   }
 
   private focusDay() {
-    this.host.nativeElement.querySelector<HTMLElement>('.hdp__day[tabindex="0"], .hdp__cell:not(:disabled)')?.focus();
+    this.host.nativeElement
+      .querySelector<HTMLElement>('.hdp__day[tabindex="0"], .hdp__cell:not(:disabled), .hdp__spin-btn')
+      ?.focus();
   }
 }

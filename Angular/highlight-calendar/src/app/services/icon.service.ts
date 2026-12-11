@@ -15,6 +15,7 @@ export class IconService {
       'pencil',
       'google',
       'calendar',
+      'clock',
       'plus',
     ]) {
       fetch(`icons/${name}.svg`)

@@ -1,9 +1,20 @@
 @if (inline()) {
-  <div class="hdp__panel hdp__panel--inline" role="group" [attr.aria-label]="ariaLabel() ?? 'Calendar'">
+  <div
+    class="hdp__panel hdp__panel--inline"
+    [class.hdp__panel--time]="view() === 'time'"
+    role="group"
+    [attr.aria-label]="panelLabel()"
+  >
     <ng-container *ngTemplateOutlet="panel" />
   </div>
 } @else {
-  <div #group class="hdp__group" [class.hdp__group--open]="isOpen()" [class.hdp__group--disabled]="disabled()">
+  <div
+    #group
+    class="hdp__group"
+    [class.hdp__group--open]="isOpen()"
+    [class.hdp__group--disabled]="disabled()"
+    [class.hdp__group--invalid]="invalid()"
+  >
     <input
       #field
       class="hdp__input"
@@ -15,6 +26,7 @@
       aria-haspopup="dialog"
       [attr.aria-expanded]="isOpen()"
       [attr.aria-label]="ariaLabel()"
+      [attr.aria-invalid]="invalid() || null"
       (click)="open()"
       (keydown)="onInputKeydown($event)"
     />
@@ -22,12 +34,12 @@
       <button
         type="button"
         class="hdp__icon-btn"
-        aria-label="Show or hide calendar"
+        [attr.aria-label]="iconLabel()"
         [disabled]="disabled()"
         [attr.aria-expanded]="isOpen()"
         (click)="toggle()"
       >
-        <hl-icon name="calendar" [size]="18" />
+        <hl-icon [name]="view() === 'time' ? 'clock' : 'calendar'" [size]="18" />
       </button>
     }
   </div>
@@ -36,33 +48,36 @@
   <div
     #popup
     class="hdp__panel hdp__panel--popup"
+    [class.hdp__panel--time]="view() === 'time'"
     popover="manual"
     role="dialog"
-    [attr.aria-label]="ariaLabel() ?? 'Calendar'"
+    [attr.aria-label]="panelLabel()"
   >
     <ng-container *ngTemplateOutlet="panel" />
   </div>
 }
 
 <ng-template #panel>
-  <div class="hdp__header">
-    <button type="button" class="hdp__nav" [attr.aria-label]="'Previous ' + stepLabel()" (click)="step(-1)">‹</button>
-    <div class="hdp__title">
-      @switch (activeView()) {
-        @case ('date') {
-          <button type="button" class="hdp__title-btn" (click)="showMonths()">{{ monthTitle() }}</button>
-          <button type="button" class="hdp__title-btn" (click)="showYears()">{{ yearTitle() }}</button>
+  @if (view() !== 'time') {
+    <div class="hdp__header">
+      <button type="button" class="hdp__nav" [attr.aria-label]="'Previous ' + stepLabel()" (click)="step(-1)">‹</button>
+      <div class="hdp__title">
+        @switch (activeView()) {
+          @case ('date') {
+            <button type="button" class="hdp__title-btn" (click)="showMonths()">{{ monthTitle() }}</button>
+            <button type="button" class="hdp__title-btn" (click)="showYears()">{{ yearTitle() }}</button>
+          }
+          @case ('month') {
+            <button type="button" class="hdp__title-btn" (click)="showYears()">{{ yearTitle() }}</button>
+          }
+          @default {
+            <span>{{ yearRangeTitle() }}</span>
+          }
         }
-        @case ('month') {
-          <button type="button" class="hdp__title-btn" (click)="showYears()">{{ yearTitle() }}</button>
-        }
-        @default {
-          <span>{{ yearRangeTitle() }}</span>
-        }
-      }
+      </div>
+      <button type="button" class="hdp__nav" [attr.aria-label]="'Next ' + stepLabel()" (click)="step(1)">›</button>
     </div>
-    <button type="button" class="hdp__nav" [attr.aria-label]="'Next ' + stepLabel()" (click)="step(1)">›</button>
-  </div>
+  }
 
   @switch (activeView()) {
     @case ('date') {
@@ -114,6 +129,9 @@
         }
       </div>
     }
+    @case ('time') {
+      <!-- Only the time spinners below -->
+    }
     @default {
       <div class="hdp__grid hdp__grid--periods">
         @for (y of yearCells(); track y.value) {
@@ -134,7 +152,7 @@
   }
 
   @if (timeVisible()) {
-    <div class="hdp__times">
+    <div class="hdp__times" [class.hdp__times--alone]="view() === 'time'">
       @for (row of timeRows(); track row.key) {
         <div class="hdp__time" role="group" [attr.aria-label]="row.label ? row.label + ' time' : 'Time'">
           @if (row.label) {
@@ -171,7 +189,7 @@
 
   @if (showButtonBar()) {
     <div class="hdp__footer">
-      <button type="button" class="hdp__text-btn" (click)="goToday()">Today</button>
+      <button type="button" class="hdp__text-btn" (click)="goToday()">{{ view() === 'time' ? 'Now' : 'Today' }}</button>
       <button type="button" class="hdp__text-btn" (click)="clear()">Clear</button>
     </div>
   }
