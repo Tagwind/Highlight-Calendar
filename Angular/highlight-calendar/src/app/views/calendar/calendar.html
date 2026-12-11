@@ -5,12 +5,26 @@
         @for (cell of monthCells(); track cell.date.getTime()) {
           <hl-day-card [date]="cell.date" [dim]="cell.dim" (click)="state.openDay(cell.date)">
             @for (item of cell.events; track $index) {
-              <div class="event-chip" [style.--event-color]="item.ev.color || 'var(--accent)'">
-                <span class="event-chip__title">{{ item.ev.title }}</span>
-                @if (item.time) {
-                  <span class="event-chip__time">{{ item.time }}</span>
-                }
-              </div>
+              @if (isPhone()) {
+                <div class="event-chip" [style.--event-color]="item.ev.color || 'var(--accent)'">
+                  <span class="event-chip__title">{{ item.ev.title }}</span>
+                  @if (item.time) {
+                    <span class="event-chip__time">{{ item.time }}</span>
+                  }
+                </div>
+              } @else {
+                <button
+                  type="button"
+                  class="event-chip"
+                  [style.--event-color]="item.ev.color || 'var(--accent)'"
+                  (click)="onChipClick($event, item.ev)"
+                >
+                  <span class="event-chip__title">{{ item.ev.title }}</span>
+                  @if (item.time) {
+                    <span class="event-chip__time">{{ item.time }}</span>
+                  }
+                </button>
+              }
             }
             @if (cell.more > 0) {
               <div class="event-more">+{{ cell.more }} more</div>
@@ -63,7 +77,6 @@
                 }
                 @for (b of col.blocks; track $index) {
                   <button
-                    +
                     type="button"
                     class="event-block"
                     [style.top.px]="b.top"

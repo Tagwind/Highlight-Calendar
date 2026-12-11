@@ -25,6 +25,7 @@ const GRID_GAP = 8; // must match .calendar-grid gap
 const CELL_CHROME = 62; // day card padding + date header + spacing, in px
 const CHIP_HEIGHT = 22; // one event chip including its margin, in px
 const MIN_BLOCK_MIN = 15; // shortest a block is drawn, in minutes
+const PHONE_QUERY = '(max-width: 600px)'; // at or below this width the month grid opens the day instead
 
 @Component({
   selector: 'hl-calendar',
@@ -37,6 +38,8 @@ export class Calendar {
   protected readonly addOpen = signal(false);
   /** The event open in the form, or null when adding a new one. */
   protected readonly editing = signal<CalendarEvent | null>(null);
+  /** True on phone-sized screens, where month events are not clickable and a tap opens the day. */
+  protected readonly isPhone = signal(window.matchMedia(PHONE_QUERY).matches);
   protected readonly dayNames = DAY_NAMES;
   protected readonly hours = HOURS;
   protected readonly hourLabels = HOUR_LABELS;
@@ -127,6 +130,11 @@ export class Calendar {
     // Kiosk auto-refresh, same 1-minute cadence as the original
     const timer = setInterval(() => this.eventsRes.reload(), 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+
+    const phone = window.matchMedia(PHONE_QUERY);
+    const onPhoneChange = (e: MediaQueryListEvent) => this.isPhone.set(e.matches);
+    phone.addEventListener('change', onPhoneChange);
+    inject(DestroyRef).onDestroy(() => phone.removeEventListener('change', onPhoneChange));
     effect((onCleanup) => {
       const el = this.grid()?.nativeElement;
       if (!el) return;
@@ -144,6 +152,12 @@ export class Calendar {
   protected editEvent(ev: CalendarEvent) {
     this.editing.set(ev);
     this.addOpen.set(true);
+  }
+
+  /** Month chip click: open the event, and keep the click from also opening the day behind it. */
+  protected onChipClick(event: Event, ev: CalendarEvent) {
+    event.stopPropagation();
+    this.editEvent(ev);
   }
 
   protected onEventSaved() {
