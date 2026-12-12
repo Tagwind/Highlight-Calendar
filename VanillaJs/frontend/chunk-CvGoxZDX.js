@@ -1,1 +1,0 @@
-import{$ as Xv,Mt as tI,Ot as rc,xt as nc}from"./main-2NZGTEBY.js";var i=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Xv({type:t,selectors:[[`hl-home`]],decls:2,vars:0,template:function(e,r){e&1&&(nc(0,`p`),tI(1,`home works!`),rc())},encapsulation:2})};export{i as Home};
