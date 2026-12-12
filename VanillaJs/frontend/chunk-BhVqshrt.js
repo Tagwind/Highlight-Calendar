@@ -1,0 +1,1 @@
+import{Dt as rc,Z as Xv,bt as nc,jt as tI}from"./main-H255N2B7.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Xv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(nc(0,`p`),tI(1,`rewards works!`),rc())},encapsulation:2})};export{o as Rewards};

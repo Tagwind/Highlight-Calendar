@@ -12,15 +12,6 @@
   gap: 1rem; /* spacing between items */
 }
 
-.left-group {
-  min-width: 0; /* if the header gets tight, this side gives way, not the controls */
-}
-
-/* The page's controls (see HeaderSlot) and the avatar keep their natural width */
-.right-group > * {
-  flex: 0 0 auto;
-}
-
 .weather-credit {
   font-size: 0.7rem;
   color: var(--text-secondary);

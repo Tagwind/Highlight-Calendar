@@ -8,11 +8,9 @@ import {
   linkedSignal,
   resource,
   signal,
-  TemplateRef,
   viewChild,
 } from '@angular/core';
 import { CalendarState } from '../../services/calendar-state';
-import { HeaderSlot } from '../../services/header-slot.service';
 import { ProfileFilter } from '../../services/profile-filter.service';
 import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
@@ -133,16 +131,7 @@ export class Calendar {
   private filter = inject(ProfileFilter);
   private visibleEvents = computed(() => this.events().filter((ev) => this.filter.isEventVisible(ev)));
 
-  // The calendar's controls live in this view's template but are drawn in the header bar, in the controls spot
-  private headerControls = viewChild<TemplateRef<unknown>>('headerControls');
-  private headerSlot = inject(HeaderSlot);
-
   constructor() {
-    effect((onCleanup) => {
-      const template = this.headerControls();
-      if (template) onCleanup(this.headerSlot.show(template));
-    });
-
     // Kiosk auto-refresh, same 1-minute cadence as the original
     const timer = setInterval(() => this.eventsRes.reload(), 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));

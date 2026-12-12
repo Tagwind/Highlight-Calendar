@@ -1,21 +1,17 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { AppSettingsService } from '../../services/app-settings.service';
-import { HeaderSlot } from '../../services/header-slot.service';
 import { WeatherService } from '../../services/weather.service';
 import { timeFormatter } from '../../utils/time-utils';
 
 @Component({
   selector: 'hl-header-bar',
-  imports: [NgTemplateOutlet],
+  imports: [],
   templateUrl: './header-bar.html',
   styleUrl: './header-bar.scss',
 })
 export class HeaderBar {
   protected settings = inject(AppSettingsService);
   protected weather = inject(WeatherService);
-  /** Whatever the current page puts in the controls spot (the calendar's view, filter and date). */
-  protected slot = inject(HeaderSlot);
 
   private now = signal(new Date());
   private formatter = computed(() => timeFormatter(this.settings.effectiveTimeZone(), this.settings.timeFormat()));

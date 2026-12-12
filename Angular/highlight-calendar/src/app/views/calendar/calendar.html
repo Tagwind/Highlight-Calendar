@@ -1,4 +1,5 @@
 <div class="calendar-view">
+  <hl-calendar-header />
   <div #grid class="calendar-grid" [class]="gridClass()" [style.grid-template-rows]="monthRows()">
     @switch (state.view()) {
       @case ('month') {
@@ -109,6 +110,5 @@
     }
   </div>
 </div>
-<ng-template #headerControls><hl-calendar-header /></ng-template>
 <hl-fab icon="plus" ariaLabel="Add event" (pressed)="addEvent()" />
 <hl-event-form-dialog [(open)]="addOpen" [date]="state.date()" [event]="editing()" (saved)="onEventSaved()" />
