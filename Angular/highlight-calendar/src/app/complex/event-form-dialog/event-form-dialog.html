@@ -178,7 +178,11 @@
                       <span class="calendar__meta">{{ c.reason ?? c.account }}</span>
                     </div>
                   } @empty {
-                    <p class="hint">No calendars are linked to {{ g.name }}.</p>
+                    @if (g.multiple) {
+                      <p class="hint">{{ g.name }} has no calendars an event can be sent to.</p>
+                    } @else {
+                      <p class="hint">No calendars are linked to {{ g.name }}.</p>
+                    }
                   }
                 </section>
               }

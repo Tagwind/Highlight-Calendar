@@ -15,6 +15,8 @@ export interface CalendarOption {
   name: string;
   /** e.g. the Google account email, shown as secondary text. */
   account?: string;
+  /** Name of the other profile this calendar is linked to, if any. */
+  assignedTo?: string;
 }
 
 @Component({

@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     icon TEXT,                         -- icon name, NULL = show the name's first letter
     color TEXT NOT NULL,               -- #rrggbb, also used for events of the linked calendars
     birth_date TEXT,                   -- YYYY-MM-DD
+    is_multiple INTEGER NOT NULL DEFAULT 0,  -- a profile for several people (a family): see profile_shared_calendars
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -81,9 +82,17 @@ CREATE TABLE IF NOT EXISTS profile_calendars (
 
 CREATE INDEX IF NOT EXISTS idx_profile_calendars_profile ON profile_calendars(profile_id);
 
--- Who a local event is for. Synced events get their profile from their calendar instead, so this is
--- only used while an event is local. `position` keeps the order they were picked in: the first one
--- gives the event its color.
+-- Calendars a multiple-user profile (a family) can send its events to, though they belong to other profiles.
+-- They are not "owned": a calendar's events keep the color of the profile that owns it (profile_calendars).
+CREATE TABLE IF NOT EXISTS profile_shared_calendars (
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    synced_calendar_id INTEGER NOT NULL REFERENCES synced_calendars(id) ON DELETE CASCADE,
+    PRIMARY KEY (profile_id, synced_calendar_id)
+);
+
+-- Who an event was made for, as chosen in the event form. When an event has rows here they decide its
+-- color (several profiles split it); events without any (pulled from a calendar) get the color of the
+-- profile that owns their calendar. `position` keeps the order they were picked in.
 CREATE TABLE IF NOT EXISTS event_profiles (
     event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
     profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -121,6 +130,7 @@ def init_db():
 
     # Migrations: CREATE TABLE IF NOT EXISTS won't add columns to tables that
     # already exist, so add anything newer than the oldest install explicitly.
+    _add_column(db, "profiles", "is_multiple", "INTEGER NOT NULL DEFAULT 0")
     _add_column(db, "calendar_accounts", "sync_direction", "TEXT NOT NULL DEFAULT 'pull'")
     _add_column(db, "calendar_accounts", "scopes", "TEXT")
     _add_column(db, "synced_calendars", "access_role", "TEXT")

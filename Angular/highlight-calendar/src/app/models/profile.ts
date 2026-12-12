@@ -10,6 +10,10 @@ export interface Profile {
   birth_date: string | null;
   /** Row ids of the synced calendars linked to this profile (see /api/calendar-accounts). */
   calendar_ids: number[];
+  /** A profile for several people, e.g. a family: it can send events to other profiles' calendars. */
+  is_multiple: boolean;
+  /** Calendars of other profiles a multiple-user profile can send events to. Their events keep their owner's color. */
+  shared_calendar_ids: number[];
 }
 
 export type ProfileInput = Omit<Profile, 'id'>;

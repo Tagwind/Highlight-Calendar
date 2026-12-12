@@ -39,14 +39,29 @@
     </div>
 
     <div class="field">
+      <hl-toggle label="Multiple user profile" [checked]="multiple()" (checkedChange)="onMultiple($event)" />
+      <p class="hint">
+        For a group like a family. Events made for it can be sent to the calendars of other profiles, and still show in
+        this profile’s color.
+      </p>
+    </div>
+
+    <div class="field">
       <span class="label" id="profile-calendars-label">Linked calendars</span>
       <hl-calendar-link-select
-        [calendars]="calendars()"
+        [calendars]="offered()"
         [color]="color()"
         [(selectedIds)]="calendarIds"
         (linkCalendar)="linkCalendar.emit()"
       />
-      <p class="hint">Events from linked calendars show in this profile’s color.</p>
+      @if (multiple()) {
+        <p class="hint">
+          Calendars that belong to other profiles are listed too. Their own events keep that profile’s color; this
+          profile can only send events to them.
+        </p>
+      } @else {
+        <p class="hint">Events from linked calendars show in this profile’s color.</p>
+      }
     </div>
   </div>
 

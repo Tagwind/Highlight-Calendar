@@ -49,6 +49,16 @@ export class Profiles {
     defaultValue: [],
   });
 
+  /** Which other profile each calendar is linked to (not the one being edited), by calendar row id. */
+  private owners = computed(() => {
+    const editingId = this.editing()?.id;
+    const owners = new Map<number, string>();
+    for (const p of this.profileService.profiles.value()) {
+      if (p.id !== editingId) for (const id of p.calendar_ids) owners.set(id, p.name);
+    }
+    return owners;
+  });
+
   // The form works with string ids; the API uses the numeric row ids (converted in save())
   protected calendarOptions = computed<CalendarOption[]>(() =>
     this.accounts.value().flatMap((account) =>
@@ -58,6 +68,7 @@ export class Profiles {
           id: String(c.id),
           name: c.summary || c.calendar_id,
           account: account.email,
+          assignedTo: this.owners().get(c.id),
         })),
     ),
   );
@@ -71,7 +82,8 @@ export class Profiles {
         icon: p.icon,
         color: p.color,
         birthDate: p.birth_date,
-        calendarIds: p.calendar_ids.map(String),
+        multiple: p.is_multiple,
+        calendarIds: [...p.calendar_ids, ...p.shared_calendar_ids].map(String),
       }
     );
   });
@@ -91,12 +103,18 @@ export class Profiles {
   protected async save(draft: ProfileDraft) {
     this.saving.set(true);
     this.saveError.set(null);
+    // A multiple-user profile shares the calendars that belong to other profiles; the rest become its own
+    const owners = this.owners();
+    const ids = draft.calendarIds.map(Number);
+    const shared = draft.multiple ? ids.filter((id) => owners.has(id)) : [];
     const fields = {
       name: draft.name,
       icon: draft.icon,
       color: draft.color,
       birth_date: draft.birthDate,
-      calendar_ids: draft.calendarIds.map(Number),
+      is_multiple: draft.multiple,
+      calendar_ids: ids.filter((id) => !shared.includes(id)),
+      shared_calendar_ids: shared,
     };
     try {
       const editing = this.editing();

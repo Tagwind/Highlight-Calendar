@@ -5,6 +5,9 @@ a name, an optional birth date, and the synced calendars linked to them.
 A linked calendar's events are shown in the profile's color; that is resolved
 in blueprints/events.py when events are read, so nothing here touches events.
 
+A multiple-user profile (is_multiple, e.g. a family) can also send events to calendars that belong to other
+profiles (shared_calendar_ids). Those calendars keep their own profile's color for the events they bring in.
+
 Register with:
     from blueprints.profiles import profiles_bp
     app.register_blueprint(profiles_bp)
@@ -34,8 +37,8 @@ def _error(message, status=400):
     return jsonify({"error": message}), status
 
 
-def _links_by_profile(db, profile_id=None):
-    query = "SELECT profile_id, synced_calendar_id FROM profile_calendars"
+def _links_by_profile(db, profile_id=None, table="profile_calendars"):
+    query = f"SELECT profile_id, synced_calendar_id FROM {table}"
     params = ()
     if profile_id is not None:
         query += " WHERE profile_id=?"
@@ -46,7 +49,7 @@ def _links_by_profile(db, profile_id=None):
     return links
 
 
-def _to_dict(row, links):
+def _to_dict(row, links, shared):
     return {
         "id": row["id"],
         "name": row["name"],
@@ -54,6 +57,8 @@ def _to_dict(row, links):
         "color": row["color"],
         "birth_date": row["birth_date"],
         "calendar_ids": links.get(row["id"], []),
+        "is_multiple": bool(row["is_multiple"]),
+        "shared_calendar_ids": shared.get(row["id"], []),
     }
 
 
@@ -100,11 +105,17 @@ def _validate(data, partial):
                 return None, "birth_date cannot be in the future"
             clean["birth_date"] = parsed.isoformat()
 
-    if "calendar_ids" in data:
-        ids = data["calendar_ids"]
-        if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
-            return None, "calendar_ids must be a list of calendar row ids"
-        clean["calendar_ids"] = list(dict.fromkeys(ids))  # drop duplicates, keep order
+    if "is_multiple" in data:
+        if not isinstance(data["is_multiple"], bool):
+            return None, "is_multiple must be true or false"
+        clean["is_multiple"] = data["is_multiple"]
+
+    for key in ("calendar_ids", "shared_calendar_ids"):
+        if key in data:
+            ids = data[key]
+            if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+                return None, f"{key} must be a list of calendar row ids"
+            clean[key] = list(dict.fromkeys(ids))  # drop duplicates, keep order
 
     return clean, None
 
@@ -127,11 +138,25 @@ def _set_calendars(db, profile_id, ids):
         )
 
 
+def _set_shared_calendars(db, profile_id, ids):
+    """Replace the calendars this multiple-user profile can send events to."""
+    db.execute("DELETE FROM profile_shared_calendars WHERE profile_id=?", (profile_id,))
+    for cal_id in ids:
+        db.execute(
+            "INSERT INTO profile_shared_calendars (profile_id, synced_calendar_id) VALUES (?, ?)",
+            (profile_id, cal_id),
+        )
+
+
 def _load(db, profile_id):
     row = db.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
     if row is None:
         return None
-    return _to_dict(row, _links_by_profile(db, profile_id))
+    return _to_dict(
+        row,
+        _links_by_profile(db, profile_id),
+        _links_by_profile(db, profile_id, "profile_shared_calendars"),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -143,8 +168,9 @@ def list_profiles():
     db = get_db()
     try:
         links = _links_by_profile(db)
+        shared = _links_by_profile(db, table="profile_shared_calendars")
         rows = db.execute("SELECT * FROM profiles ORDER BY name COLLATE NOCASE, id").fetchall()
-        return jsonify([_to_dict(r, links) for r in rows])
+        return jsonify([_to_dict(r, links, shared) for r in rows])
     finally:
         db.close()
 
@@ -171,15 +197,20 @@ def create_profile():
     db = get_db()
     try:
         calendar_ids = clean.get("calendar_ids", [])
-        missing = _missing_calendars(db, calendar_ids)
+        shared_ids = clean.get("shared_calendar_ids", [])
+        missing = _missing_calendars(db, calendar_ids + shared_ids)
         if missing:
             return _error(f"Unknown calendar ids: {missing}")
+        if shared_ids and not clean.get("is_multiple"):
+            return _error("Only a multiple-user profile can share other profiles' calendars")
 
         cur = db.execute(
-            "INSERT INTO profiles (name, icon, color, birth_date) VALUES (?, ?, ?, ?)",
-            (clean["name"], clean.get("icon"), clean["color"], clean.get("birth_date")),
+            "INSERT INTO profiles (name, icon, color, birth_date, is_multiple) VALUES (?, ?, ?, ?, ?)",
+            (clean["name"], clean.get("icon"), clean["color"], clean.get("birth_date"),
+             int(clean.get("is_multiple", False))),
         )
         _set_calendars(db, cur.lastrowid, calendar_ids)
+        _set_shared_calendars(db, cur.lastrowid, shared_ids)
         db.commit()
         return jsonify(_load(db, cur.lastrowid)), 201
     finally:
@@ -201,12 +232,15 @@ def update_profile(profile_id):
         if db.execute("SELECT 1 FROM profiles WHERE id=?", (profile_id,)).fetchone() is None:
             return _error("Profile not found", 404)
 
-        if "calendar_ids" in clean:
-            missing = _missing_calendars(db, clean["calendar_ids"])
-            if missing:
-                return _error(f"Unknown calendar ids: {missing}")
+        missing = _missing_calendars(db, clean.get("calendar_ids", []) + clean.get("shared_calendar_ids", []))
+        if missing:
+            return _error(f"Unknown calendar ids: {missing}")
+        if clean.get("shared_calendar_ids") and clean.get("is_multiple") is False:
+            return _error("Only a multiple-user profile can share other profiles' calendars")
 
-        columns = [c for c in ("name", "icon", "color", "birth_date") if c in clean]
+        if "is_multiple" in clean:
+            clean["is_multiple"] = int(clean["is_multiple"])
+        columns = [c for c in ("name", "icon", "color", "birth_date", "is_multiple") if c in clean]
         if columns:
             db.execute(
                 f"UPDATE profiles SET {', '.join(c + '=?' for c in columns)} WHERE id=?",
@@ -214,6 +248,14 @@ def update_profile(profile_id):
             )
         if "calendar_ids" in clean:
             _set_calendars(db, profile_id, clean["calendar_ids"])
+        if "shared_calendar_ids" in clean:
+            multiple = db.execute("SELECT is_multiple FROM profiles WHERE id=?", (profile_id,)).fetchone()[0]
+            if clean["shared_calendar_ids"] and not multiple:
+                db.rollback()
+                return _error("Only a multiple-user profile can share other profiles' calendars")
+            _set_shared_calendars(db, profile_id, clean["shared_calendar_ids"])
+        if clean.get("is_multiple") == 0:  # no longer a multiple-user profile: nothing left to share
+            _set_shared_calendars(db, profile_id, [])
         db.commit()
         return jsonify(_load(db, profile_id))
     finally:

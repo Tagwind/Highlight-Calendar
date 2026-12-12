@@ -23,6 +23,8 @@ interface ProfileGroup {
   id: number;
   name: string;
   color: string;
+  /** A multiple-user profile: it also has other profiles' calendars, but only the ones an event can go to. */
+  multiple: boolean;
   calendars: CalendarChoice[];
 }
 
@@ -167,14 +169,12 @@ export class EventFormDialog {
     const onCalendars = ev.calendar_ids ?? [];
     this.attached.set(onCalendars);
     this.calendarIds.set(onCalendars);
-    // On calendars, the profiles come from those calendars; a local event remembers its own
-    this.profileIds.set(
-      onCalendars.length
-        ? this.profiles()
-            .filter((p) => p.calendar_ids.some((id) => onCalendars.includes(id)))
-            .map((p) => p.id)
-        : (ev.profile_ids ?? []),
-    );
+    // An event remembers who it was made for. One pulled from a calendar doesn't, so it is for the profiles
+    // that own the calendars it is on.
+    const owners = this.profiles()
+      .filter((p) => p.calendar_ids.some((id) => onCalendars.includes(id)))
+      .map((p) => p.id);
+    this.profileIds.set(ev.profile_ids?.length ? ev.profile_ids : owners);
 
     this.title.set(ev.title);
     this.description.set(ev.description ?? '');
@@ -201,15 +201,22 @@ export class EventFormDialog {
     }
     return this.profiles()
       .filter((p) => this.profileIds().includes(p.id))
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-        color: p.color,
-        calendars: p.calendar_ids.flatMap((id) => {
+      .map((p) => {
+        // A multiple-user profile can send to its own calendars and the ones it shares from other profiles
+        const ids = p.is_multiple ? [...new Set([...p.calendar_ids, ...p.shared_calendar_ids])] : p.calendar_ids;
+        const choices = ids.flatMap((id) => {
           const hit = byId.get(id);
           return hit ? [this.choice(hit.account, hit.cal)] : [];
-        }),
-      }));
+        });
+        return {
+          id: p.id,
+          name: p.name,
+          color: p.color,
+          multiple: p.is_multiple,
+          // Only the calendars it can send to: listing read-only ones would just be clutter for a family
+          calendars: p.is_multiple ? choices.filter((c) => c.writable) : choices,
+        };
+      });
   });
 
   private choice(account: CalendarAccount, cal: SyncedCalendar): CalendarChoice {
@@ -368,7 +375,7 @@ export class EventFormDialog {
     const result = await this.eventService.create({
       ...base,
       synced_calendar_ids: ids.length ? ids : undefined,
-      profile_ids: ids.length ? undefined : this.profileIds(),
+      profile_ids: this.profileIds(),
     });
     this.saved.emit();
     if (result.sync?.status === 'failed') {

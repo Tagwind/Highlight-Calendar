@@ -54,7 +54,8 @@ def _row_to_event(row):
         # it isn't for any profile (then `color` is the calendar's own color, or none).
         "colors": colors,
         "profile_id": row["profile_id"],
-        # Who a local event is for (synced events get theirs from their calendar, see profile_id)
+        # Who the event was made for, as picked in the event form. Empty for events pulled from a calendar
+        # (those get their profile from the calendar, see profile_id)
         "profile_ids": [int(i) for i in row["local_profile_ids"].split(",")] if row["local_profile_ids"] else [],
         "source": row["source"],
         # Which synced calendar (synced_calendars.id) the event lives on; null for local events.
@@ -75,18 +76,18 @@ EVENT_SELECT = """
                               WHERE ep3.event_id = e.id ORDER BY ep3.position LIMIT 1), e.color) AS display_color,
            (SELECT group_concat(profile_id) FROM
               (SELECT profile_id FROM event_profiles WHERE event_id = e.id ORDER BY position)) AS local_profile_ids,
-           -- the colors of every profile the event is for: those of its calendars' profiles (one copy per
-           -- calendar), or for a local event the profiles it was given
+           -- the colors of every profile the event is for: the profiles it was made for, or if it wasn't
+           -- made for any (pulled from a calendar) those of its calendars' profiles, one copy per calendar
            COALESCE(
+             (SELECT group_concat(lc) FROM
+                (SELECT p5.color AS lc FROM event_profiles ep5 JOIN profiles p5 ON p5.id = ep5.profile_id
+                  WHERE ep5.event_id = e.id ORDER BY ep5.position)),
              (SELECT group_concat(gc) FROM
                 (SELECT p4.color AS gc FROM events e4
                    JOIN synced_calendars sc4 ON sc4.account_id = e4.account_id AND sc4.calendar_id = e4.remote_calendar_id
                    JOIN profile_calendars pc4 ON pc4.synced_calendar_id = sc4.id
                    JOIN profiles p4 ON p4.id = pc4.profile_id
-                  WHERE e4.group_id = e.group_id AND e4.deleted = 0 ORDER BY e4.id)),
-             (SELECT group_concat(lc) FROM
-                (SELECT p5.color AS lc FROM event_profiles ep5 JOIN profiles p5 ON p5.id = ep5.profile_id
-                  WHERE ep5.event_id = e.id ORDER BY ep5.position))
+                  WHERE e4.group_id = e.group_id AND e4.deleted = 0 ORDER BY e4.id))
            ) AS profile_colors,
            sc.id AS synced_calendar_id, sc.access_role, a.sync_direction,
            (SELECT group_concat(sc2.id) FROM events e2
@@ -299,8 +300,10 @@ def create_event():
     GET /api/calendar-accounts -> calendars[].id) one copy is created on each calendar and
     sent to its provider. Every calendar is checked first: if one can't be written to, nothing is created.
 
-    A local event can say who it is for with `profile_ids`; the first profile's color is used, live. With no
-    profile and no color it has none, and the frontend draws it as an outline.
+    `profile_ids` says who the event is for (kept on every copy). Their colors are used, live: one profile
+    gives its color, several split it. That is how a family profile can send an event to its members'
+    calendars and still show in the family's color. With no profile and no color a local event has none, and
+    the frontend draws it as an outline.
 
     Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?, profile_ids?}
     """
@@ -320,7 +323,7 @@ def create_event():
         cals, error = _resolve_calendars(db, ids)
         if error:
             return jsonify({"error": error[0]}), error[1]
-        if not ids and (message := _check_profiles(db, profiles)):
+        if message := _check_profiles(db, profiles):
             return jsonify({"error": message}), 400
 
         all_day = bool(data.get("all_day", False))
@@ -342,6 +345,8 @@ def create_event():
 
         group_id = uuid.uuid4().hex
         new_ids = [_insert_synced(db, cals[cid], group_id, fields) for cid in ids]
+        for new_id in new_ids:
+            _set_event_profiles(db, new_id, profiles)
         sync = _push_now(db, [c["account_id"] for c in cals.values()], new_ids)
         db.commit()
         body = _row_to_event(_get_event_row(db, new_ids[0]))
@@ -363,8 +368,8 @@ def update_event(event_id):
     a new local event (with a new id, returned in the response) replaces the synced copies. Use DELETE
     to remove an event entirely.
 
-    `profile_ids` says who the event is for while it is local (see POST). It is ignored for events that
-    are on a calendar, which get their profile from the calendar.
+    `profile_ids` says who the event is for (see POST) and is stored on every copy. Left out, the event
+    keeps who it was for.
     """
     data = request.get_json(force=True) or {}
     db = get_db()
@@ -386,7 +391,7 @@ def update_event(event_id):
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         keep = current if wanted is None else wanted
-        if not keep and (message := _check_profiles(db, profiles)):
+        if message := _check_profiles(db, profiles):
             return jsonify({"error": message}), 400
 
         added, error = _resolve_calendars(db, [i for i in keep if i not in current])
@@ -448,7 +453,6 @@ def update_event(event_id):
                 (*fields, first["color"], first["provider"], first["account_id"], first["calendar_id"],
                  new_remote_event_id(), group_id, event_id),
             )
-            db.execute("DELETE FROM event_profiles WHERE event_id=?", (event_id,))  # its calendar decides now
             touched.append(event_id)
             accounts.add(first["account_id"])
             kept_rows.append(event_id)
@@ -473,6 +477,12 @@ def update_event(event_id):
             touched.append(new_id)
             kept_rows.append(new_id)
             accounts.add(added[cid]["account_id"])
+
+        if profiles is None:  # not said: the new copies are for whoever the event was for
+            profiles = [r[0] for r in db.execute(
+                "SELECT profile_id FROM event_profiles WHERE event_id=? ORDER BY position", (event_id,))]
+        for row_id in kept_rows:
+            _set_event_profiles(db, row_id, profiles)
 
         sync = _push_now(db, accounts, touched)
         db.commit()

@@ -48,8 +48,10 @@ export class ProfileFilter {
   isEventVisible(ev: CalendarEvent): boolean {
     const hidden = this.hidden();
     if (hidden.size === 0) return true;
+    // An event made for profiles belongs to them, wherever it was sent to
+    if (ev.profile_ids?.length) return ev.profile_ids.some((id) => !hidden.has(id));
     const calendars = ev.calendar_ids ?? [];
-    const ids = new Set(ev.profile_ids ?? []);
+    const ids = new Set<number>();
     for (const p of this.profiles.profiles.value()) {
       if (p.calendar_ids.some((id) => calendars.includes(id))) ids.add(p.id);
     }

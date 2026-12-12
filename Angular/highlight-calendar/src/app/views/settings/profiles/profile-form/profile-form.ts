@@ -2,7 +2,7 @@ import { Component, computed, effect, input, output, signal, untracked } from '@
 import { ColorSwatchesComponent } from '../color-swatches/color-swatches';
 import { IconCarouselComponent } from '../icon-carousel/icon-carousel';
 import { CalendarLinkSelectComponent, CalendarOption } from '../calendar-link-select/calendar-link-select';
-import { DatePicker, DatePickerValue } from '../../../../base-components';
+import { DatePicker, DatePickerValue, Toggle } from '../../../../base-components';
 import { stripTime, parseISO, toISO } from '../../../../utils/date-utils';
 
 export interface ProfileDraft {
@@ -13,12 +13,15 @@ export interface ProfileDraft {
   color: string;
   /** YYYY-MM-DD, or null if left blank. */
   birthDate: string | null;
+  /** A profile for several people (a family), which can also use the calendars of other profiles. */
+  multiple: boolean;
+  /** Calendars linked to the profile. For a multiple-user profile that includes other profiles' calendars. */
   calendarIds: string[];
 }
 
 @Component({
   selector: 'hl-profile-form',
-  imports: [ColorSwatchesComponent, IconCarouselComponent, CalendarLinkSelectComponent, DatePicker],
+  imports: [ColorSwatchesComponent, IconCarouselComponent, CalendarLinkSelectComponent, DatePicker, Toggle],
   templateUrl: './profile-form.html',
   styleUrl: './profile-form.scss',
 })
@@ -39,8 +42,14 @@ export class ProfileFormComponent {
   protected readonly icon = signal<string | null>(null);
   protected readonly color = signal('#6366f1');
   protected readonly birthDate = signal<string | null>(null);
+  protected readonly multiple = signal(false);
   protected readonly calendarIds = signal<string[]>([]);
   protected readonly submitted = signal(false);
+
+  /** Calendars linked to other profiles are only offered to a multiple-user profile. */
+  protected readonly offered = computed(() =>
+    this.multiple() ? this.calendars() : this.calendars().filter((c) => !c.assignedTo),
+  );
 
   protected readonly today = new Date().toISOString().slice(0, 10);
   protected readonly firstLetter = computed(() => this.name().trim().charAt(0).toUpperCase());
@@ -63,9 +72,22 @@ export class ProfileFormComponent {
         this.icon.set(i.icon ?? null);
         this.color.set(i.color ?? '#6366f1');
         this.birthDate.set(i.birthDate ?? null);
+        this.multiple.set(i.multiple ?? false);
         this.calendarIds.set(i.calendarIds ?? []);
       });
     });
+  }
+
+  protected onMultiple(on: boolean) {
+    this.multiple.set(on);
+    if (on) return;
+    // Switched off: the calendars of other profiles are no longer offered, so they are no longer chosen
+    const hidden = new Set(
+      this.calendars()
+        .filter((c) => c.assignedTo)
+        .map((c) => c.id),
+    );
+    this.calendarIds.update((ids) => ids.filter((id) => !hidden.has(id)));
   }
 
   protected onBirthday(value: DatePickerValue) {
@@ -84,6 +106,7 @@ export class ProfileFormComponent {
       icon: this.icon(),
       color: this.color(),
       birthDate: this.birthDate() || null,
+      multiple: this.multiple(),
       calendarIds: this.calendarIds(),
     });
   }

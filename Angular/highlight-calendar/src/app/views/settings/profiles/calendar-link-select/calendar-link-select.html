@@ -28,6 +28,9 @@
           @if (cal.account) {
             <span class="account">{{ cal.account }}</span>
           }
+          @if (cal.assignedTo) {
+            <span class="account">Linked to {{ cal.assignedTo }}</span>
+          }
         </span>
         @if (selectedIds().includes(cal.id)) {
           <span class="chip" [style.background]="color()" aria-hidden="true"></span>

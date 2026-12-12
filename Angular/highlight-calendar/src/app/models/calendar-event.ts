@@ -10,7 +10,7 @@ export interface CalendarEvent {
   description?: string | null;
   /** The colors of every profile the event is for, in order. Two or more are shown split; empty when it has none. */
   colors?: string[];
-  /** Who a local event is for, first one sets its color. Empty for events on a calendar (see profile_id). */
+  /** Who the event was made for, in order. Empty for events pulled from a calendar (see profile_id). */
   profile_ids?: number[];
   /** Row id of the synced calendar the event lives on; null for local-only events. */
   synced_calendar_id?: number | null;
@@ -38,7 +38,7 @@ export interface NewEventInput {
   color?: string;
   /** Row ids of the calendars to create the event on (and send to their providers). Omit for a local event. */
   synced_calendar_ids?: number[];
-  /** Who a local event is for, in order: the first one's color is used. Ignored when it is put on a calendar. */
+  /** Who the event is for, in order. Their colors are used, so a family event stays in the family's color. */
   profile_ids?: number[];
 }
 
