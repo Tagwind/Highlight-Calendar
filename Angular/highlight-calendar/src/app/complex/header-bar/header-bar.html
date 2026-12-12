@@ -10,25 +10,7 @@
   </div>
 
   <div class="right-group">
-    <hl-drop-down fitLargest [options]="viewOptions" [value]="state.view()" (valueChange)="onViewChange($event)" />
-    <hl-drop-down
-      multiple
-      fixedLabel="Filter"
-      emptyText="No profiles yet"
-      [panelMinWidth]="240"
-      [options]="profileOptions()"
-      [optionTemplate]="profileRow"
-      [value]="visibleProfileIds()"
-      (valueChange)="onFilterChange($event)"
-    />
-    <hl-button icon="chevron-left" (click)="state.step(-1)" />
-    <hl-date-label [mode]="state.view()" [value]="state.date()" (valueChange)="state.pick($event)" />
-    <hl-button icon="chevron-right" (click)="state.step(1)" />
+    <ng-container [ngTemplateOutlet]="slot.template()" />
     <div class="calendar-avatar"></div>
   </div>
 </div>
-
-<ng-template #profileRow let-opt let-selected="selected">
-  <span class="filter-row__name">{{ opt.label }}</span>
-  <hl-toggle inert [checked]="selected" />
-</ng-template>

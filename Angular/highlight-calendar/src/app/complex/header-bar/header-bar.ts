@@ -1,42 +1,26 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { AppSettingsService } from '../../services/app-settings.service';
+import { HeaderSlot } from '../../services/header-slot.service';
 import { WeatherService } from '../../services/weather.service';
-import { CalendarState, ViewMode } from '../../services/calendar-state';
-import { DropDown, DropDownOption, Button, Toggle } from '../../base-components';
-import { ProfileFilter } from '../../services/profile-filter.service';
-import { ProfileService } from '../../services/profile.service';
-import { DateLabel } from '../date-label/date-label';
 import { timeFormatter } from '../../utils/time-utils';
 
 @Component({
   selector: 'hl-header-bar',
-  imports: [DropDown, Button, DateLabel, Toggle],
+  imports: [NgTemplateOutlet],
   templateUrl: './header-bar.html',
   styleUrl: './header-bar.scss',
 })
 export class HeaderBar {
-  protected state = inject(CalendarState);
   protected settings = inject(AppSettingsService);
   protected weather = inject(WeatherService);
-  private profiles = inject(ProfileService);
-  private filter = inject(ProfileFilter);
+  /** Whatever the current page puts in the controls spot (the calendar's view, filter and date). */
+  protected slot = inject(HeaderSlot);
 
   private now = signal(new Date());
   private formatter = computed(() => timeFormatter(this.settings.effectiveTimeZone(), this.settings.timeFormat()));
   /** The clock text, in the zone and 12/24-hour style chosen in Settings. */
   protected time = computed(() => this.formatter().format(this.now()));
-
-  protected viewOptions: DropDownOption[] = [
-    { value: 'month', label: 'Month' },
-    { value: 'week', label: 'Week' },
-    { value: 'day', label: 'Day' },
-  ];
-
-  /** One row per profile in the Filter list. */
-  protected profileOptions = computed<DropDownOption[]>(() =>
-    this.profiles.profiles.value().map((p) => ({ value: String(p.id), label: p.name })),
-  );
-  protected visibleProfileIds = computed(() => this.filter.visibleIds().map(String));
 
   constructor() {
     let timer: ReturnType<typeof setTimeout>;
@@ -47,17 +31,5 @@ export class HeaderBar {
     };
     tick();
     inject(DestroyRef).onDestroy(() => clearTimeout(timer));
-  }
-
-  protected onFilterChange(v: string | string[] | null) {
-    if (!Array.isArray(v)) return;
-    this.filter.showOnly(
-      new Set(v.map(Number)),
-      this.profiles.profiles.value().map((p) => p.id),
-    );
-  }
-
-  protected onViewChange(v: string | string[] | null) {
-    if (typeof v === 'string') this.state.setView(v as ViewMode);
   }
 }

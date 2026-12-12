@@ -8,13 +8,15 @@ import {
   linkedSignal,
   resource,
   signal,
+  TemplateRef,
   viewChild,
 } from '@angular/core';
 import { CalendarState } from '../../services/calendar-state';
+import { HeaderSlot } from '../../services/header-slot.service';
 import { ProfileFilter } from '../../services/profile-filter.service';
 import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
-import { DayCard, EventFormDialog } from '../../complex';
+import { CalendarHeader, DayCard, EventFormDialog } from '../../complex';
 import { FloatingActionButton } from '../../base-components';
 
 const HOUR_HEIGHT = 60; // px, must match .time-slot height in the SCSS
@@ -30,7 +32,7 @@ const PHONE_QUERY = '(max-width: 600px)'; // at or below this width the month gr
 
 @Component({
   selector: 'hl-calendar',
-  imports: [DayCard, EventFormDialog, FloatingActionButton],
+  imports: [CalendarHeader, DayCard, EventFormDialog, FloatingActionButton],
   templateUrl: './calendar.html',
   styleUrl: './calendar.scss',
 })
@@ -131,7 +133,16 @@ export class Calendar {
   private filter = inject(ProfileFilter);
   private visibleEvents = computed(() => this.events().filter((ev) => this.filter.isEventVisible(ev)));
 
+  // The calendar's controls live in this view's template but are drawn in the header bar, in the controls spot
+  private headerControls = viewChild<TemplateRef<unknown>>('headerControls');
+  private headerSlot = inject(HeaderSlot);
+
   constructor() {
+    effect((onCleanup) => {
+      const template = this.headerControls();
+      if (template) onCleanup(this.headerSlot.show(template));
+    });
+
     // Kiosk auto-refresh, same 1-minute cadence as the original
     const timer = setInterval(() => this.eventsRes.reload(), 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));

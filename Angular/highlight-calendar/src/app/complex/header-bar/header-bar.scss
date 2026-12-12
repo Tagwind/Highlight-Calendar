@@ -16,22 +16,9 @@
   min-width: 0; /* if the header gets tight, this side gives way, not the controls */
 }
 
-/* The controls keep their natural width. The drop-downs are width: 100% by default, which in a flex row made
-   them squeeze each other (and cut "Month" short) once the Filter was added. */
+/* The page's controls (see HeaderSlot) and the avatar keep their natural width */
 .right-group > * {
   flex: 0 0 auto;
-}
-
-.right-group hl-drop-down {
-  width: auto;
-}
-
-.filter-row__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .weather-credit {

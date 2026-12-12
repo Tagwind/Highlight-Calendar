@@ -1,0 +1,23 @@
+:host {
+  display: flex;
+  align-items: center;
+  gap: 1rem; /* spacing between items */
+}
+
+/* The controls keep their natural width. The drop-downs are width: 100% by default, which in a flex row made
+   them squeeze each other (and cut "Month" short) once the Filter was added. */
+:host > * {
+  flex: 0 0 auto;
+}
+
+hl-drop-down {
+  width: auto;
+}
+
+.filter-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
