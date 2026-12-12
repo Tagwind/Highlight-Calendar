@@ -16,7 +16,7 @@
     (click)="toggle()"
     (keydown)="onTriggerKeydown($event)"
   >
-    <span class="hl-drop-down__label-wrap">
+    <span class="hl-drop-down__label-wrap" [class.hl-drop-down__label-wrap--fit]="fitLargest() && !fixedLabel()">
       <span class="hl-drop-down__label" [class.hl-drop-down__label--placeholder]="!fixedLabel() && !label()">
         @if (!fixedLabel() && triggerIcon(); as icon) {
           <span class="hl-drop-down__trigger-icon">{{ icon }}</span>

@@ -70,6 +70,11 @@
   display: grid;
 }
 
+/* With fitLargest the trigger must never be squeezed below its longest option, whatever the layout around it does */
+.hl-drop-down__label-wrap--fit {
+  min-width: max-content;
+}
+
 .hl-drop-down__sizer {
   grid-area: 1 / 1;
   visibility: hidden;
