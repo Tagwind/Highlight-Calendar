@@ -1,1 +1,0 @@
-import{Dt as rc,Z as Xv,bt as nc,jt as tI}from"./main-H255N2B7.js";var o=class e{static ɵfac=function(t){return new(t||e)};static ɵcmp=Xv({type:e,selectors:[[`hl-lists`]],decls:2,vars:0,template:function(t,m){t&1&&(nc(0,`p`),tI(1,`lists works!`),rc())},encapsulation:2})};export{o as Lists};

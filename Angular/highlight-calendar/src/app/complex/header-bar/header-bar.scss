@@ -12,6 +12,70 @@
   gap: 1rem; /* spacing between items */
 }
 
+.left-group {
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+/* The title fades from the text color into the accent color, so it follows the theme */
+.calendar-name {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  background: linear-gradient(90deg, var(--text-primary) 20%, var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* A thin rule separates the clock from the title */
+.calendar-time {
+  padding-left: 1.5rem;
+  border-left: 1px solid var(--border-subtle);
+  font-size: 1.5rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+}
+
+.calendar-weather {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 1rem 0.4rem 0.75rem;
+  font-size: 1rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.weather-emoji {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.weather-temp {
+  font-weight: 600;
+}
+
+.weather-desc {
+  color: var(--text-secondary);
+}
+
+@media (max-width: 600px) {
+  .calendar-name {
+    font-size: 1.5rem;
+  }
+
+  .calendar-time {
+    padding-left: 1rem;
+    font-size: 1.15rem;
+  }
+}
+
 .weather-credit {
   font-size: 0.7rem;
   color: var(--text-secondary);

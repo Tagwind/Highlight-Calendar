@@ -1,0 +1,1 @@
+import{H as Kv,Z as XE,kt as tc,vt as nc}from"./main-5RM54ZAM.js";var o=class e{static ɵfac=function(t){return new(t||e)};static ɵcmp=Kv({type:e,selectors:[[`hl-lists`]],decls:2,vars:0,template:function(t,m){t&1&&(tc(0,`p`),XE(1,`lists works!`),nc())},encapsulation:2})};export{o as Lists};

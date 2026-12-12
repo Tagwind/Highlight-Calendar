@@ -1,1 +1,0 @@
-import{Dt as rc,Z as Xv,bt as nc,jt as tI}from"./main-H255N2B7.js";var i=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Xv({type:t,selectors:[[`hl-home`]],decls:2,vars:0,template:function(e,r){e&1&&(nc(0,`p`),tI(1,`home works!`),rc())},encapsulation:2})};export{i as Home};

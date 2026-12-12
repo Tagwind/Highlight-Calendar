@@ -1,0 +1,1 @@
+import{H as Kv,Z as XE,kt as tc,vt as nc}from"./main-5RM54ZAM.js";var r=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Kv({type:t,selectors:[[`hl-word-game`]],decls:2,vars:0,template:function(e,s){e&1&&(tc(0,`p`),XE(1,`word-game works!`),nc())},encapsulation:2})};export{r as WordGame};

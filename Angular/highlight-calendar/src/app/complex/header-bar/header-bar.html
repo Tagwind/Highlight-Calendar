@@ -4,7 +4,9 @@
     <div class="calendar-time">{{ time() }}</div>
     @if (weather.current(); as w) {
       <div class="calendar-weather" [attr.title]="w.city">
-        <span aria-hidden="true">{{ w.emoji }}</span> {{ w.temperature }}{{ w.unit }} {{ w.description }}
+        <span class="weather-emoji" aria-hidden="true">{{ w.emoji }}</span>
+        <span class="weather-temp">{{ w.temperature }}{{ w.unit }}</span>
+        <span class="weather-desc">{{ w.description }}</span>
       </div>
     }
   </div>
