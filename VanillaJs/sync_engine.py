@@ -6,8 +6,12 @@ Per account, a run does:
   2. PULL each enabled calendar. Rows that still have dirty=1 are never overwritten,
      so a local edit that failed to push isn't lost to the next pull.
 
-Conflict policy: local edits win. If the remote copy changed since our last pull
-(etag mismatch) we re-send our version without If-Match and report the conflict.
+Conflict policy: the later change wins. If the remote copy changed since our last pull
+(etag mismatch) we compare the provider's "updated" time with the time of our local edit
+(updated_at, which a pending row only gets from a local edit). If the remote change is newer
+we keep it and discard the local edit, otherwise we re-send our version without If-Match.
+Either way the conflict is reported. This compares whole events, not single fields, and
+depends on this device's clock being roughly right.
 Only the fields we own (title, description, start, end) are overwritten remotely.
 If an event was deleted remotely but edited locally, the edit recreates it.
 """
@@ -117,6 +121,51 @@ def writable_calendar(db, account_id, remote_calendar_id, queue_ok=False):
 # Push: local -> provider
 # ---------------------------------------------------------------------------
 
+class _RemoteWon(Exception):
+    """Raised by _push_upsert when the remote copy is newer than the local edit."""
+    def __init__(self, remote):
+        super().__init__("remote copy is newer")
+        self.remote = remote
+
+
+def _parse_ts(value):
+    """Local times are SQLite 'YYYY-MM-DD HH:MM:SS' (UTC), the provider's are RFC 3339."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00").replace(" ", "T"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _remote_if_newer(provider, access_token, row):
+    """The current remote copy if it was changed after our local edit, else None.
+    Any doubt (can't fetch it, missing timestamps) counts as None, so the local edit wins."""
+    try:
+        remote = provider.get_event(access_token, row["remote_calendar_id"], row["remote_event_id"])
+    except Exception as e:
+        logger.info("Could not fetch event %s to compare edit times: %s", row["id"], e)
+        return None
+    if not remote or remote.get("cancelled"):
+        return None
+    remote_ts, local_ts = _parse_ts(remote.get("updated")), _parse_ts(row["updated_at"])
+    if remote_ts and local_ts and remote_ts > local_ts:
+        return remote
+    return None
+
+
+def _apply_remote(db, row_id, remote):
+    """Replace the local copy with the remote one and clear the pending change."""
+    db.execute(
+        """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
+                  remote_etag=?, remote_updated=?, dirty=0, sync_error=NULL,
+                  updated_at=datetime('now') WHERE id=?""",
+        (remote["title"], remote.get("description"), remote["start"], remote["end"],
+         int(remote.get("all_day", False)), remote.get("etag"), remote.get("updated"), row_id),
+    )
+
+
 def _payload(row):
     return {"title": row["title"], "description": row["description"],
             "start": row["start_time"], "end": row["end_time"], "all_day": bool(row["all_day"])}
@@ -158,10 +207,14 @@ def push_pending(db, provider, access_token, account):
             if row["deleted"]:
                 provider.delete_event(access_token, cal_id, remote_id)
                 db.execute("DELETE FROM events WHERE id=?", (row["id"],))
+                result["pushed"] += 1
             else:
-                remote = _push_upsert(provider, access_token, row, result)
-                _mark_synced(db, row["id"], remote)
-            result["pushed"] += 1
+                try:
+                    remote = _push_upsert(provider, access_token, row, result)
+                    _mark_synced(db, row["id"], remote)
+                    result["pushed"] += 1
+                except _RemoteWon as won:  # edited later at the provider: keep that version
+                    _apply_remote(db, row["id"], won.remote)
         except PermissionDeniedError as e:
             # Every remaining row would fail the same way — stop and tell the user why.
             msg = RECONNECT_MESSAGE if "insufficient" in str(e).lower() else str(e)
@@ -194,6 +247,10 @@ def _push_upsert(provider, access_token, row, result):
     try:
         return provider.update_event(access_token, cal_id, remote_id, payload, etag=row["remote_etag"])
     except ConflictError:
+        newer = _remote_if_newer(provider, access_token, row)
+        if newer is not None:
+            result["conflicts"].append({"event_id": row["id"], "title": row["title"], "resolved": "remote"})
+            raise _RemoteWon(newer)
         result["conflicts"].append({"event_id": row["id"], "title": row["title"], "resolved": "local"})
         return provider.update_event(access_token, cal_id, remote_id, payload, etag=None)
     except NotFoundError:

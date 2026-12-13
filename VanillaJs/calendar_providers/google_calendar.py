@@ -178,6 +178,12 @@ class GoogleCalendarProvider(CalendarProvider):
         _raise_for(resp)
         return _normalize(resp.json())
 
+    def get_event(self, access_token, calendar_id, event_id):
+        resp = requests.get(_events_url(calendar_id, event_id),
+                            headers=self._headers(access_token), timeout=30)
+        _raise_for(resp)
+        return _normalize(resp.json())
+
     def delete_event(self, access_token, calendar_id, event_id):
         resp = requests.delete(_events_url(calendar_id, event_id),
                                headers=self._headers(access_token), timeout=30)

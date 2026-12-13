@@ -251,7 +251,7 @@ def _remove_copy(db, g):
     if _is_held(g) and g["sync_direction"] != "two_way":
         db.execute("DELETE FROM events WHERE id=?", (g["id"],))
         return False
-    db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL WHERE id=?", (g["id"],))
+    db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL, updated_at=datetime('now') WHERE id=?", (g["id"],))
     return True
 
 

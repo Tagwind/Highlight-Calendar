@@ -95,6 +95,12 @@ class CalendarProvider(ABC):
         Raises NotFoundError if it no longer exists."""
         raise NotImplementedError
 
+    def get_event(self, access_token: str, calendar_id: str, event_id: str) -> dict:
+        """Fetch one event in the same normalized shape as list_events (including "updated").
+        Used to compare edit times when a push conflicts. Providers that don't implement it
+        keep the old behaviour of the local edit winning."""
+        raise NotImplementedError
+
     def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None:
         """Delete an event. An already-missing event counts as success."""
         raise NotImplementedError
