@@ -228,10 +228,19 @@ def _check_group_writable(db, group):
     return None
 
 
+def _auto_sync_enabled(db):
+    """The Settings auto-sync toggle. Defaults to on when the row is missing, like /api/settings/auto-sync."""
+    row = db.execute("SELECT value FROM app_settings WHERE key='auto_sync_enabled'").fetchone()
+    return row["value"] == "1" if row else True
+
+
 def _push_now(db, account_ids, event_ids):
     """Push these accounts' queued changes now and report how it went for `event_ids`.
-    Statuses: 'synced', 'pending' (queued; will retry), 'failed' (queued, with an error)."""
+    Statuses: 'synced', 'pending' (queued; will retry), 'failed' (queued, with an error).
+    With auto-sync off nothing is sent: changes stay queued (dirty=1) until a manual Sync."""
     db.commit()
+    if not _auto_sync_enabled(db):
+        return {"status": "pending", "error": None} if event_ids else {"status": "synced", "conflicts": []}
     conflicts = []
     for account_id in sorted(set(account_ids)):
         result = run_sync(account_id=account_id, push_only=True, wait=True)
@@ -320,6 +329,10 @@ def create_event():
 
     db = get_db()
     try:
+        # Auto-sync off means local only: ignore any chosen calendars and never touch the providers
+        forced_local = bool(ids) and not _auto_sync_enabled(db)
+        if forced_local:
+            ids = []
         cals, error = _resolve_calendars(db, ids)
         if error:
             return jsonify({"error": error[0]}), error[1]
@@ -341,7 +354,10 @@ def create_event():
             )
             _set_event_profiles(db, cur.lastrowid, profiles)
             db.commit()
-            return jsonify(_row_to_event(_get_event_row(db, cur.lastrowid))), 201
+            body = _row_to_event(_get_event_row(db, cur.lastrowid))
+            if forced_local:
+                body["sync"] = {"status": "local", "reason": "auto-sync is off"}
+            return jsonify(body), 201
 
         group_id = uuid.uuid4().hex
         new_ids = [_insert_synced(db, cals[cid], group_id, fields) for cid in ids]
@@ -393,6 +409,9 @@ def update_event(event_id):
         keep = current if wanted is None else wanted
         if message := _check_profiles(db, profiles):
             return jsonify({"error": message}), 400
+
+        if is_local and keep and not _auto_sync_enabled(db):
+            return jsonify({"error": "Auto-sync is off, so local events can't be put on a synced calendar"}), 409
 
         added, error = _resolve_calendars(db, [i for i in keep if i not in current])
         if error:
