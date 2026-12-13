@@ -8,10 +8,15 @@ Per account, a run does:
 
 Conflict policy: the later change wins. If the remote copy changed since our last pull
 (etag mismatch) we compare the provider's "updated" time with the time of our local edit
-(updated_at, which a pending row only gets from a local edit). If the remote change is newer
-we keep it and discard the local edit, otherwise we re-send our version without If-Match.
+(updated_at, which a pending row only gets from a local edit or delete). If the remote change
+is newer we keep it and discard the local edit, or restore the event if we were deleting it,
+otherwise we re-send our version without If-Match (or go ahead with the delete).
 Either way the conflict is reported. This compares whole events, not single fields, and
 depends on this device's clock being roughly right.
+Copies of one event on several calendars share a group_id. When one copy changes at its provider,
+the new title/description/start/end are copied onto the other copies and queued for pushing,
+so every calendar on the event ends up the same. If a sibling was also changed, the later change
+wins. Only rows and the normalized event dict are used, so this works for any provider.
 Only the fields we own (title, description, start, end) are overwritten remotely.
 If an event was deleted remotely but edited locally, the edit recreates it.
 """
@@ -149,6 +154,8 @@ def _remote_if_newer(provider, access_token, row):
         return None
     if not remote or remote.get("cancelled"):
         return None
+    if row["remote_etag"] and remote.get("etag") == row["remote_etag"]:
+        return None  # unchanged since our last sync
     remote_ts, local_ts = _parse_ts(remote.get("updated")), _parse_ts(row["updated_at"])
     if remote_ts and local_ts and remote_ts > local_ts:
         return remote
@@ -156,14 +163,68 @@ def _remote_if_newer(provider, access_token, row):
 
 
 def _apply_remote(db, row_id, remote):
-    """Replace the local copy with the remote one and clear the pending change."""
+    """Replace the local copy with the remote one and clear the pending change (a pending delete too)."""
     db.execute(
         """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
-                  remote_etag=?, remote_updated=?, dirty=0, sync_error=NULL,
+                  remote_etag=?, remote_updated=?, dirty=0, deleted=0, sync_error=NULL,
                   updated_at=datetime('now') WHERE id=?""",
         (remote["title"], remote.get("description"), remote["start"], remote["end"],
          int(remote.get("all_day", False)), remote.get("etag"), remote.get("updated"), row_id),
     )
+
+
+def _when(value, all_day):
+    """A start/end in a form that compares equal for the same moment, whatever offset it was written in."""
+    if not value:
+        return None
+    if all_day or len(str(value)) == 10:
+        return str(value)[:10]
+    dt = _parse_ts(value)
+    return dt.astimezone(timezone.utc).isoformat() if dt else str(value)
+
+
+def _content_key(title, description, start, end, all_day):
+    all_day = bool(all_day)
+    return ((title or "").strip(), (description or "").strip(),
+            _when(start, all_day), _when(end, all_day), all_day)
+
+
+def _propagate_to_siblings(db, source_id, group_id, remote, shared):
+    """One copy of a grouped event changed at its provider: copy its content onto the other copies
+    and queue them for pushing. A sibling with its own pending change made after this one keeps it.
+    Only copies that can be pushed (two-way accounts, writable calendars) or are still held back
+    for two-way sync are touched. `shared` collects {"count", "accounts"} for the caller."""
+    changed_at = _parse_ts(remote.get("updated")) or datetime.now(timezone.utc)
+    stamp = changed_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    key = _content_key(remote["title"], remote.get("description"), remote["start"], remote["end"],
+                       remote.get("all_day"))
+    siblings = db.execute(
+        """SELECT e.id, e.account_id, e.dirty, e.updated_at, e.title, e.description, e.start_time,
+                  e.end_time, e.all_day, a.sync_direction
+           FROM events e
+           JOIN calendar_accounts a ON a.id = e.account_id
+           LEFT JOIN synced_calendars sc ON sc.account_id = e.account_id AND sc.calendar_id = e.remote_calendar_id
+           WHERE e.group_id=? AND e.id!=? AND e.deleted=0
+                 AND (a.sync_direction='two_way' OR (e.dirty=1 AND e.remote_etag IS NULL))
+                 AND (sc.access_role IS NULL OR sc.access_role IN ('owner', 'writer'))""",
+        (group_id, source_id),
+    ).fetchall()
+    for sib in siblings:
+        if _content_key(sib["title"], sib["description"], sib["start_time"], sib["end_time"],
+                        sib["all_day"]) == key:
+            continue
+        pending_at = _parse_ts(sib["updated_at"]) if sib["dirty"] else None
+        if pending_at and pending_at >= changed_at:
+            continue  # it has its own, later change
+        db.execute(
+            """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
+                      dirty=1, sync_error=NULL, updated_at=? WHERE id=?""",
+            (remote["title"], remote.get("description"), remote["start"], remote["end"],
+             int(bool(remote.get("all_day"))), stamp, sib["id"]),
+        )
+        shared["count"] += 1
+        if sib["sync_direction"] == "two_way":
+            shared["accounts"].add(sib["account_id"])
 
 
 def _payload(row):
@@ -179,10 +240,12 @@ def _mark_synced(db, row_id, remote):
     )
 
 
-def push_pending(db, provider, access_token, account):
+def push_pending(db, provider, access_token, account, shared=None):
     """Send every dirty row of `account` to the provider.
     Returns {"pushed": int, "conflicts": [...], "errors": [...]}."""
     result = {"pushed": 0, "conflicts": [], "errors": []}
+    if shared is None:
+        shared = {"count": 0, "accounts": set()}
 
     rows = db.execute(
         """SELECT e.* FROM events e
@@ -205,9 +268,14 @@ def push_pending(db, provider, access_token, account):
         cal_id, remote_id = row["remote_calendar_id"], row["remote_event_id"]
         try:
             if row["deleted"]:
-                provider.delete_event(access_token, cal_id, remote_id)
-                db.execute("DELETE FROM events WHERE id=?", (row["id"],))
-                result["pushed"] += 1
+                newer = _remote_if_newer(provider, access_token, row)
+                if newer is not None:  # edited at the provider after we deleted it here: bring it back
+                    result["conflicts"].append({"event_id": row["id"], "title": row["title"], "resolved": "remote"})
+                    _apply_remote(db, row["id"], newer)
+                else:
+                    provider.delete_event(access_token, cal_id, remote_id)
+                    db.execute("DELETE FROM events WHERE id=?", (row["id"],))
+                    result["pushed"] += 1
             else:
                 try:
                     remote = _push_upsert(provider, access_token, row, result)
@@ -215,6 +283,8 @@ def push_pending(db, provider, access_token, account):
                     result["pushed"] += 1
                 except _RemoteWon as won:  # edited later at the provider: keep that version
                     _apply_remote(db, row["id"], won.remote)
+                    if row["group_id"]:
+                        _propagate_to_siblings(db, row["id"], row["group_id"], won.remote, shared)
         except PermissionDeniedError as e:
             # Every remaining row would fail the same way — stop and tell the user why.
             msg = RECONNECT_MESSAGE if "insufficient" in str(e).lower() else str(e)
@@ -261,7 +331,9 @@ def _push_upsert(provider, access_token, row, result):
 # Pull: provider -> local
 # ---------------------------------------------------------------------------
 
-def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max):
+def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max, shared=None):
+    if shared is None:
+        shared = {"count": 0, "accounts": set()}
     events = provider.list_events(access_token, cal["calendar_id"], time_min, time_max)
 
     seen = set()
@@ -269,6 +341,11 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max)
         if ev.get("cancelled"):
             continue
         seen.add(ev["event_id"])
+        before = db.execute(
+            """SELECT id, group_id, dirty, deleted, title, description, start_time, end_time, all_day
+               FROM events WHERE account_id=? AND remote_calendar_id=? AND remote_event_id=?""",
+            (account["id"], cal["calendar_id"], ev["event_id"]),
+        ).fetchone()
         # WHERE events.dirty = 0: never clobber a local edit that hasn't been pushed yet.
         db.execute(
             """INSERT INTO events
@@ -285,6 +362,13 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max)
              account["provider"], account["id"], cal["calendar_id"], ev["event_id"], cal["color"],
              ev.get("etag"), ev.get("updated")),
         )
+        # A copy of a grouped event changed at the provider: share it with the other copies
+        if before and before["group_id"] and not before["dirty"] and not before["deleted"]:
+            was = _content_key(before["title"], before["description"], before["start_time"],
+                               before["end_time"], before["all_day"])
+            now = _content_key(ev["title"], ev.get("description"), ev["start"], ev["end"], ev.get("all_day"))
+            if was != now:
+                _propagate_to_siblings(db, before["id"], before["group_id"], ev, shared)
 
     # Events deleted remotely just stop appearing. Remove local copies that start well inside
     # the synced window (a day of margin at each edge) and weren't returned. Skip rows with
@@ -326,7 +410,9 @@ def _run_sync(provider_key=None, account_id=None, push_only=False):
         query += " WHERE " + " AND ".join(conditions)
     accounts = db.execute(query, args).fetchall()
 
-    out = {"imported": 0, "pushed": 0, "removed": 0, "conflicts": [], "errors": []}
+    out = {"imported": 0, "pushed": 0, "removed": 0, "shared": 0, "conflicts": [], "errors": []}
+    shared = {"count": 0, "accounts": set()}  # changes copied onto sibling copies during this run
+    tokens = {}
     # Look back rather than using the exact current instant — otherwise an event that
     # already ended earlier today gets excluded by the provider's timeMin filter.
     time_min = (datetime.now(timezone.utc) - timedelta(days=SYNC_LOOKBACK_DAYS)).isoformat()
@@ -340,6 +426,7 @@ def _run_sync(provider_key=None, account_id=None, push_only=False):
             logger.warning("Sync: token refresh failed for %s: %s", account["email"], e)
             out["errors"].append(str(e))
             continue
+        tokens[account["id"]] = access_token
 
         if account["sync_direction"] == "two_way" and provider.supports_write:
             try:
@@ -348,7 +435,7 @@ def _run_sync(provider_key=None, account_id=None, push_only=False):
                     "AND access_role IS NULL", (account["id"],)).fetchone()
                 if unknown_role:
                     _refresh_roles(db, provider, account["id"], access_token)
-                pushed = push_pending(db, provider, access_token, account)
+                pushed = push_pending(db, provider, access_token, account, shared)
                 out["pushed"] += pushed["pushed"]
                 out["conflicts"] += pushed["conflicts"]
                 out["errors"] += pushed["errors"]
@@ -364,7 +451,7 @@ def _run_sync(provider_key=None, account_id=None, push_only=False):
         ).fetchall()
         for cal in calendars:
             try:
-                n, removed = _pull_calendar(db, provider, access_token, account, cal, time_min, time_max)
+                n, removed = _pull_calendar(db, provider, access_token, account, cal, time_min, time_max, shared)
                 out["imported"] += n
                 out["removed"] += removed
                 db.commit()
@@ -372,6 +459,21 @@ def _run_sync(provider_key=None, account_id=None, push_only=False):
                 db.rollback()
                 logger.warning("Sync: fetching events failed for calendar %s: %s", cal["calendar_id"], e)
                 out["errors"].append(f"{cal['calendar_id']}: {e}")
+
+    # Changes shared onto sibling copies are pushed now rather than waiting for the next run
+    for account in accounts:
+        if account["id"] not in shared["accounts"] or account["id"] not in tokens:
+            continue
+        provider = get_provider(account["provider"])
+        try:
+            pushed = push_pending(db, provider, tokens[account["id"]], account)
+            out["pushed"] += pushed["pushed"]
+            out["conflicts"] += pushed["conflicts"]
+            out["errors"] += pushed["errors"]
+        except Exception as e:
+            logger.warning("Sync: pushing shared changes failed for %s: %s", account["email"], e)
+            out["errors"].append(f"{account['email']}: {e}")
+    out["shared"] = shared["count"]
 
     db.close()
     logger.info("Sync complete: %(imported)d pulled, %(pushed)d pushed, %(removed)d removed, "

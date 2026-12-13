@@ -42,26 +42,29 @@
 
         <div class="row">
           <span class="label">Start</span>
-          <div class="control pair">
-            <hl-date-picker
-              ariaLabel="Start date"
-              placeholder="Start date"
-              [value]="startDate()"
-              (valueChange)="onStartDate($event)"
-            />
-            @if (!allDay()) {
+          <div class="control">
+            <div class="pair">
               <hl-date-picker
-                class="pair__time"
-                view="time"
-                ariaLabel="Start time"
-                placeholder="Start time"
-                [hourFormat]="settings.timeFormat()"
-                [stepMinute]="5"
-                [invalid]="!!timesError()"
-                [value]="startTimeValue()"
-                (valueChange)="onStartTime($event)"
+                class="pair__date"
+                ariaLabel="Start date"
+                placeholder="Start date"
+                [value]="startDate()"
+                (valueChange)="onStartDate($event)"
               />
-            }
+              @if (!allDay()) {
+                <hl-date-picker
+                  class="pair__time"
+                  view="time"
+                  ariaLabel="Start time"
+                  placeholder="Start time"
+                  [hourFormat]="settings.timeFormat()"
+                  [stepMinute]="5"
+                  [invalid]="!!timesError()"
+                  [value]="startTimeValue()"
+                  (valueChange)="onStartTime($event)"
+                />
+              }
+            </div>
           </div>
         </div>
 
