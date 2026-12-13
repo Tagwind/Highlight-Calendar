@@ -85,9 +85,13 @@ def valid_access_token(db, provider, account_row):
     return refreshed["access_token"]
 
 
-def writable_calendar(db, account_id, remote_calendar_id):
+def writable_calendar(db, account_id, remote_calendar_id, queue_ok=False):
     """(ok, reason) for whether events on this calendar may be created/edited/deleted
-    and pushed to the provider."""
+    and pushed to the provider.
+
+    queue_ok=True is for a change that only gets queued on this device: a new event, or one that has
+    never reached the provider. A pull-only account accepts those (they are held back until two-way
+    sync is switched on), so the direction and write-scope checks are skipped for it."""
     row = db.execute(
         """SELECT a.provider, a.sync_direction, a.scopes, sc.access_role, sc.sync_enabled
            FROM synced_calendars sc JOIN calendar_accounts a ON a.id = sc.account_id
@@ -96,12 +100,13 @@ def writable_calendar(db, account_id, remote_calendar_id):
     ).fetchone()
     if not row or not row["sync_enabled"]:
         return False, "Calendar is not synced"
-    if row["sync_direction"] != "two_way":
-        return False, "This account is pull-only. Enable two-way sync to edit its events"
+    two_way = row["sync_direction"] == "two_way"
+    if not two_way and not queue_ok:
+        return False, "This account is pull-only, so its imported events are read-only"
     provider = get_provider(row["provider"])
     if not provider.supports_write:
         return False, f"{row['provider']} does not support editing yet"
-    if provider.has_write_scope(row["scopes"]) is False:
+    if two_way and provider.has_write_scope(row["scopes"]) is False:
         return False, RECONNECT_MESSAGE
     if row["access_role"] is not None and row["access_role"] not in WRITABLE_ROLES:
         return False, "This calendar is read-only"

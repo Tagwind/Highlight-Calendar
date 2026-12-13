@@ -36,9 +36,12 @@ def _calendar_ids_of(row):
 def _row_to_event(row):
     colors = list(dict.fromkeys(row["profile_colors"].split(","))) if row["profile_colors"] else []
     synced = row["account_id"] is not None
+    # Made here on a pull-only account and held back until two-way sync is switched on
+    held = synced and _is_held(row) and row["sync_direction"] != "two_way"
+    # Pull-only accounts are read-only, except for the events that are held back
     editable = (not synced) or (
-        row["sync_direction"] == "two_way"
-        and row["access_role"] in (None, *WRITABLE_ROLES)
+        row["access_role"] in (None, *WRITABLE_ROLES)
+        and (row["sync_direction"] == "two_way" or held)
     )
     return {
         "id": row["id"],
@@ -65,6 +68,7 @@ def _row_to_event(row):
         "calendar_ids": _calendar_ids_of(row),
         "editable": editable,
         "sync_pending": bool(row["dirty"]),
+        "sync_held": held,
         "sync_error": row["sync_error"],
     }
 
@@ -99,6 +103,11 @@ EVENT_SELECT = """
     LEFT JOIN profile_calendars pc ON pc.synced_calendar_id = sc.id
     LEFT JOIN profiles p ON p.id = pc.profile_id
 """
+
+
+def _is_held(row):
+    """A copy the provider has never seen: created here and still waiting for its first push."""
+    return bool(row["dirty"]) and row["remote_etag"] is None and not row["deleted"]
 
 
 def _get_event_row(db, event_id):
@@ -191,7 +200,8 @@ def _resolve_calendars(db, ids):
         ).fetchone()
         if not cal:
             return None, (f"Unknown calendar {cid}", 404)
-        ok, reason = writable_calendar(db, cal["account_id"], cal["calendar_id"])
+        # queue_ok: a pull-only account accepts new events, held back until two-way sync is switched on
+        ok, reason = writable_calendar(db, cal["account_id"], cal["calendar_id"], queue_ok=True)
         if not ok:
             return None, (f"{cal['summary'] or cal['calendar_id']}: {reason}", 403)
         found[cid] = cal
@@ -222,7 +232,7 @@ def _check_group_writable(db, group):
     """(error response) if any copy sits on a calendar that can't be changed, else None."""
     for g in group:
         if g["account_id"] is not None:
-            ok, reason = writable_calendar(db, g["account_id"], g["remote_calendar_id"])
+            ok, reason = writable_calendar(db, g["account_id"], g["remote_calendar_id"], queue_ok=_is_held(g))
             if not ok:
                 return jsonify({"error": reason}), 403
     return None
@@ -234,29 +244,48 @@ def _auto_sync_enabled(db):
     return row["value"] == "1" if row else True
 
 
+def _remove_copy(db, g):
+    """Delete one copy of an event. A copy the provider never saw (held back on a pull-only account)
+    is just dropped. Any other is tombstoned so the push deletes it at the provider.
+    Returns True when it was tombstoned."""
+    if _is_held(g) and g["sync_direction"] != "two_way":
+        db.execute("DELETE FROM events WHERE id=?", (g["id"],))
+        return False
+    db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL WHERE id=?", (g["id"],))
+    return True
+
+
 def _push_now(db, account_ids, event_ids):
     """Push these accounts' queued changes now and report how it went for `event_ids`.
-    Statuses: 'synced', 'pending' (queued; will retry), 'failed' (queued, with an error).
-    With auto-sync off nothing is sent: changes stay queued (dirty=1) until a manual Sync."""
+    Statuses: 'synced', 'pending' (queued; will retry), 'failed' (queued, with an error),
+    'held' (on a pull-only account: kept on this device until two-way sync is switched on).
+    Pull-only accounts are never pushed to. With auto-sync off nothing is sent: changes stay
+    queued (dirty=1) until a manual Sync."""
     db.commit()
-    if not _auto_sync_enabled(db):
-        return {"status": "pending", "error": None} if event_ids else {"status": "synced", "conflicts": []}
     conflicts = []
-    for account_id in sorted(set(account_ids)):
-        result = run_sync(account_id=account_id, push_only=True, wait=True)
-        conflicts += result.get("conflicts", [])
+    if _auto_sync_enabled(db):
+        for account_id in sorted(set(account_ids)):
+            direction = db.execute("SELECT sync_direction FROM calendar_accounts WHERE id=?", (account_id,)).fetchone()
+            if direction and direction["sync_direction"] == "two_way":
+                result = run_sync(account_id=account_id, push_only=True, wait=True)
+                conflicts += result.get("conflicts", [])
     if not event_ids:
         return {"status": "synced", "conflicts": conflicts}
     marks = ",".join("?" * len(event_ids))
     waiting = db.execute(
-        f"""SELECT e.dirty, e.sync_error, sc.summary FROM events e
+        f"""SELECT e.dirty, e.sync_error, sc.summary, a.sync_direction FROM events e
+            JOIN calendar_accounts a ON a.id = e.account_id
             LEFT JOIN synced_calendars sc ON sc.account_id = e.account_id AND sc.calendar_id = e.remote_calendar_id
             WHERE e.id IN ({marks}) AND e.dirty = 1""",
         event_ids,
     ).fetchall()
     if not waiting:
         return {"status": "synced", "conflicts": conflicts}
-    errors = [f"{r['summary'] or 'calendar'}: {r['sync_error']}" for r in waiting if r["sync_error"]]
+    live = [r for r in waiting if r["sync_direction"] == "two_way"]
+    if not live:
+        return {"status": "held", "error": None,
+                "reason": "Kept on this device until two-way sync is switched on for the account"}
+    errors = [f"{r['summary'] or 'calendar'}: {r['sync_error']}" for r in live if r["sync_error"]]
     if errors:
         return {"status": "failed", "error": "; ".join(errors)}
     return {"status": "pending", "error": None}
@@ -282,8 +311,11 @@ def list_events():
     # calendar: list it once (its first copy), its `colors` cover all of them.
     query = (
         EVENT_SELECT
-        + """ WHERE e.deleted = 0 AND (e.group_id IS NULL OR e.id =
-              (SELECT MIN(e6.id) FROM events e6 WHERE e6.group_id = e.group_id AND e6.deleted = 0))"""
+        + """ WHERE e.deleted = 0 AND (e.account_id IS NULL OR sc.sync_enabled = 1)
+              AND (e.group_id IS NULL OR e.id =
+              (SELECT MIN(e6.id) FROM events e6
+                 LEFT JOIN synced_calendars sc6 ON sc6.account_id = e6.account_id AND sc6.calendar_id = e6.remote_calendar_id
+               WHERE e6.group_id = e.group_id AND e6.deleted = 0 AND (e6.account_id IS NULL OR sc6.sync_enabled = 1)))"""
     )
     params = []
     if start and end:
@@ -451,8 +483,8 @@ def update_event(event_id):
             _set_event_profiles(db, new_id, profiles or [])
             touched, accounts = [], set()
             for g in group:  # tombstones: the push deletes them at the provider
-                db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL WHERE id=?", (g["id"],))
-                touched.append(g["id"])
+                if _remove_copy(db, g):
+                    touched.append(g["id"])
                 accounts.add(g["account_id"])
             sync = _push_now(db, accounts, touched)
             db.commit()
@@ -485,8 +517,10 @@ def update_event(event_id):
                         (*fields, group_id, g["id"]),
                     )
                     kept_rows.append(g["id"])
-                else:  # taken off this calendar: tombstone it, the push deletes it at the provider
-                    db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL WHERE id=?", (g["id"],))
+                else:  # taken off this calendar: dropped if it never left here, else tombstoned for the push
+                    if not _remove_copy(db, g):
+                        accounts.add(g["account_id"])
+                        continue
                 touched.append(g["id"])
                 accounts.add(g["account_id"])
             to_add = [i for i in keep if i not in current]
@@ -531,9 +565,9 @@ def delete_event(event_id):
         for g in group:
             if g["account_id"] is None:
                 db.execute("DELETE FROM events WHERE id=?", (g["id"],))
-            else:  # tombstone first, the row is removed once the provider confirms
-                db.execute("UPDATE events SET deleted=1, dirty=1, sync_error=NULL WHERE id=?", (g["id"],))
-                touched.append(g["id"])
+            else:  # tombstone first (the row goes once the provider confirms), or drop it if it never left here
+                if _remove_copy(db, g):
+                    touched.append(g["id"])
                 accounts.add(g["account_id"])
         sync = _push_now(db, accounts, touched)
         db.commit()

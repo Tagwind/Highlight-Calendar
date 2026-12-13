@@ -227,10 +227,17 @@ export class EventFormDialog {
   private choice(account: CalendarAccount, cal: SyncedCalendar): CalendarChoice {
     let reason: string | null = null;
     if (!cal.sync_enabled) reason = 'Syncing is switched off for this calendar';
-    else if (account.sync_direction !== 'two_way') reason = 'Pull-only account: turn on two-way sync in Settings';
-    else if (account.can_write === false) reason = 'Reconnect this account to allow editing';
+    else if (account.sync_direction === 'two_way' && account.can_write === false) reason = 'Reconnect this account to allow editing';
     else if (cal.access_role && !WRITABLE_ROLES.includes(cal.access_role)) reason = 'Read-only calendar';
-    return { id: cal.id, name: cal.summary || cal.calendar_id, account: account.email, writable: !reason, reason };
+    // A pull-only account still takes new events: they stay on this device until two-way sync is switched on
+    const held = account.sync_direction !== 'two_way';
+    return {
+      id: cal.id,
+      name: cal.summary || cal.calendar_id,
+      account: held ? `${account.email} · kept here until two-way sync` : account.email,
+      writable: !reason,
+      reason,
+    };
   }
 
   protected firstLetter(name: string) {

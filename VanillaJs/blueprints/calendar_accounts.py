@@ -146,10 +146,14 @@ def list_providers():
     return jsonify(list(PROVIDERS.keys()))
 
 
-def _remove_imported_events(db, account_id, remote_calendar_id):
-    """Switching a calendar off also clears the copies already imported from it."""
+def _remove_imported_events(db, account_id, remote_calendar_id, keep_pending=True):
+    """Switching a calendar off also clears the copies already imported from it. By default rows with
+    changes still waiting to be pushed (events held back for two-way sync, unpushed edits) are kept,
+    for when the calendar is switched back on. Pass keep_pending=False when the calendar itself is
+    being removed, since nothing could ever push them."""
+    extra = " AND dirty=0" if keep_pending else ""
     return db.execute(
-        "DELETE FROM events WHERE account_id=? AND remote_calendar_id=?",
+        "DELETE FROM events WHERE account_id=? AND remote_calendar_id=?" + extra,
         (account_id, remote_calendar_id),
     ).rowcount
 
@@ -217,19 +221,38 @@ def set_sync_direction(account_id):
     if direction not in ("pull", "two_way"):
         return jsonify({"error": "direction must be 'pull' or 'two_way'"}), 400
     db = get_db()
-    acc = db.execute("SELECT provider, scopes FROM calendar_accounts WHERE id=?", (account_id,)).fetchone()
+    acc = db.execute("SELECT provider, scopes, sync_direction FROM calendar_accounts WHERE id=?", (account_id,)).fetchone()
+    db.close()
     if not acc:
-        db.close()
         return jsonify({"error": "Unknown account"}), 404
     provider = get_provider(acc["provider"])
     if direction == "two_way" and not provider.supports_write:
-        db.close()
         return jsonify({"error": f"{acc['provider']} does not support two-way sync yet"}), 400
+
+    was = acc["sync_direction"]
+    if direction == "pull" and was == "two_way":
+        # Send what is queued while pushing is still allowed. Whatever fails stays queued.
+        run_sync(account_id=account_id, push_only=True, wait=True)
+
+    db = get_db()
     db.execute("UPDATE calendar_accounts SET sync_direction=? WHERE id=?", (direction, account_id))
     db.commit()
+    # Edits and deletes of events already at the provider that could not be pushed: they stay queued
+    # and only go out if the account is switched back to two-way
+    stranded = db.execute(
+        "SELECT COUNT(*) FROM events WHERE account_id=? AND dirty=1 AND (deleted=1 OR remote_etag IS NOT NULL)",
+        (account_id,),
+    ).fetchone()[0]
     db.close()
+
     needs_reconnect = direction == "two_way" and provider.has_write_scope(acc["scopes"]) is False
-    return jsonify({"ok": True, "direction": direction, "needs_reconnect": needs_reconnect})
+    body = {"ok": True, "direction": direction, "needs_reconnect": needs_reconnect}
+    if direction == "pull":
+        body["unsynced_changes"] = stranded
+    elif was != "two_way" and not needs_reconnect:
+        # Events made while this account was pull-only were held back: send them now
+        body["sync"] = run_sync(account_id=account_id, push_only=True, wait=True)
+    return jsonify(body)
 
 
 @calendar_bp.route("/api/calendar/sync", methods=["POST"])
@@ -263,7 +286,7 @@ def select_calendars(account_id):
             db.execute("UPDATE synced_calendars SET sync_enabled=1 WHERE id=?", (row["id"],))
             kept += 1
         else:
-            _remove_imported_events(db, account_id, row["calendar_id"])
+            _remove_imported_events(db, account_id, row["calendar_id"], keep_pending=False)
             db.execute("DELETE FROM synced_calendars WHERE id=?", (row["id"],))
             removed += 1
     db.commit()
