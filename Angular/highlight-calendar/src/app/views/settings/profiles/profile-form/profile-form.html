@@ -27,16 +27,19 @@
       }
     </div>
 
-    <div class="field">
-      <span class="label">Birthday</span>
-      <hl-date-picker
-        ariaLabel="Birthday"
-        placeholder="Select a date"
-        [value]="birthday()"
-        [maxDate]="maxBirthday"
-        (valueChange)="onBirthday($event)"
-      />
-    </div>
+    <!-- A group of people has no single birthday -->
+    @if (!multiple()) {
+      <div class="field">
+        <span class="label">Birthday</span>
+        <hl-date-picker
+          ariaLabel="Birthday"
+          placeholder="Select a date"
+          [value]="birthday()"
+          [maxDate]="maxBirthday"
+          (valueChange)="onBirthday($event)"
+        />
+      </div>
+    }
 
     <div class="field">
       <hl-toggle label="Multiple user profile" [checked]="multiple()" (checkedChange)="onMultiple($event)" />

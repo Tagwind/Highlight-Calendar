@@ -25,6 +25,8 @@ interface ProfileGroup {
   color: string;
   /** A multiple-user profile: it also has other profiles' calendars, but only the ones an event can go to. */
   multiple: boolean;
+  /** Some of the calendars it shares are listed under another chosen profile, so they aren't repeated here. */
+  coveredByOthers: boolean;
   calendars: CalendarChoice[];
 }
 
@@ -199,24 +201,27 @@ export class EventFormDialog {
     for (const account of this.accounts.value()) {
       for (const cal of account.calendars) byId.set(cal.id, { account, cal });
     }
-    return this.profiles()
-      .filter((p) => this.profileIds().includes(p.id))
-      .map((p) => {
-        // A multiple-user profile can send to its own calendars and the ones it shares from other profiles
-        const ids = p.is_multiple ? [...new Set([...p.calendar_ids, ...p.shared_calendar_ids])] : p.calendar_ids;
-        const choices = ids.flatMap((id) => {
-          const hit = byId.get(id);
-          return hit ? [this.choice(hit.account, hit.cal)] : [];
-        });
-        return {
-          id: p.id,
-          name: p.name,
-          color: p.color,
-          multiple: p.is_multiple,
-          // Only the calendars it can send to: listing read-only ones would just be clutter for a family
-          calendars: p.is_multiple ? choices.filter((c) => c.writable) : choices,
-        };
+    const chosen = this.profiles().filter((p) => this.profileIds().includes(p.id));
+    // A calendar is listed once, under the profile that owns it. A multiple-user profile adds the calendars it
+    // shares from other profiles only when no chosen profile already lists them.
+    const listed = new Set(chosen.flatMap((p) => p.calendar_ids));
+    return chosen.map((p) => {
+      const shared = p.is_multiple ? p.shared_calendar_ids.filter((id) => !listed.has(id)) : [];
+      shared.forEach((id) => listed.add(id));
+      const choices = [...p.calendar_ids, ...shared].flatMap((id) => {
+        const hit = byId.get(id);
+        return hit ? [this.choice(hit.account, hit.cal)] : [];
       });
+      return {
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        multiple: p.is_multiple,
+        coveredByOthers: p.is_multiple && shared.length < p.shared_calendar_ids.length,
+        // Only the calendars it can send to: listing read-only ones would just be clutter for a family
+        calendars: p.is_multiple ? choices.filter((c) => c.writable) : choices,
+      };
+    });
   });
 
   private choice(account: CalendarAccount, cal: SyncedCalendar): CalendarChoice {

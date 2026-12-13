@@ -178,7 +178,9 @@
                       <span class="calendar__meta">{{ c.reason ?? c.account }}</span>
                     </div>
                   } @empty {
-                    @if (g.multiple) {
+                    @if (g.coveredByOthers) {
+                      <p class="hint">{{ g.name }} also sends to the calendars listed with the other profiles.</p>
+                    } @else if (g.multiple) {
                       <p class="hint">{{ g.name }} has no calendars an event can be sent to.</p>
                     } @else {
                       <p class="hint">No calendars are linked to {{ g.name }}.</p>

@@ -1,9 +1,15 @@
 .hl-dialog {
+  --hl-dialog-max-height: 90vh;
+  --hl-dialog-border: 1.5px;
+  // The room inside the panel, after its border. A form that scrolls its own body should be no taller than
+  // this (max-height: var(--hl-dialog-content-max-height)), or the panel gets a second scrollbar of its own.
+  --hl-dialog-content-max-height: calc(var(--hl-dialog-max-height) - 2 * var(--hl-dialog-border));
+
   border: none;
   padding: 0;
   background: transparent;
   max-width: 90vw;
-  max-height: 90vh;
+  max-height: var(--hl-dialog-max-height);
 }
 
 .hl-dialog::backdrop {
@@ -13,12 +19,12 @@
 
 .hl-dialog__panel {
   background: var(--bg-surface);
-  border: 1.5px solid var(--border-subtle);
+  border: var(--hl-dialog-border) solid var(--border-subtle);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
   overflow: hidden;
   max-width: 90vw;
-  max-height: 90vh;
+  max-height: var(--hl-dialog-max-height);
   overflow-y: auto;
 }
 

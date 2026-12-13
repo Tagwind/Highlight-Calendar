@@ -24,6 +24,15 @@ html {
   margin: 0;
 }
 
+/* No scrollbars anywhere. Everything still scrolls (wheel, touch, keyboard), nothing draws a bar. */
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
 :root {
   /* COLORS */
   --bg-app: #f7f7f7;

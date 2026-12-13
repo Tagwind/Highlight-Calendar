@@ -105,7 +105,8 @@ export class ProfileFormComponent {
       name: this.name().trim(),
       icon: this.icon(),
       color: this.color(),
-      birthDate: this.birthDate() || null,
+      // A multiple-user profile has no birthday, so one entered before switching it on is not saved
+      birthDate: this.multiple() ? null : this.birthDate() || null,
       multiple: this.multiple(),
       calendarIds: this.calendarIds(),
     });
