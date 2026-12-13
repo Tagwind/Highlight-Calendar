@@ -112,16 +112,22 @@
 }
 
 /* ── Setting rows ───────────────────────────────────────────────────── */
-.setting-row {
+.setting-group {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 22px 0;
+  align-items: stretch;
+  flex-direction: column;
   border-bottom: 1px solid var(--border-subtle, #e0e0e0);
 }
 
-.setting-row:last-child {
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 0;
+}
+
+.setting-group:last-child {
   border-bottom: none;
 }
 
