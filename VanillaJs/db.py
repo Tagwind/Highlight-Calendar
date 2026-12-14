@@ -160,7 +160,9 @@ def init_db():
     _add_column(db, "events", "sync_error", "TEXT")
     _add_column(db, "events", "group_id", "TEXT")
     _add_column(db, "events", "series_id", "TEXT")
-    _add_column(db, "events", "occurrence", "TEXT")  # the occurrence's original local start, kept if it is moved
+    _add_column(db, "events", "occurrence", "TEXT")
+    _add_column(db, "events", "countdown", "INTEGER NOT NULL DEFAULT 0")  # shown in the header's countdown
+    _add_column(db, "event_series", "countdown", "INTEGER NOT NULL DEFAULT 0")  # the occurrence's original local start, kept if it is moved
     # Created after the migration so it works on old databases too.
     db.execute("CREATE INDEX IF NOT EXISTS idx_events_group ON events(group_id) WHERE group_id IS NOT NULL")
     db.execute("CREATE INDEX IF NOT EXISTS idx_events_dirty ON events(account_id) WHERE dirty = 1")

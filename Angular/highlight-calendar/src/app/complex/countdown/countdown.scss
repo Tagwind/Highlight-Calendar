@@ -1,0 +1,162 @@
+:host {
+  display: contents;
+}
+
+/* Matches the weather pill next to it */
+.countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 22rem;
+  padding: 0.4rem 1rem 0.4rem 0.75rem;
+  font-size: 1rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+
+  &__icon {
+    font-size: 1.25rem;
+    line-height: 1;
+  }
+
+  &__body {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    min-width: 0;
+    animation: countdown-in 0.4s ease;
+  }
+
+  &__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  &__time {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  &__dots {
+    display: inline-flex;
+    gap: 4px;
+    margin-left: 0.25rem;
+  }
+
+  &__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--border-subtle);
+    transition: background 0.3s;
+
+    &--active {
+      background: var(--accent);
+    }
+  }
+}
+
+@keyframes countdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* The "today is the day" pop-up */
+.today {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: min(22rem, 80vw);
+  padding: 2rem 2.5rem 1.75rem;
+  overflow: hidden;
+  text-align: center;
+
+  &__emoji {
+    font-size: 4rem;
+    line-height: 1;
+    animation: today-bounce 1.2s ease-in-out infinite;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 1.75rem;
+    background: linear-gradient(90deg, var(--text-primary) 20%, var(--accent));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  &__event {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    font-size: 1.1rem;
+
+    span {
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+    }
+  }
+
+  &__confetti {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* Each piece falls from the top at its own place and speed, using a few theme colors */
+  &__piece {
+    position: absolute;
+    top: -12px;
+    left: calc(var(--i) * 7.2%);
+    width: 8px;
+    height: 14px;
+    border-radius: 2px;
+    background: var(--accent);
+    opacity: 0;
+    animation: today-fall calc(2.2s + var(--i) * 0.13s) calc(var(--i) * 0.11s) ease-in infinite;
+
+    &:nth-child(3n) {
+      background: var(--danger);
+    }
+    &:nth-child(3n + 1) {
+      background: var(--text-secondary);
+    }
+  }
+}
+
+@keyframes today-bounce {
+  50% {
+    transform: translateY(-8px) rotate(-6deg);
+  }
+}
+
+@keyframes today-fall {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(26rem) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .countdown__body,
+  .today__emoji {
+    animation: none;
+  }
+  .today__confetti {
+    display: none;
+  }
+}

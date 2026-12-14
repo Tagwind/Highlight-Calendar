@@ -44,6 +44,8 @@ export interface CalendarEvent {
   series_id?: string | null;
   /** The rule a repeating event follows; null or missing for a single event. */
   recurrence?: Recurrence | null;
+  /** Shown in the header's countdown until the event ends. */
+  countdown?: boolean;
 }
 
 /** What an edit changes for an event that repeats: just this one, or every one in the series. */
@@ -68,11 +70,16 @@ export interface NewEventInput {
   profile_ids?: number[];
   /** Makes the event repeat. It is created as a run of events, a few months ahead and topped up over time. */
   recurrence?: Recurrence;
+  /** Show the event in the header's countdown until it ends. */
+  countdown?: boolean;
 }
 
 /** Body for PUT /api/events/<id>: only the fields to change. */
 export type EventUpdateInput = Partial<
-  Pick<NewEventInput, 'title' | 'start' | 'end' | 'all_day' | 'description' | 'synced_calendar_ids' | 'profile_ids'>
+  Pick<
+    NewEventInput,
+    'title' | 'start' | 'end' | 'all_day' | 'description' | 'synced_calendar_ids' | 'profile_ids' | 'countdown'
+  >
 > & {
   /** For an event that repeats. 'all' changes the title, description, time of day, calendars and profiles of all. */
   scope?: EditScope;

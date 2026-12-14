@@ -23,7 +23,7 @@ import {
   SyncedCalendar,
   Weekday,
 } from '../../models';
-import { AppSettingsService, ConfirmService, EventService, ProfileService } from '../../services';
+import { AppSettingsService, ConfirmService, CountdownService, EventService, ProfileService } from '../../services';
 import { isAllDay, parseEventDate, sameDay, stripTime, toISO } from '../../utils/date-utils';
 import { describeRecurrence, unitLabel, WEEKDAYS, weekdayOf } from '../../utils/recurrence';
 
@@ -151,6 +151,7 @@ export class EventFormDialog {
   protected readonly repeatUntil = signal<Date | null>(null);
   protected readonly repeatCount = signal('10');
   protected readonly countdown = signal(false);
+  private readonly countdowns = inject(CountdownService);
   protected readonly profileIds = signal<number[]>([]);
   protected readonly calendarIds = signal<number[]>([]);
   protected readonly description = signal('');
@@ -208,6 +209,7 @@ export class EventFormDialog {
 
   /** An existing event. All-day events store an exclusive end day, so the form shows the day before it. */
   private fill(ev: CalendarEvent) {
+    this.countdown.set(!!ev.countdown);
     const allDay = isAllDay(ev);
     const start = parseEventDate(ev.start);
     const end = parseEventDate(ev.end);
@@ -477,12 +479,26 @@ export class EventFormDialog {
 
     if (this.allDay()) {
       // The end day is exclusive in the API, while the form's end date is the last day of the event
-      return { title, description, all_day: true, start: toISO(startDate), end: toISO(addDays(endDate, 1)) };
+      return {
+        title,
+        description,
+        all_day: true,
+        start: toISO(startDate),
+        end: toISO(addDays(endDate, 1)),
+        countdown: this.countdown(),
+      };
     }
     const start = combine(startDate, this.startTime());
     const end = combine(endDate, this.endTime());
     if (!start || !end) return null;
-    return { title, description, all_day: false, start: start.toISOString(), end: end.toISOString() };
+    return {
+      title,
+      description,
+      all_day: false,
+      start: start.toISOString(),
+      end: end.toISOString(),
+      countdown: this.countdown(),
+    };
   }
 
   protected async onSubmit(event: Event, titleInput: HTMLInputElement) {
@@ -523,7 +539,7 @@ export class EventFormDialog {
       profile_ids: this.profileIds(),
       recurrence: this.repeats() ? this.recurrence() : undefined,
     });
-    this.saved.emit();
+    this.announceSaved();
     if (result.sync?.status === 'failed') {
       // The event exists but some calendars have not got it yet: from here on Save changes it
       this.savedId.set(result.id);
@@ -576,11 +592,12 @@ export class EventFormDialog {
       end: base.end,
       synced_calendar_ids: ids,
       profile_ids: this.profileIds(),
+      countdown: base.countdown,
     });
     // An event taken off all its calendars comes back as a new local event: carry on editing that one
     if (String(result.id) !== String(id)) this.savedId.set(result.id);
     this.attached.set(ids);
-    this.saved.emit();
+    this.announceSaved();
     if (result.sync?.status === 'failed') {
       this.problems.set([`Saved here, but not sent everywhere yet: ${result.sync.error}. It will be retried.`]);
       return;
@@ -641,9 +658,15 @@ export class EventFormDialog {
     }
   }
 
+  /** Tells the page the events changed, and the header countdown too, since it may have gained or lost one. */
+  private announceSaved() {
+    this.countdowns.refresh();
+    this.saved.emit();
+  }
+
   private async removeEvent(id: number | string, scope: DeleteScope) {
     const result = await this.eventService.remove(id, scope);
-    this.saved.emit();
+    this.announceSaved();
     if (result.sync?.status === 'failed') {
       // Gone here, but a calendar hasn't been told yet. It keeps trying, so the form just locks.
       this.removed.set(true);

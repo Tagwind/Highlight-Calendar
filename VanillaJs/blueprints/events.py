@@ -86,6 +86,8 @@ def _row_to_event(row):
         # Set on every occurrence of a repeating event; `recurrence` is the rule it repeats by
         "series_id": row["series_id"],
         "recurrence": _recurrence_of(row),
+        # Shown in the header's countdown until the event ends. Kept here only; it is never sent to a provider.
+        "countdown": bool(row["countdown"]),
     }
 
 
@@ -121,6 +123,12 @@ EVENT_SELECT = """
     LEFT JOIN profiles p ON p.id = pc.profile_id
     LEFT JOIN event_series s ON s.id = e.series_id
 """
+
+
+def _set_countdown(db, row_ids, on):
+    """Turn the header countdown on or off for these rows (every copy of an event carries the same value)."""
+    if row_ids:
+        db.execute(f"UPDATE events SET countdown=? WHERE id IN ({','.join('?' * len(row_ids))})", (int(bool(on)), *row_ids))
 
 
 def _recurrence_of(row):
@@ -341,6 +349,15 @@ def _push_now(db, account_ids, event_ids):
 # Routes
 # ---------------------------------------------------------------------------
 
+# Which rows are shown: not waiting to be deleted, not on a calendar that is switched off, and one row (the first
+# copy) for an event that is on several calendars
+_LISTED = """ WHERE e.deleted = 0 AND (e.account_id IS NULL OR sc.sync_enabled = 1)
+              AND (e.group_id IS NULL OR e.id =
+              (SELECT MIN(e6.id) FROM events e6
+                 LEFT JOIN synced_calendars sc6 ON sc6.account_id = e6.account_id AND sc6.calendar_id = e6.remote_calendar_id
+               WHERE e6.group_id = e.group_id AND e6.deleted = 0 AND (e6.account_id IS NULL OR sc6.sync_enabled = 1)))"""
+
+
 @events_bp.route("/api/events")
 def list_events():
     """
@@ -355,14 +372,7 @@ def list_events():
 
     # Hide events waiting for their delete to be pushed. An event on several calendars has one row per
     # calendar: list it once (its first copy), its `colors` cover all of them.
-    query = (
-        EVENT_SELECT
-        + """ WHERE e.deleted = 0 AND (e.account_id IS NULL OR sc.sync_enabled = 1)
-              AND (e.group_id IS NULL OR e.id =
-              (SELECT MIN(e6.id) FROM events e6
-                 LEFT JOIN synced_calendars sc6 ON sc6.account_id = e6.account_id AND sc6.calendar_id = e6.remote_calendar_id
-               WHERE e6.group_id = e.group_id AND e6.deleted = 0 AND (e6.account_id IS NULL OR sc6.sync_enabled = 1)))"""
-    )
+    query = EVENT_SELECT + _LISTED
     params = []
     if start and end:
         # datetime() converts mixed formats ("-06:00" offsets, "Z", plain dates) to UTC
@@ -376,6 +386,29 @@ def list_events():
     db.close()
 
     return jsonify([_row_to_event(r) for r in rows])
+
+
+@events_bp.route("/api/events/countdowns")
+def list_countdowns():
+    """GET /api/events/countdowns: the events that show a countdown in the header and haven't ended yet,
+    soonest first. The page works out exactly when each one ends in its own time zone, so this errs on the
+    side of keeping an event a day too long. A repeating event is cut to its first few occurrences; the page
+    shows only the next one."""
+    db = get_db()
+    rows = db.execute(
+        EVENT_SELECT + _LISTED
+        + " AND e.countdown = 1 AND datetime(e.end_time) > datetime('now', '-1 day')"
+        + " ORDER BY datetime(e.start_time) ASC, e.id LIMIT 500"
+    ).fetchall()
+    db.close()
+    per_series, events = {}, []
+    for row in rows:
+        if row["series_id"]:
+            per_series[row["series_id"]] = per_series.get(row["series_id"], 0) + 1
+            if per_series[row["series_id"]] > 3:
+                continue
+        events.append(_row_to_event(row))
+    return jsonify(events)
 
 
 @events_bp.route("/api/events", methods=["POST"])
@@ -396,7 +429,11 @@ def create_event():
     ends?: {type: never} | {type: on, date} | {type: after, count}, timezone: "Europe/Paris"}. Each
     occurrence is then an ordinary event (see _materialize), and the response is the first one.
 
-    Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?, profile_ids?, recurrence?}
+    `countdown: true` shows the event in the header's countdown until it ends (see list_countdowns). For a
+    repeating event the countdown is for whichever occurrence is next.
+
+    Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?, profile_ids?, recurrence?,
+    countdown?}
     """
     data = request.get_json(force=True) or {}
 
@@ -429,9 +466,11 @@ def create_event():
         fields = (data["title"], data.get("description"), start, end, int(all_day))
         if data.get("recurrence"):
             return _create_series(db, data, ids, cals, profiles, fields)
+        countdown = bool(data.get("countdown"))
         if not ids:
             new_id = _insert_local(db, fields, data.get("color"))
             _set_event_profiles(db, new_id, profiles)
+            _set_countdown(db, [new_id], countdown)
             db.commit()
             body = _row_to_event(_get_event_row(db, new_id))
             return jsonify(body), 201
@@ -440,6 +479,7 @@ def create_event():
         new_ids = [_insert_synced(db, cals[cid], group_id, fields) for cid in ids]
         for new_id in new_ids:
             _set_event_profiles(db, new_id, profiles)
+        _set_countdown(db, new_ids, countdown)
         sync = _push_now(db, [c["account_id"] for c in cals.values()], new_ids)
         db.commit()
         body = _row_to_event(_get_event_row(db, new_ids[0]))
@@ -524,6 +564,7 @@ def _materialize(db, series, cals=None):
             row_ids = [_insert_local(db, fields, series["color"], tag)]
         for row_id in row_ids:
             _set_event_profiles(db, row_id, profiles)
+        _set_countdown(db, row_ids, series["countdown"])
         created.append(row_ids)
     return created, {c["account_id"] for c in cals.values()}
 
@@ -551,10 +592,10 @@ def _create_series(db, data, ids, cals, profiles, fields):
     series_id = uuid.uuid4().hex
     db.execute(
         """INSERT INTO event_series (id, rule, tz, all_day, first_start, duration, title, description, color,
-                                     calendar_ids, profile_ids)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     calendar_ids, profile_ids, countdown)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (series_id, rule, spec["timezone"], all_day, first_text, duration, title, description,
-         data.get("color"), json.dumps(ids), json.dumps(profiles)),
+         data.get("color"), json.dumps(ids), json.dumps(profiles), int(bool(data.get("countdown")))),
     )
     series = db.execute("SELECT * FROM event_series WHERE id=?", (series_id,)).fetchone()
     created, accounts = _materialize(db, series, cals if ids else {})
@@ -695,6 +736,7 @@ def _apply_update(db, event_id, data, batch):
     description = data["description"] if "description" in data else row["description"]
     fields = (title, description, start, end, int(all_day))
     series = (row["series_id"], row["occurrence"]) if row["series_id"] else None
+    countdown = bool(data["countdown"]) if "countdown" in data else bool(row["countdown"])
 
     if is_local and not keep:  # stays a local event
         db.execute(
@@ -704,6 +746,7 @@ def _apply_update(db, event_id, data, batch):
         )
         if profiles is not None:
             _set_event_profiles(db, event_id, profiles)
+        _set_countdown(db, [event_id], countdown)
         return event_id
 
     if not is_local and not keep:
@@ -711,6 +754,7 @@ def _apply_update(db, event_id, data, batch):
         # synced copies are deleted
         new_id = _insert_local(db, fields, data.get("color"), series)
         _set_event_profiles(db, new_id, profiles or [])
+        _set_countdown(db, [new_id], countdown)
         _delete_rows(db, group, batch)
         return new_id
 
@@ -758,6 +802,7 @@ def _apply_update(db, event_id, data, batch):
             "SELECT profile_id FROM event_profiles WHERE event_id=? ORDER BY position", (event_id,))]
     for row_id in kept_rows:
         _set_event_profiles(db, row_id, profiles)
+    _set_countdown(db, kept_rows, countdown)
 
     batch["touched"] += touched
     batch["accounts"] |= accounts
@@ -819,6 +864,8 @@ def _update_series(db, event_id, data, batch):
             changes["synced_calendar_ids"] = wanted
         if profiles is not None:
             changes["profile_ids"] = profiles
+        if "countdown" in data:
+            changes["countdown"] = bool(data["countdown"])
         result = _apply_update(db, member["id"], changes, batch)
         same_event = member["group_id"] == row["group_id"] if row["group_id"] else member["id"] == event_id
         if same_event:
@@ -831,6 +878,8 @@ def _update_series(db, event_id, data, batch):
          json.dumps(wanted) if wanted is not None else series["calendar_ids"],
          json.dumps(profiles) if profiles is not None else series["profile_ids"], series["id"]),
     )
+    if "countdown" in data:
+        db.execute("UPDATE event_series SET countdown=? WHERE id=?", (int(bool(data["countdown"])), series["id"]))
     return shown
 
 
@@ -849,8 +898,10 @@ def update_event(event_id):
     `profile_ids` says who the event is for (see POST) and is stored on every copy. Left out, the event
     keeps who it was for.
 
+    `countdown` turns the header countdown on or off for the event.
+
     `scope` matters for an event that repeats: "this" (the default) changes just this occurrence, "all"
-    changes every occurrence's title, description, time of day, length, calendars and profiles. Each
+    changes every occurrence's title, description, time of day, length, calendars, profiles and countdown. Each
     occurrence keeps its own date, and one that was edited on its own is changed back to match.
     """
     data = request.get_json(force=True) or {}

@@ -207,15 +207,17 @@
               </div>
             </div>
           }
-
-          <div class="row">
-            <span class="label">Countdown</span>
-            <div class="control inline">
-              <hl-toggle ariaLabel="Show in the countdown area" disabled [(checked)]="countdown" />
-              <span class="soon">Coming soon</span>
-            </div>
-          </div>
         }
+
+        <div class="row">
+          <span class="label">Countdown</span>
+          <div class="control">
+            <hl-toggle ariaLabel="Count down to this event in the header" [(checked)]="countdown" />
+            @if (countdown()) {
+              <p class="hint">Counts down in the header until the event ends.</p>
+            }
+          </div>
+        </div>
 
         <div class="row row--top">
           <span id="event-profiles-label" class="label">Profiles</span>

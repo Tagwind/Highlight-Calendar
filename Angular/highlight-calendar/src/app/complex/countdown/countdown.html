@@ -1,0 +1,38 @@
+@if (current(); as item) {
+  <div class="countdown" [attr.title]="item.title" role="timer" aria-live="off">
+    <span class="countdown__icon" aria-hidden="true">⏳</span>
+    <!-- A new element for each event, so it fades in when the countdown moves on -->
+    @for (shown of [item]; track shown.key) {
+      <span class="countdown__body">
+        <span class="countdown__title">{{ shown.title }}</span>
+        <span class="countdown__time">{{ text() }}</span>
+      </span>
+    }
+    @if (dots().length) {
+      <span class="countdown__dots" aria-hidden="true">
+        @for (key of dots(); track key) {
+          <span class="countdown__dot" [class.countdown__dot--active]="key === item.key"></span>
+        }
+      </span>
+    }
+  </div>
+}
+
+<hl-dialog [(open)]="popupOpen" animation="bottom">
+  <div class="today" role="status">
+    <div class="today__confetti" aria-hidden="true">
+      @for (piece of confetti; track piece) {
+        <span class="today__piece" [style.--i]="piece"></span>
+      }
+    </div>
+    <div class="today__emoji" aria-hidden="true">🎉</div>
+    <h2 class="today__title">Today is the day!</h2>
+    @for (item of popupItems(); track item.key) {
+      <p class="today__event">
+        <strong>{{ item.title }}</strong>
+        <span>{{ timeOf(item) }}</span>
+      </p>
+    }
+    <hl-button label="Yay!" [selected]="true" (click)="popupOpen.set(false)" />
+  </div>
+</hl-dialog>

@@ -1,1 +1,0 @@
-import{At as tc,Q as XE,U as Kv,yt as nc}from"./main-VULU46EC.js";var l=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Kv({type:t,selectors:[[`hl-meals`]],decls:2,vars:0,template:function(e,i){e&1&&(tc(0,`p`),XE(1,`meals works!`),nc())},encapsulation:2})};export{l as Meals};

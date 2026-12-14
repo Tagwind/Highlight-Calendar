@@ -1,11 +1,12 @@
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { AppSettingsService } from '../../services/app-settings.service';
+import { Countdown } from '../countdown/countdown';
 import { WeatherService } from '../../services/weather.service';
 import { timeFormatter } from '../../utils/time-utils';
 
 @Component({
   selector: 'hl-header-bar',
-  imports: [],
+  imports: [Countdown],
   templateUrl: './header-bar.html',
   styleUrl: './header-bar.scss',
 })

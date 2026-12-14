@@ -1,0 +1,1 @@
+import{$ as XE,W as Kv,bt as nc,jt as tc}from"./main-RPY5DLDK.js";var s=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Kv({type:t,selectors:[[`hl-smart-home`]],decls:2,vars:0,template:function(e,i){e&1&&(tc(0,`p`),XE(1,`smart-home works!`),nc())},encapsulation:2})};export{s as SmartHome};
