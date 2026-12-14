@@ -24,7 +24,8 @@ export class Countdown {
   private readonly service = inject(CountdownService);
 
   private readonly now = signal(new Date());
-  protected readonly items = computed(() => countdownItems(this.service.events(), this.now()));
+  private readonly items = computed(() => countdownItems(this.service.events(), this.now()));
+  private readonly count = computed(() => this.items().length);
 
   private readonly position = signal(0);
   protected readonly current = computed<CountdownItem | null>(() => {
@@ -45,13 +46,13 @@ export class Countdown {
   constructor() {
     // Tick every second, but only while there is something to count down to
     effect((onCleanup) => {
-      if (!this.items().length) return;
+      if (!this.count()) return; // was this.items().length
       const timer = setInterval(() => this.now.set(new Date()), 1000);
       onCleanup(() => clearInterval(timer));
     });
 
     effect((onCleanup) => {
-      if (this.items().length < 2) return;
+      if (this.count() < 2) return; // was this.items().length < 2
       const timer = setInterval(() => this.position.update((p) => p + 1), CYCLE_MS);
       onCleanup(() => clearInterval(timer));
     });

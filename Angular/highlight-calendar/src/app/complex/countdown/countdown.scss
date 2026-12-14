@@ -1,5 +1,7 @@
 :host {
-  display: contents;
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 /* Matches the weather pill next to it */

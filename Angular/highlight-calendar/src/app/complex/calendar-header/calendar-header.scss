@@ -1,16 +1,21 @@
 :host {
   display: flex;
   align-items: center;
-  justify-content: flex-end; /* the controls sit at the right, as they did in the header bar */
+  flex-wrap: wrap; /* so the chip drops to its own row on a phone */
+  gap: 1rem;
   flex: 0 0 auto;
-  gap: 1rem; /* spacing between items */
-  padding-bottom: 1rem; /* space before the grid */
+  padding-bottom: 1rem;
 }
 
 /* The controls keep their natural width. The drop-downs are width: 100% by default, which in a flex row made
    them squeeze each other (and cut "Month" short) once the Filter was added. */
 :host > * {
   flex: 0 0 auto;
+}
+
+hl-countdown {
+  margin-right: auto; /* soaks up the free space, so the controls hug the right */
+  min-width: 0;
 }
 
 hl-drop-down {

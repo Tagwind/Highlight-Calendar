@@ -4,11 +4,12 @@ import { CalendarState, ViewMode } from '../../services/calendar-state';
 import { ProfileFilter } from '../../services/profile-filter.service';
 import { ProfileService } from '../../services/profile.service';
 import { DateLabel } from '../date-label/date-label';
+import { Countdown } from '../countdown/countdown';
 
 /** The calendar's controls: view, profile filter, and the date with its back and forward buttons. */
 @Component({
   selector: 'hl-calendar-header',
-  imports: [DropDown, Button, DateLabel, Toggle],
+  imports: [DropDown, Button, DateLabel, Toggle, Countdown],
   templateUrl: './calendar-header.html',
   styleUrl: './calendar-header.scss',
 })
