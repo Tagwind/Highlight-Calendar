@@ -411,10 +411,9 @@ def create_event():
 
     db = get_db()
     try:
-        # Auto-sync off means local only: ignore any chosen calendars and never touch the providers
-        forced_local = bool(ids) and not _auto_sync_enabled(db)
-        if forced_local:
-            ids = []
+        if ids and not _auto_sync_enabled(db):
+            return jsonify({"error": "Auto-sync is off, so new events can't be put on a synced calendar. "
+                                     "Turn it on in Settings, or save this one without a calendar."}), 409
         cals, error = _resolve_calendars(db, ids)
         if error:
             return jsonify({"error": error[0]}), error[1]
@@ -429,14 +428,12 @@ def create_event():
 
         fields = (data["title"], data.get("description"), start, end, int(all_day))
         if data.get("recurrence"):
-            return _create_series(db, data, ids, cals, profiles, fields, forced_local)
+            return _create_series(db, data, ids, cals, profiles, fields)
         if not ids:
             new_id = _insert_local(db, fields, data.get("color"))
             _set_event_profiles(db, new_id, profiles)
             db.commit()
             body = _row_to_event(_get_event_row(db, new_id))
-            if forced_local:
-                body["sync"] = {"status": "local", "reason": "auto-sync is off"}
             return jsonify(body), 201
 
         group_id = uuid.uuid4().hex
@@ -531,7 +528,7 @@ def _materialize(db, series, cals=None):
     return created, {c["account_id"] for c in cals.values()}
 
 
-def _create_series(db, data, ids, cals, profiles, fields, forced_local):
+def _create_series(db, data, ids, cals, profiles, fields):
     """POST /api/events with a `recurrence`: stores the rule and makes the first occurrences."""
     title, description, start, end, all_day = fields
     spec = data["recurrence"]
@@ -571,8 +568,6 @@ def _create_series(db, data, ids, cals, profiles, fields, forced_local):
     body = _row_to_event(_get_event_row(db, created[0][0]))
     body["sync"] = status
     body["occurrences"] = len(created)
-    if forced_local:
-        body["sync"] = {"status": "local", "reason": "auto-sync is off"}
     return jsonify(body), 201
 
 

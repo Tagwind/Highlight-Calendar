@@ -257,6 +257,14 @@
                 </p>
               }
             } @else {
+              @if (calendarsBlocked()) {
+                <p class="hint">
+                  Auto-sync is off, so this event can only be saved here. To put it on a calendar,
+                  <a class="link" routerLink="/settings" fragment="calendar-accounts" (click)="open.set(false)"
+                    >turn auto-sync on in Settings</a
+                  >.
+                </p>
+              }
               @if (calendarsFailed()) {
                 <p class="error">Couldn’t load the calendars.</p>
               } @else if (calendarsLoading()) {

@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, input, model, output, resource, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   AvatarComponent,
   Button,
@@ -73,7 +74,7 @@ function combine(date: Date, time: string): Date | null {
  */
 @Component({
   selector: 'hl-event-form-dialog',
-  imports: [AvatarComponent, Button, Checkbox, DatePicker, Dialog, DropDown, Icon, Toggle],
+  imports: [AvatarComponent, Button, Checkbox, DatePicker, Dialog, DropDown, Icon, RouterLink, Toggle],
   templateUrl: './event-form-dialog.html',
   styleUrl: './event-form-dialog.scss',
 })
@@ -103,6 +104,16 @@ export class EventFormDialog {
     },
     defaultValue: [],
   });
+  // Also loaded on open. While it is off, an event that is not on a calendar yet can't be put on one
+  private readonly autoSync = resource({
+    params: () => (this.open() ? true : undefined),
+    loader: async ({ abortSignal }): Promise<boolean> => {
+      const res = await fetch('/api/settings/auto-sync', { signal: abortSignal });
+      return res.ok ? (await res.json()).enabled !== false : true;
+    },
+    defaultValue: true,
+  });
+  protected readonly calendarsBlocked = computed(() => !this.autoSync.value() && !this.attached().length);
   protected readonly calendarsLoading = this.accounts.isLoading;
   protected readonly calendarsFailed = computed(() => this.accounts.status() === 'error');
 
@@ -261,7 +272,8 @@ export class EventFormDialog {
 
   private choice(account: CalendarAccount, cal: SyncedCalendar): CalendarChoice {
     let reason: string | null = null;
-    if (!cal.sync_enabled) reason = 'Syncing is switched off for this calendar';
+    if (this.calendarsBlocked()) reason = 'Auto-sync is off';
+    else if (!cal.sync_enabled) reason = 'Syncing is switched off for this calendar';
     else if (account.sync_direction === 'two_way' && account.can_write === false)
       reason = 'Reconnect this account to allow editing';
     else if (cal.access_role && !WRITABLE_ROLES.includes(cal.access_role)) reason = 'Read-only calendar';
@@ -447,6 +459,7 @@ export class EventFormDialog {
 
   /** Every calendar the event should be on: the ticked ones, plus the ones the form can't show. */
   private targetIds(): number[] {
+    if (this.calendarsBlocked()) return [];
     const ticked = this.groups()
       .flatMap((g) => g.calendars)
       .filter((c) => this.calendarIds().includes(c.id))
