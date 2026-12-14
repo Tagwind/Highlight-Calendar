@@ -2,6 +2,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import atexit
+from datetime import datetime
 import logging
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort
 import os
@@ -11,7 +12,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 from db import get_db, init_db
 from scheduler import scheduler
 from blueprints.calendar_accounts import calendar_bp, run_sync
-from blueprints.events import events_bp
+from blueprints.events import events_bp, extend_all_series
 from blueprints.settings import settings_bp
 from blueprints.profiles import profiles_bp
 
@@ -60,6 +61,12 @@ def view_settings():
 # Background sync every 2 minutes — pulls fresh events from every connected
 # Google (etc.) account without anyone needing to click anything.
 scheduler.add_job(run_sync, "interval", minutes=2, id="calendar_sync")
+# Repeating events are made ahead of time (about six months), so top them up as the days pass. Runs once
+# at startup too. Separate from the sync job, so it still runs with auto-sync switched off.
+scheduler.add_job(
+    extend_all_series, "interval", hours=6, id="series_topup",
+    next_run_time=datetime.now(), misfire_grace_time=600,
+)
 scheduler.start()
 atexit.register(lambda: scheduler.shutdown())
 

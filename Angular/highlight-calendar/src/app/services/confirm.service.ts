@@ -11,8 +11,28 @@ export interface ConfirmOptions {
   danger?: boolean;
 }
 
+export interface ChoiceOption {
+  value: string;
+  label: string;
+  /** Styles the button as a destructive action (red). */
+  danger?: boolean;
+}
+
+export interface ChooseOptions {
+  title: string;
+  message: string;
+  /** The answers, in the order shown. Cancel is added after them. */
+  choices: ChoiceOption[];
+  /** Default "Cancel". */
+  cancelLabel?: string;
+}
+
 interface PendingConfirm extends ConfirmOptions {
   resolve: (confirmed: boolean) => void;
+}
+
+interface PendingChoice extends ChooseOptions {
+  resolve: (value: string | null) => void;
 }
 
 /**
@@ -40,5 +60,28 @@ export class ConfirmService {
     if (!current) return;
     this.pending.set(null);
     current.resolve(confirmed);
+  }
+
+  /** The question with more than two answers currently on screen, or null. Read by <hl-confirm-dialog>. */
+  readonly pendingChoice = signal<PendingChoice | null>(null);
+
+  /**
+   * Like ask(), for questions with several answers, e.g. "This event / All events". Resolves with the chosen
+   * value, or null for Cancel, Escape or a click outside.
+   *
+   *   const scope = await this.confirm.choose({ title: 'Delete repeating event', message: '…',
+   *     choices: [{ value: 'this', label: 'This event' }, { value: 'all', label: 'All events', danger: true }] });
+   */
+  choose(options: ChooseOptions): Promise<string | null> {
+    this.pendingChoice()?.resolve(null);
+    return new Promise<string | null>((resolve) => this.pendingChoice.set({ ...options, resolve }));
+  }
+
+  /** Called by the dialog with the chosen value, or null for Cancel. */
+  settleChoice(value: string | null) {
+    const current = this.pendingChoice();
+    if (!current) return;
+    this.pendingChoice.set(null);
+    current.resolve(value);
   }
 }

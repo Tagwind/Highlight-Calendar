@@ -17,14 +17,27 @@ Register with:
     app.register_blueprint(events_bp)
 """
 
+import json
+import logging
+import threading
 import uuid
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, request, jsonify
 from db import get_db
+from recurrence import (
+    RuleError, build_rule, parse_rule, end_before, occurrences, key_of, key_date, times_for, today_in, zone,
+)
 from sync_engine import run_sync, writable_calendar, new_remote_event_id, WRITABLE_ROLES
 
+logger = logging.getLogger(__name__)
 events_bp = Blueprint("events", __name__)
+
+# A repeating event is stored as one ordinary event per occurrence, made ahead of time up to this far from
+# today (or from its start, if that is later). extend_all_series() keeps adding as time passes.
+SERIES_HORIZON_DAYS = 180
+# Most occurrences made in one go (a daily event that never ends would otherwise be hundreds of rows)
+SERIES_MAX_NEW = 400
 
 
 def _calendar_ids_of(row):
@@ -70,6 +83,9 @@ def _row_to_event(row):
         "sync_pending": bool(row["dirty"]),
         "sync_held": held,
         "sync_error": row["sync_error"],
+        # Set on every occurrence of a repeating event; `recurrence` is the rule it repeats by
+        "series_id": row["series_id"],
+        "recurrence": _recurrence_of(row),
     }
 
 
@@ -93,6 +109,7 @@ EVENT_SELECT = """
                    JOIN profiles p4 ON p4.id = pc4.profile_id
                   WHERE e4.group_id = e.group_id AND e4.deleted = 0 ORDER BY e4.id))
            ) AS profile_colors,
+           s.rule AS series_rule, s.tz AS series_tz,
            sc.id AS synced_calendar_id, sc.access_role, a.sync_direction,
            (SELECT group_concat(sc2.id) FROM events e2
               JOIN synced_calendars sc2 ON sc2.account_id = e2.account_id AND sc2.calendar_id = e2.remote_calendar_id
@@ -102,7 +119,14 @@ EVENT_SELECT = """
     LEFT JOIN calendar_accounts a ON a.id = e.account_id
     LEFT JOIN profile_calendars pc ON pc.synced_calendar_id = sc.id
     LEFT JOIN profiles p ON p.id = pc.profile_id
+    LEFT JOIN event_series s ON s.id = e.series_id
 """
+
+
+def _recurrence_of(row):
+    if not row["series_id"] or not row["series_rule"]:
+        return None
+    return {**parse_rule(row["series_rule"]), "timezone": row["series_tz"]}
 
 
 def _is_held(row):
@@ -208,16 +232,30 @@ def _resolve_calendars(db, ids):
     return found, None
 
 
-def _insert_synced(db, cal, group_id, fields):
+def _insert_synced(db, cal, group_id, fields, series=None):
     """New row for an event on `cal`. The remote id is chosen here (not by the provider) so a
-    retried push can't create duplicates."""
+    retried push can't create duplicates. `series` is (series_id, occurrence) for a repeating event."""
     title, description, start, end, all_day = fields
+    series_id, occurrence = series or (None, None)
     return db.execute(
         """INSERT INTO events (title, description, start_time, end_time, all_day, color, source,
-                               account_id, remote_calendar_id, remote_event_id, group_id, dirty)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+                               account_id, remote_calendar_id, remote_event_id, group_id, series_id, occurrence,
+                               dirty)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
         (title, description, start, end, all_day, cal["color"], cal["provider"],
-         cal["account_id"], cal["calendar_id"], new_remote_event_id(), group_id),
+         cal["account_id"], cal["calendar_id"], new_remote_event_id(), group_id, series_id, occurrence),
+    ).lastrowid
+
+
+def _insert_local(db, fields, color, series=None):
+    """New local-only event row."""
+    title, description, start, end, all_day = fields
+    series_id, occurrence = series or (None, None)
+    return db.execute(
+        """INSERT INTO events (title, description, start_time, end_time, all_day, color, source,
+                               series_id, occurrence)
+           VALUES (?, ?, ?, ?, ?, ?, 'local', ?, ?)""",
+        (title, description, start, end, all_day, color, series_id, occurrence),
     ).lastrowid
 
 
@@ -228,14 +266,22 @@ def _group_rows(db, row):
     return db.execute(EVENT_SELECT + " WHERE e.group_id=? AND e.deleted=0 ORDER BY e.id", (row["group_id"],)).fetchall()
 
 
-def _check_group_writable(db, group):
-    """(error response) if any copy sits on a calendar that can't be changed, else None."""
-    for g in group:
+class _Reject(Exception):
+    """A request that can't be done. Carries the message and HTTP status for the response."""
+
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def _check_group_writable(db, rows):
+    """Raises _Reject if any of these rows sits on a calendar that can't be changed."""
+    for g in rows:
         if g["account_id"] is not None:
             ok, reason = writable_calendar(db, g["account_id"], g["remote_calendar_id"], queue_ok=_is_held(g))
             if not ok:
-                return jsonify({"error": reason}), 403
-    return None
+                raise _Reject(reason, 403)
 
 
 def _auto_sync_enabled(db):
@@ -346,7 +392,11 @@ def create_event():
     calendars and still show in the family's color. With no profile and no color a local event has none, and
     the frontend draws it as an outline.
 
-    Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?, profile_ids?}
+    `recurrence` makes it repeat: {freq: daily|weekly|monthly|yearly, interval?, weekdays?: ["MO", ...],
+    ends?: {type: never} | {type: on, date} | {type: after, count}, timezone: "Europe/Paris"}. Each
+    occurrence is then an ordinary event (see _materialize), and the response is the first one.
+
+    Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?, profile_ids?, recurrence?}
     """
     data = request.get_json(force=True) or {}
 
@@ -378,15 +428,13 @@ def create_event():
             return jsonify({"error": str(exc)}), 400
 
         fields = (data["title"], data.get("description"), start, end, int(all_day))
+        if data.get("recurrence"):
+            return _create_series(db, data, ids, cals, profiles, fields, forced_local)
         if not ids:
-            cur = db.execute(
-                """INSERT INTO events (title, description, start_time, end_time, all_day, color, source)
-                   VALUES (?, ?, ?, ?, ?, ?, 'local')""",
-                (*fields, data.get("color")),
-            )
-            _set_event_profiles(db, cur.lastrowid, profiles)
+            new_id = _insert_local(db, fields, data.get("color"))
+            _set_event_profiles(db, new_id, profiles)
             db.commit()
-            body = _row_to_event(_get_event_row(db, cur.lastrowid))
+            body = _row_to_event(_get_event_row(db, new_id))
             if forced_local:
                 body["sync"] = {"status": "local", "reason": "auto-sync is off"}
             return jsonify(body), 201
@@ -404,6 +452,393 @@ def create_event():
         db.close()
 
 
+# ---------------------------------------------------------------------------
+# Repeating events
+# ---------------------------------------------------------------------------
+
+def _push_in_background(db, account_ids):
+    """Start sending queued changes without making the request wait: a repeating event can queue hundreds.
+    Does nothing while auto-sync is off, and pull-only accounts are never pushed to."""
+    if not _auto_sync_enabled(db):
+        return
+    two_way = [
+        a for a in sorted(set(account_ids))
+        if (acc := db.execute("SELECT sync_direction FROM calendar_accounts WHERE id=?", (a,)).fetchone())
+        and acc["sync_direction"] == "two_way"
+    ]
+    if two_way:
+        threading.Thread(target=_background_push, args=(two_way,), daemon=True).start()
+
+
+def _background_push(account_ids):
+    for account_id in account_ids:
+        try:
+            run_sync(account_id=account_id, push_only=True, wait=True)
+        except Exception:
+            logger.exception("Background push for account %s failed", account_id)
+
+
+def _series_calendars(db, series):
+    """The calendars a series puts its occurrences on, leaving out any that can't take them any more."""
+    found = {}
+    for cid in json.loads(series["calendar_ids"]):
+        cal, error = _resolve_calendars(db, [cid])
+        if error:
+            logger.warning("Series %s: skipping calendar %s (%s)", series["id"], cid, error[0])
+            continue
+        found.update(cal)
+    return found
+
+
+def _materialize(db, series, cals=None):
+    """Makes the occurrences of a series that don't exist yet, up to the horizon, as ordinary events: one row
+    per calendar (all copies of one occurrence share a group_id) or one local row. Occurrences deleted one at a
+    time are not brought back. Returns (a list of row-id lists, one per new occurrence, the accounts touched).
+    `cals` are the calendars to use ({} for a local series); by default they come from the series itself."""
+    tz = zone(series["tz"])
+    all_day = bool(series["all_day"])
+    first = date.fromisoformat(series["first_start"]) if all_day else datetime.fromisoformat(series["first_start"])
+    start_day = first if all_day else first.date()
+    limit = max(today_in(tz), start_day) + timedelta(days=SERIES_HORIZON_DAYS)
+
+    wants_calendars = bool(json.loads(series["calendar_ids"]))
+    if cals is None:
+        cals = _series_calendars(db, series) if wants_calendars else {}
+    if wants_calendars and not cals:
+        return [], set()  # every calendar is gone: don't quietly turn the series into local events
+    have = {r[0] for r in db.execute("SELECT DISTINCT occurrence FROM events WHERE series_id=?", (series["id"],))}
+    skipped = set(json.loads(series["skipped"]))
+    profiles = json.loads(series["profile_ids"])
+
+    created = []
+    for occ in occurrences(series["rule"], first, all_day, limit):
+        key = key_of(occ)
+        if key in have or key in skipped:
+            continue
+        if len(created) >= SERIES_MAX_NEW:
+            break
+        start, end = times_for(occ, all_day, series["duration"], tz)
+        fields = (series["title"], series["description"], start, end, int(all_day))
+        tag = (series["id"], key)
+        if cals:
+            group_id = uuid.uuid4().hex
+            row_ids = [_insert_synced(db, cal, group_id, fields, tag) for cal in cals.values()]
+        else:
+            row_ids = [_insert_local(db, fields, series["color"], tag)]
+        for row_id in row_ids:
+            _set_event_profiles(db, row_id, profiles)
+        created.append(row_ids)
+    return created, {c["account_id"] for c in cals.values()}
+
+
+def _create_series(db, data, ids, cals, profiles, fields, forced_local):
+    """POST /api/events with a `recurrence`: stores the rule and makes the first occurrences."""
+    title, description, start, end, all_day = fields
+    spec = data["recurrence"]
+    try:
+        tz = zone(spec.get("timezone") if isinstance(spec, dict) else None)
+        if all_day:
+            first = date.fromisoformat(start)
+            duration = (date.fromisoformat(end) - first).days
+            first_text, first_day = first.isoformat(), first
+        else:
+            s, e = datetime.fromisoformat(start.replace("Z", "+00:00")), datetime.fromisoformat(end.replace("Z", "+00:00"))
+            if s.tzinfo:  # the rule works in local wall time, so 9am stays 9am when the clocks change
+                s, e = s.astimezone(tz), e.astimezone(tz)
+            duration = max(1, int((e - s).total_seconds() // 60))
+            first_text, first_day = s.replace(tzinfo=None).isoformat(timespec="seconds"), s.date()
+        rule, _ = build_rule(spec, first_day)
+    except RuleError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    series_id = uuid.uuid4().hex
+    db.execute(
+        """INSERT INTO event_series (id, rule, tz, all_day, first_start, duration, title, description, color,
+                                     calendar_ids, profile_ids)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (series_id, rule, spec["timezone"], all_day, first_text, duration, title, description,
+         data.get("color"), json.dumps(ids), json.dumps(profiles)),
+    )
+    series = db.execute("SELECT * FROM event_series WHERE id=?", (series_id,)).fetchone()
+    created, accounts = _materialize(db, series, cals if ids else {})
+    if not created:
+        db.rollback()
+        return jsonify({"error": "That repeat doesn't include any dates"}), 400
+
+    status = _push_now(db, [], created[0])  # only reports where the first occurrence stands; nothing is sent here
+    db.commit()
+    _push_in_background(db, accounts)
+    body = _row_to_event(_get_event_row(db, created[0][0]))
+    body["sync"] = status
+    body["occurrences"] = len(created)
+    if forced_local:
+        body["sync"] = {"status": "local", "reason": "auto-sync is off"}
+    return jsonify(body), 201
+
+
+def extend_all_series():
+    """Keeps every repeating event made ahead up to its horizon as time passes. Meant to run now and then
+    (see app.py); it also works with auto-sync off, since the new occurrences are queued like any other."""
+    db = get_db()
+    try:
+        accounts, total = set(), 0
+        for series in db.execute("SELECT * FROM event_series").fetchall():
+            try:
+                created, touched = _materialize(db, series)
+            except Exception:
+                logger.exception("Could not extend series %s", series["id"])
+                continue
+            total += len(created)
+            accounts |= touched
+        db.commit()
+        if total:
+            logger.info("Extended repeating events by %d occurrences", total)
+            _push_in_background(db, accounts)
+        return total
+    finally:
+        db.close()
+
+
+def _skip_occurrence(db, series_id, key):
+    """One occurrence was deleted: remember it so extending the series doesn't bring it back. A series with
+    nothing left is removed."""
+    series = db.execute("SELECT skipped FROM event_series WHERE id=?", (series_id,)).fetchone()
+    if not series:
+        return
+    skipped = json.loads(series["skipped"])
+    if key and key not in skipped:
+        skipped.append(key)
+        db.execute("UPDATE event_series SET skipped=? WHERE id=?", (json.dumps(skipped), series_id))
+    if not db.execute("SELECT 1 FROM events WHERE series_id=? AND deleted=0 LIMIT 1", (series_id,)).fetchone():
+        db.execute("DELETE FROM event_series WHERE id=?", (series_id,))
+
+
+def _delete_rows(db, rows, batch):
+    """Removes these event rows: local ones outright, synced ones by tombstone (or at once if they never left)."""
+    for g in rows:
+        if g["account_id"] is None:
+            db.execute("DELETE FROM events WHERE id=?", (g["id"],))
+        else:
+            if _remove_copy(db, g):
+                batch["touched"].append(g["id"])
+            batch["accounts"].add(g["account_id"])
+
+
+def _delete_from_series(db, row, scope, batch):
+    """Delete this occurrence and every later one ('following'), or the whole series ('all')."""
+    rows = db.execute(EVENT_SELECT + " WHERE e.series_id=? AND e.deleted=0 ORDER BY e.id", (row["series_id"],)).fetchall()
+    if scope == "following":
+        rows = [r for r in rows if r["occurrence"] >= row["occurrence"]]
+    _check_group_writable(db, rows)  # all or nothing
+    _delete_rows(db, rows, batch)
+    series = db.execute("SELECT rule FROM event_series WHERE id=?", (row["series_id"],)).fetchone()
+    if not series:
+        return
+    if scope == "all" or not db.execute(
+        "SELECT 1 FROM events WHERE series_id=? AND deleted=0 LIMIT 1", (row["series_id"],)
+    ).fetchone():
+        db.execute("DELETE FROM event_series WHERE id=?", (row["series_id"],))
+    else:  # the earlier occurrences stay, and the rule stops before this one
+        db.execute("UPDATE event_series SET rule=? WHERE id=?",
+                   (end_before(series["rule"], key_date(row["occurrence"])), row["series_id"]))
+
+
+def _finish(db, batch, background):
+    """Sends what the request queued (or, for a big change, starts sending it) and says where it stands."""
+    if background:
+        status = _push_now(db, [], batch["touched"][:50])
+        db.commit()
+        _push_in_background(db, batch["accounts"])
+        return status
+    status = _push_now(db, batch["accounts"], batch["touched"])
+    db.commit()
+    return status
+
+
+# ---------------------------------------------------------------------------
+# Edit and delete
+# ---------------------------------------------------------------------------
+
+def _apply_update(db, event_id, data, batch):
+    """Changes one event (every copy of it) as PUT describes. Queues what needs sending in `batch` and
+    returns the id of the row to show. Raises _Reject; nothing is committed here."""
+    row = _get_event_row(db, event_id)
+    if not row:
+        raise _Reject("Event not found", 404)
+
+    group = _group_rows(db, row)
+    _check_group_writable(db, group)
+
+    is_local = row["account_id"] is None
+    current = [g["synced_calendar_id"] for g in group] if not is_local else []
+    try:
+        wanted = _requested_calendars(data)
+        profiles = _requested_profiles(data)
+    except ValueError as exc:
+        raise _Reject(str(exc), 400)
+    keep = current if wanted is None else wanted
+    if message := _check_profiles(db, profiles):
+        raise _Reject(message, 400)
+
+    if is_local and keep and not _auto_sync_enabled(db):
+        raise _Reject("Auto-sync is off, so local events can't be put on a synced calendar", 409)
+
+    added, error = _resolve_calendars(db, [i for i in keep if i not in current])
+    if error:
+        raise _Reject(error[0], error[1])
+
+    title = data.get("title", row["title"])
+    if not str(title).strip():
+        raise _Reject("title can't be empty", 400)
+    all_day = bool(data["all_day"]) if "all_day" in data else bool(row["all_day"])
+    try:
+        start, end = _normalize_times(
+            data.get("start", row["start_time"]), data.get("end", row["end_time"]),
+            all_day, needs_offset=bool(keep))
+    except ValueError as exc:
+        raise _Reject(str(exc), 400)
+    description = data["description"] if "description" in data else row["description"]
+    fields = (title, description, start, end, int(all_day))
+    series = (row["series_id"], row["occurrence"]) if row["series_id"] else None
+
+    if is_local and not keep:  # stays a local event
+        db.execute(
+            """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?, color=?,
+                      updated_at=datetime('now') WHERE id=?""",
+            (*fields, data.get("color", row["color"]), event_id),
+        )
+        if profiles is not None:
+            _set_event_profiles(db, event_id, profiles)
+        return event_id
+
+    if not is_local and not keep:
+        # Taken off every calendar: the event stays as a local one (still part of its series), and the
+        # synced copies are deleted
+        new_id = _insert_local(db, fields, data.get("color"), series)
+        _set_event_profiles(db, new_id, profiles or [])
+        _delete_rows(db, group, batch)
+        return new_id
+
+    group_id = row["group_id"] or uuid.uuid4().hex
+    touched, accounts, kept_rows, to_add = [], set(), [], []
+    if is_local:
+        # The local event becomes its first calendar's copy; the others are new rows
+        first = added[keep[0]]
+        db.execute(
+            """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?, color=?,
+                      source=?, account_id=?, remote_calendar_id=?, remote_event_id=?, remote_etag=NULL,
+                      group_id=?, dirty=1, sync_error=NULL, updated_at=datetime('now') WHERE id=?""",
+            (*fields, first["color"], first["provider"], first["account_id"], first["calendar_id"],
+             new_remote_event_id(), group_id, event_id),
+        )
+        touched.append(event_id)
+        accounts.add(first["account_id"])
+        kept_rows.append(event_id)
+        to_add = keep[1:]
+    else:
+        for g in group:
+            if g["synced_calendar_id"] in keep:
+                db.execute(
+                    """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
+                              group_id=?, dirty=1, sync_error=NULL, updated_at=datetime('now') WHERE id=?""",
+                    (*fields, group_id, g["id"]),
+                )
+                kept_rows.append(g["id"])
+            else:  # taken off this calendar: dropped if it never left here, else tombstoned for the push
+                if not _remove_copy(db, g):
+                    accounts.add(g["account_id"])
+                    continue
+            touched.append(g["id"])
+            accounts.add(g["account_id"])
+        to_add = [i for i in keep if i not in current]
+
+    for cid in to_add:
+        new_id = _insert_synced(db, added[cid], group_id, fields, series)
+        touched.append(new_id)
+        kept_rows.append(new_id)
+        accounts.add(added[cid]["account_id"])
+
+    if profiles is None:  # not said: the new copies are for whoever the event was for
+        profiles = [r[0] for r in db.execute(
+            "SELECT profile_id FROM event_profiles WHERE event_id=? ORDER BY position", (event_id,))]
+    for row_id in kept_rows:
+        _set_event_profiles(db, row_id, profiles)
+
+    batch["touched"] += touched
+    batch["accounts"] |= accounts
+    return event_id if event_id in kept_rows else kept_rows[0]
+
+
+def _update_series(db, event_id, data, batch):
+    """PUT with scope 'all' on a repeating event: title, description, time of day, length, calendars and who it
+    is for change on every occurrence. Each occurrence keeps its own date. Returns the row to show."""
+    row = _get_event_row(db, event_id)
+    if not row:
+        raise _Reject("Event not found", 404)
+    series = db.execute("SELECT * FROM event_series WHERE id=?", (row["series_id"],)).fetchone() if row["series_id"] else None
+    if not series:
+        raise _Reject("This event doesn't repeat", 400)
+    all_day = bool(series["all_day"])
+    if "all_day" in data and bool(data["all_day"]) != all_day:
+        raise _Reject("An all-day setting can't be changed for every occurrence at once. Change it on one event.", 400)
+    tz = zone(series["tz"])
+
+    title = data.get("title", series["title"])
+    description = data["description"] if "description" in data else series["description"]
+    duration, first_start = series["duration"], series["first_start"]
+    if "start" in data and "end" in data:
+        try:
+            start, end = _normalize_times(data["start"], data["end"], all_day, needs_offset=False)
+        except ValueError as exc:
+            raise _Reject(str(exc), 400)
+        if all_day:
+            duration = (date.fromisoformat(end) - date.fromisoformat(start)).days
+        else:
+            s, e = datetime.fromisoformat(start.replace("Z", "+00:00")), datetime.fromisoformat(end.replace("Z", "+00:00"))
+            if s.tzinfo:
+                s, e = s.astimezone(tz), e.astimezone(tz)
+            duration = max(1, int((e - s).total_seconds() // 60))
+            first_day = datetime.fromisoformat(first_start).date()
+            first_start = datetime.combine(first_day, s.time()).isoformat(timespec="seconds")
+    try:
+        wanted = _requested_calendars(data)
+        profiles = _requested_profiles(data)
+    except ValueError as exc:
+        raise _Reject(str(exc), 400)
+
+    tod = None if all_day else datetime.fromisoformat(first_start).time()
+    members = db.execute(
+        "SELECT id, group_id, occurrence FROM events WHERE series_id=? AND deleted=0 ORDER BY occurrence, id",
+        (series["id"],),
+    ).fetchall()
+    seen, shown = set(), event_id
+    for member in members:  # one pass per occurrence, through its first copy
+        group_key = member["group_id"] or f"row{member['id']}"
+        if group_key in seen:
+            continue
+        seen.add(group_key)
+        day = key_date(member["occurrence"])
+        start, end = times_for(day if all_day else datetime.combine(day, tod), all_day, duration, tz)
+        changes = {"title": title, "description": description, "all_day": all_day, "start": start, "end": end}
+        if wanted is not None:
+            changes["synced_calendar_ids"] = wanted
+        if profiles is not None:
+            changes["profile_ids"] = profiles
+        result = _apply_update(db, member["id"], changes, batch)
+        same_event = member["group_id"] == row["group_id"] if row["group_id"] else member["id"] == event_id
+        if same_event:
+            shown = result
+
+    db.execute(
+        """UPDATE event_series SET title=?, description=?, first_start=?, duration=?, calendar_ids=?, profile_ids=?
+           WHERE id=?""",
+        (title, description, first_start, duration,
+         json.dumps(wanted) if wanted is not None else series["calendar_ids"],
+         json.dumps(profiles) if profiles is not None else series["profile_ids"], series["id"]),
+    )
+    return shown
+
+
 @events_bp.route("/api/events/<int:event_id>", methods=["PUT", "PATCH"])
 def update_event(event_id):
     """
@@ -418,130 +853,27 @@ def update_event(event_id):
 
     `profile_ids` says who the event is for (see POST) and is stored on every copy. Left out, the event
     keeps who it was for.
+
+    `scope` matters for an event that repeats: "this" (the default) changes just this occurrence, "all"
+    changes every occurrence's title, description, time of day, length, calendars and profiles. Each
+    occurrence keeps its own date, and one that was edited on its own is changed back to match.
     """
     data = request.get_json(force=True) or {}
+    scope = data.pop("scope", "this")
+    if scope not in ("this", "all"):
+        return jsonify({"error": "scope must be 'this' or 'all'"}), 400
     db = get_db()
     try:
-        row = _get_event_row(db, event_id)
-        if not row:
-            return jsonify({"error": "Event not found"}), 404
-
-        group = _group_rows(db, row)
-        denied = _check_group_writable(db, group)
-        if denied:
-            return denied
-
-        is_local = row["account_id"] is None
-        current = [g["synced_calendar_id"] for g in group] if not is_local else []
+        batch = {"touched": [], "accounts": set()}
         try:
-            wanted = _requested_calendars(data)
-            profiles = _requested_profiles(data)
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        keep = current if wanted is None else wanted
-        if message := _check_profiles(db, profiles):
-            return jsonify({"error": message}), 400
-
-        if is_local and keep and not _auto_sync_enabled(db):
-            return jsonify({"error": "Auto-sync is off, so local events can't be put on a synced calendar"}), 409
-
-        added, error = _resolve_calendars(db, [i for i in keep if i not in current])
-        if error:
-            return jsonify({"error": error[0]}), error[1]
-
-        title = data.get("title", row["title"])
-        if not str(title).strip():
-            return jsonify({"error": "title can't be empty"}), 400
-        all_day = bool(data["all_day"]) if "all_day" in data else bool(row["all_day"])
-        try:
-            start, end = _normalize_times(
-                data.get("start", row["start_time"]), data.get("end", row["end_time"]),
-                all_day, needs_offset=bool(keep))
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        description = data["description"] if "description" in data else row["description"]
-        fields = (title, description, start, end, int(all_day))
-
-        if is_local and not keep:  # stays a local event
-            db.execute(
-                """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?, color=?,
-                          updated_at=datetime('now') WHERE id=?""",
-                (*fields, data.get("color", row["color"]), event_id),
-            )
-            if profiles is not None:
-                _set_event_profiles(db, event_id, profiles)
-            db.commit()
-            return jsonify(_row_to_event(_get_event_row(db, event_id)))
-
-        if not is_local and not keep:
-            # Taken off every calendar: the event stays as a local one, and the synced copies are deleted
-            new_id = db.execute(
-                """INSERT INTO events (title, description, start_time, end_time, all_day, color, source)
-                   VALUES (?, ?, ?, ?, ?, ?, 'local')""",
-                (*fields, data.get("color")),
-            ).lastrowid
-            _set_event_profiles(db, new_id, profiles or [])
-            touched, accounts = [], set()
-            for g in group:  # tombstones: the push deletes them at the provider
-                if _remove_copy(db, g):
-                    touched.append(g["id"])
-                accounts.add(g["account_id"])
-            sync = _push_now(db, accounts, touched)
-            db.commit()
-            body = _row_to_event(_get_event_row(db, new_id))
-            body["sync"] = sync
-            return jsonify(body)
-
-        group_id = row["group_id"] or uuid.uuid4().hex
-        touched, accounts, kept_rows, to_add = [], set(), [], []
-        if is_local:
-            # The local event becomes its first calendar's copy; the others are new rows
-            first = added[keep[0]]
-            db.execute(
-                """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?, color=?,
-                          source=?, account_id=?, remote_calendar_id=?, remote_event_id=?, remote_etag=NULL,
-                          group_id=?, dirty=1, sync_error=NULL, updated_at=datetime('now') WHERE id=?""",
-                (*fields, first["color"], first["provider"], first["account_id"], first["calendar_id"],
-                 new_remote_event_id(), group_id, event_id),
-            )
-            touched.append(event_id)
-            accounts.add(first["account_id"])
-            kept_rows.append(event_id)
-            to_add = keep[1:]
-        else:
-            for g in group:
-                if g["synced_calendar_id"] in keep:
-                    db.execute(
-                        """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
-                                  group_id=?, dirty=1, sync_error=NULL, updated_at=datetime('now') WHERE id=?""",
-                        (*fields, group_id, g["id"]),
-                    )
-                    kept_rows.append(g["id"])
-                else:  # taken off this calendar: dropped if it never left here, else tombstoned for the push
-                    if not _remove_copy(db, g):
-                        accounts.add(g["account_id"])
-                        continue
-                touched.append(g["id"])
-                accounts.add(g["account_id"])
-            to_add = [i for i in keep if i not in current]
-
-        for cid in to_add:
-            new_id = _insert_synced(db, added[cid], group_id, fields)
-            touched.append(new_id)
-            kept_rows.append(new_id)
-            accounts.add(added[cid]["account_id"])
-
-        if profiles is None:  # not said: the new copies are for whoever the event was for
-            profiles = [r[0] for r in db.execute(
-                "SELECT profile_id FROM event_profiles WHERE event_id=? ORDER BY position", (event_id,))]
-        for row_id in kept_rows:
-            _set_event_profiles(db, row_id, profiles)
-
-        sync = _push_now(db, accounts, touched)
-        db.commit()
-        shown = event_id if event_id in kept_rows else kept_rows[0]
+            shown = _update_series(db, event_id, data, batch) if scope == "all" else _apply_update(db, event_id, data, batch)
+        except _Reject as exc:
+            db.rollback()
+            return jsonify({"error": exc.message}), exc.status
+        sync = _finish(db, batch, background=scope == "all")
         body = _row_to_event(_get_event_row(db, shown))
-        body["sync"] = sync
+        if batch["touched"] or batch["accounts"]:  # only events on a synced calendar have a sync status
+            body["sync"] = sync
         return jsonify(body)
     finally:
         db.close()
@@ -549,28 +881,33 @@ def update_event(event_id):
 
 @events_bp.route("/api/events/<int:event_id>", methods=["DELETE"])
 def delete_event(event_id):
-    """Delete an event outright: every copy of it, on every calendar (and at each provider)."""
+    """Delete an event outright: every copy of it, on every calendar (and at each provider).
+
+    `?scope=` matters for an event that repeats: "this" (the default) deletes just this occurrence,
+    "following" this one and every later one (the repeat then ends before it), "all" the whole series."""
+    scope = request.args.get("scope", "this")
+    if scope not in ("this", "following", "all"):
+        return jsonify({"error": "scope must be 'this', 'following' or 'all'"}), 400
     db = get_db()
     try:
         row = _get_event_row(db, event_id)
         if not row:
             return jsonify({"ok": True})  # already gone
 
-        group = _group_rows(db, row)
-        denied = _check_group_writable(db, group)  # deleting a pull-only copy would just bring it back
-        if denied:
-            return denied
-
-        touched, accounts = [], set()
-        for g in group:
-            if g["account_id"] is None:
-                db.execute("DELETE FROM events WHERE id=?", (g["id"],))
-            else:  # tombstone first (the row goes once the provider confirms), or drop it if it never left here
-                if _remove_copy(db, g):
-                    touched.append(g["id"])
-                accounts.add(g["account_id"])
-        sync = _push_now(db, accounts, touched)
-        db.commit()
+        batch = {"touched": [], "accounts": set()}
+        try:
+            if row["series_id"] and scope != "this":
+                _delete_from_series(db, row, scope, batch)
+            else:
+                group = _group_rows(db, row)
+                _check_group_writable(db, group)  # deleting a pull-only copy would just bring it back
+                _delete_rows(db, group, batch)
+                if row["series_id"]:
+                    _skip_occurrence(db, row["series_id"], row["occurrence"])
+        except _Reject as exc:
+            db.rollback()
+            return jsonify({"error": exc.message}), exc.status
+        sync = _finish(db, batch, background=bool(row["series_id"]) and scope != "this")
         return jsonify({"ok": True, "sync": sync})
     finally:
         db.close()

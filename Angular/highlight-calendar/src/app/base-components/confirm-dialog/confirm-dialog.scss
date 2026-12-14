@@ -25,3 +25,9 @@
   gap: 8px;
   margin-top: 8px;
 }
+
+// Several answers: stacked, so long labels like "This and following events" fit on a phone
+.confirm__actions--choices {
+  flex-direction: column;
+  align-items: stretch;
+}

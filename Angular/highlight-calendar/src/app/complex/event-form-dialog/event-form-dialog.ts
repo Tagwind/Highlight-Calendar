@@ -1,9 +1,30 @@
 import { Component, computed, effect, inject, input, model, output, resource, signal, untracked } from '@angular/core';
-import { AvatarComponent, Checkbox, DatePicker, DatePickerValue, Dialog, Toggle } from '../../base-components';
+import {
+  AvatarComponent,
+  Button,
+  Checkbox,
+  DatePicker,
+  DatePickerValue,
+  Dialog,
+  DropDown,
+  DropDownOption,
+  Toggle,
+} from '../../base-components';
 import { Icon } from '../../icon';
-import { CalendarAccount, SyncedCalendar, CalendarEvent, NewEventInput } from '../../models';
+import {
+  CalendarAccount,
+  CalendarEvent,
+  DeleteScope,
+  EditScope,
+  NewEventInput,
+  Recurrence,
+  RepeatFrequency,
+  SyncedCalendar,
+  Weekday,
+} from '../../models';
 import { AppSettingsService, ConfirmService, EventService, ProfileService } from '../../services';
 import { isAllDay, parseEventDate, sameDay, stripTime, toISO } from '../../utils/date-utils';
+import { describeRecurrence, unitLabel, WEEKDAYS, weekdayOf } from '../../utils/recurrence';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_START_HOUR = 9;
@@ -46,12 +67,13 @@ function combine(date: Date, time: string): Date | null {
  * with none ticked a new event is saved on this calendar only. When `event` is set the dialog edits that
  * event instead: the form is filled in, saving changes it on every calendar it is on (and at Google), calendars
  * can be added or taken off, taking it off all of them keeps it as a local event, and the trash button deletes it
- * outright (every copy, local or synced).
+ * outright (every copy, local or synced). Turning Repeats on makes a new event repeat; for an event that already
+ * repeats, saving and deleting ask whether that is for just this one or for the whole series.
  *   <hl-event-form-dialog [(open)]="open" [date]="day" [event]="selected" (saved)="reload()" />
  */
 @Component({
   selector: 'hl-event-form-dialog',
-  imports: [AvatarComponent, Checkbox, DatePicker, Dialog, Icon, Toggle],
+  imports: [AvatarComponent, Button, Checkbox, DatePicker, Dialog, DropDown, Icon, Toggle],
   templateUrl: './event-form-dialog.html',
   styleUrl: './event-form-dialog.scss',
 })
@@ -110,6 +132,13 @@ export class EventFormDialog {
   protected readonly endDate = signal<Date | null>(null);
   protected readonly endTime = signal('');
   protected readonly repeats = signal(false);
+  protected readonly repeatFreq = signal<RepeatFrequency>('weekly');
+  /** Kept as text while typing; checked when saving. */
+  protected readonly repeatInterval = signal('1');
+  protected readonly repeatDays = signal<Weekday[]>([]);
+  protected readonly repeatEnds = signal<'never' | 'on' | 'after'>('never');
+  protected readonly repeatUntil = signal<Date | null>(null);
+  protected readonly repeatCount = signal('10');
   protected readonly countdown = signal(false);
   protected readonly profileIds = signal<number[]>([]);
   protected readonly calendarIds = signal<number[]>([]);
@@ -128,6 +157,12 @@ export class EventFormDialog {
   private reset() {
     const editing = this.event();
     this.repeats.set(false);
+    this.repeatFreq.set('weekly');
+    this.repeatInterval.set('1');
+    this.repeatDays.set([]);
+    this.repeatEnds.set('never');
+    this.repeatUntil.set(null);
+    this.repeatCount.set('10');
     this.countdown.set(false);
     this.profileIds.set([]);
     this.calendarIds.set([]);
@@ -227,7 +262,8 @@ export class EventFormDialog {
   private choice(account: CalendarAccount, cal: SyncedCalendar): CalendarChoice {
     let reason: string | null = null;
     if (!cal.sync_enabled) reason = 'Syncing is switched off for this calendar';
-    else if (account.sync_direction === 'two_way' && account.can_write === false) reason = 'Reconnect this account to allow editing';
+    else if (account.sync_direction === 'two_way' && account.can_write === false)
+      reason = 'Reconnect this account to allow editing';
     else if (cal.access_role && !WRITABLE_ROLES.includes(cal.access_role)) reason = 'Read-only calendar';
     // A pull-only account still takes new events: they stay on this device until two-way sync is switched on
     const held = account.sync_direction !== 'two_way';
@@ -303,6 +339,90 @@ export class EventFormDialog {
     if (!this.allDay()) this.endTime.set(toTime(next));
   }
 
+  // ── Repeating ─────────────────────────────────────────────────
+  protected readonly frequencyOptions = computed<DropDownOption[]>(() => {
+    const n = Number(this.repeatInterval());
+    return (['daily', 'weekly', 'monthly', 'yearly'] as const).map((freq) => ({
+      value: freq,
+      label: unitLabel(freq, n === 1 ? 1 : 2),
+    }));
+  });
+  protected readonly endsOptions: DropDownOption[] = [
+    { value: 'never', label: 'Never' },
+    { value: 'on', label: 'On a date' },
+    { value: 'after', label: 'After a number of times' },
+  ];
+  protected readonly weekdays = WEEKDAYS;
+  /** An event that already repeats: the rule is shown, not edited. */
+  protected readonly seriesSummary = computed(() => {
+    const rule = this.event()?.recurrence;
+    return rule ? describeRecurrence(rule) : null;
+  });
+  protected readonly isSeries = computed(() => !!this.event()?.series_id);
+
+  protected onRepeatToggle(on: boolean) {
+    this.repeats.set(on);
+    if (on && !this.repeatDays().length && this.startDate()) this.repeatDays.set([weekdayOf(this.startDate() as Date)]);
+  }
+
+  protected onRepeatFreq(value: string | string[] | null) {
+    if (typeof value === 'string') this.repeatFreq.set(value as RepeatFrequency);
+  }
+
+  protected onRepeatEnds(value: string | string[] | null) {
+    if (value === 'never' || value === 'on' || value === 'after') this.repeatEnds.set(value);
+  }
+
+  protected onRepeatUntil(value: DatePickerValue) {
+    this.repeatUntil.set(value instanceof Date ? stripTime(value) : null);
+  }
+
+  protected toggleDay(day: Weekday) {
+    this.repeatDays.update((days) => (days.includes(day) ? days.filter((d) => d !== day) : [...days, day]));
+  }
+
+  private static wholeNumber(text: string, min: number, max: number): number | null {
+    const n = Number(text);
+    return text.trim() !== '' && Number.isInteger(n) && n >= min && n <= max ? n : null;
+  }
+
+  /** What is wrong with the repeat settings, once the form has been submitted. */
+  protected readonly repeatError = computed<string | null>(() => {
+    if (!this.submitted() || !this.repeats() || this.isEdit()) return null;
+    if (EventFormDialog.wholeNumber(this.repeatInterval(), 1, 99) === null) return 'Repeat every 1 to 99.';
+    if (this.repeatFreq() === 'weekly' && !this.repeatDays().length) return 'Choose at least one day of the week.';
+    if (this.repeatEnds() === 'after' && EventFormDialog.wholeNumber(this.repeatCount(), 1, 1000) === null) {
+      return 'Choose how many times, from 1 to 1000.';
+    }
+    if (this.repeatEnds() === 'on') {
+      const until = this.repeatUntil();
+      const start = this.startDate();
+      if (!until) return 'Choose the date the repeat ends.';
+      if (start && until < start) return 'The repeat can’t end before the event starts.';
+    }
+    return null;
+  });
+
+  /** The repeat settings in the form the API takes. Only called once repeatError is clear. */
+  private recurrence(): Recurrence {
+    const freq = this.repeatFreq();
+    const ends = this.repeatEnds();
+    const until = this.repeatUntil();
+    return {
+      freq,
+      interval: EventFormDialog.wholeNumber(this.repeatInterval(), 1, 99) ?? 1,
+      weekdays:
+        freq === 'weekly' ? WEEKDAYS.map((d) => d.value).filter((d) => this.repeatDays().includes(d)) : undefined,
+      ends:
+        ends === 'after'
+          ? { type: 'after', count: EventFormDialog.wholeNumber(this.repeatCount(), 1, 1000) ?? 1 }
+          : ends === 'on' && until
+            ? { type: 'on', date: toISO(until) }
+            : { type: 'never' },
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    };
+  }
+
   // ── Validation ────────────────────────────────────────────────
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim());
 
@@ -363,7 +483,7 @@ export class EventFormDialog {
       return;
     }
     const base = this.payload();
-    if (this.timesError() || !base) return;
+    if (this.timesError() || this.repeatError() || !base) return;
     if (this.isEdit() && !this.calendarsReady()) {
       this.problems.set(['The calendars are still loading. Try again in a moment.']);
       return;
@@ -388,6 +508,7 @@ export class EventFormDialog {
       ...base,
       synced_calendar_ids: ids.length ? ids : undefined,
       profile_ids: this.profileIds(),
+      recurrence: this.repeats() ? this.recurrence() : undefined,
     });
     this.saved.emit();
     if (result.sync?.status === 'failed') {
@@ -416,7 +537,24 @@ export class EventFormDialog {
       if (!sure) return;
     }
 
+    let scope: EditScope = 'this';
+    if (this.isSeries()) {
+      const answer = await this.confirm.choose({
+        title: 'Change repeating event',
+        message:
+          '“This event” changes only this one. “All events” changes the title, description, time and calendars of ' +
+          'every event in the series, and each one keeps its own date.',
+        choices: [
+          { value: 'this', label: 'This event' },
+          { value: 'all', label: 'All events' },
+        ],
+      });
+      if (answer === null) return;
+      scope = answer as EditScope;
+    }
+
     const result = await this.eventService.update(id, {
+      scope,
       title: base.title,
       // Always sent, so an emptied description is cleared rather than left as it was
       description: this.description().trim(),
@@ -456,18 +594,33 @@ export class EventFormDialog {
     const where = calendars
       ? ` from ${calendars === 1 ? 'its calendar' : `all ${calendars} of its calendars`}, including Google Calendar`
       : '';
-    const sure = await this.confirm.ask({
-      title: 'Delete this event?',
-      message: `This deletes “${this.title().trim() || 'this event'}”${where}. This can’t be undone.`,
-      confirmLabel: 'Delete',
-      danger: true,
-    });
-    if (!sure) return;
+    let scope: DeleteScope = 'this';
+    if (this.isSeries()) {
+      const answer = await this.confirm.choose({
+        title: 'Delete repeating event',
+        message: `This deletes “${this.title().trim() || 'this event'}”${where}. This can’t be undone.`,
+        choices: [
+          { value: 'this', label: 'This event', danger: true },
+          { value: 'following', label: 'This and following events', danger: true },
+          { value: 'all', label: 'All events', danger: true },
+        ],
+      });
+      if (answer === null) return;
+      scope = answer as DeleteScope;
+    } else {
+      const sure = await this.confirm.ask({
+        title: 'Delete this event?',
+        message: `This deletes “${this.title().trim() || 'this event'}”${where}. This can’t be undone.`,
+        confirmLabel: 'Delete',
+        danger: true,
+      });
+      if (!sure) return;
+    }
 
     this.saving.set(true);
     this.problems.set([]);
     try {
-      await this.removeEvent(id);
+      await this.removeEvent(id, scope);
     } catch (err) {
       this.problems.set([err instanceof Error ? err.message : 'The event could not be deleted.']);
     } finally {
@@ -475,8 +628,8 @@ export class EventFormDialog {
     }
   }
 
-  private async removeEvent(id: number | string) {
-    const result = await this.eventService.remove(id);
+  private async removeEvent(id: number | string, scope: DeleteScope) {
+    const result = await this.eventService.remove(id, scope);
     this.saved.emit();
     if (result.sync?.status === 'failed') {
       // Gone here, but a calendar hasn't been told yet. It keeps trying, so the form just locks.

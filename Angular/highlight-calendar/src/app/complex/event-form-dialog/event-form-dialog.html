@@ -100,16 +100,113 @@
           </div>
         </div>
 
+        @if (isEdit() && seriesSummary(); as summary) {
+          <div class="row">
+            <span class="label">Repeats</span>
+            <div class="control">
+              <p class="summary">{{ summary }}</p>
+              <p class="hint">Saving or deleting asks whether it is for this event or for the whole series.</p>
+            </div>
+          </div>
+        }
+
         @if (!isEdit()) {
           <div class="row">
             <span class="label">Repeats</span>
             <div class="control">
-              <hl-toggle ariaLabel="Repeats" [(checked)]="repeats" />
-              @if (repeats()) {
-                <p class="hint">Repeating events aren’t saved yet, so this adds a single event for now.</p>
-              }
+              <hl-toggle ariaLabel="Repeats" [checked]="repeats()" (checkedChange)="onRepeatToggle($event)" />
             </div>
           </div>
+
+          @if (repeats()) {
+            <div class="row">
+              <label class="label" for="repeat-interval">Every</label>
+              <div class="control">
+                <div class="pair">
+                  <input
+                    #intervalInput
+                    id="repeat-interval"
+                    type="number"
+                    min="1"
+                    max="99"
+                    inputmode="numeric"
+                    class="text pair__number"
+                    [value]="repeatInterval()"
+                    [class.invalid]="!!repeatError()"
+                    (input)="repeatInterval.set(intervalInput.value)"
+                  />
+                  <hl-drop-down
+                    class="pair__date"
+                    [options]="frequencyOptions()"
+                    [value]="repeatFreq()"
+                    (valueChange)="onRepeatFreq($event)"
+                  />
+                </div>
+                @if (repeatFreq() === 'monthly') {
+                  <p class="hint">On the same day each month. Months without that day are skipped.</p>
+                }
+              </div>
+            </div>
+
+            @if (repeatFreq() === 'weekly') {
+              <div class="row">
+                <span id="repeat-days-label" class="label">On</span>
+                <div class="control">
+                  <div class="days" role="group" aria-labelledby="repeat-days-label">
+                    @for (day of weekdays; track day.value) {
+                      <hl-button
+                        [label]="day.label"
+                        [selected]="repeatDays().includes(day.value)"
+                        (click)="toggleDay(day.value)"
+                      />
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+
+            <div class="row">
+              <span class="label">Ends</span>
+              <div class="control">
+                <div class="pair">
+                  <hl-drop-down
+                    class="pair__date"
+                    [options]="endsOptions"
+                    [value]="repeatEnds()"
+                    (valueChange)="onRepeatEnds($event)"
+                  />
+                  @if (repeatEnds() === 'on') {
+                    <hl-date-picker
+                      class="pair__date"
+                      ariaLabel="Repeat ends on"
+                      placeholder="End date"
+                      [value]="repeatUntil()"
+                      [minDate]="startDate()"
+                      (valueChange)="onRepeatUntil($event)"
+                    />
+                  }
+                  @if (repeatEnds() === 'after') {
+                    <input
+                      #countInput
+                      type="number"
+                      min="1"
+                      max="1000"
+                      inputmode="numeric"
+                      aria-label="Number of times"
+                      class="text pair__number"
+                      [value]="repeatCount()"
+                      [class.invalid]="!!repeatError()"
+                      (input)="repeatCount.set(countInput.value)"
+                    />
+                    <span class="hint pair__unit">times</span>
+                  }
+                </div>
+                @if (repeatError(); as message) {
+                  <p class="error" role="alert">{{ message }}</p>
+                }
+              </div>
+            </div>
+          }
 
           <div class="row">
             <span class="label">Countdown</span>

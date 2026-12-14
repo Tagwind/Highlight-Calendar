@@ -1,3 +1,20 @@
+export type RepeatFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
+export type Weekday = 'MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA' | 'SU';
+export type RepeatEnds = { type: 'never' } | { type: 'on'; date: string } | { type: 'after'; count: number };
+
+/** How an event repeats, as the form sends it and the API returns it. */
+export interface Recurrence {
+  freq: RepeatFrequency;
+  /** Every 2 weeks is freq 'weekly' with interval 2. Defaults to 1. */
+  interval?: number;
+  /** Only for weekly. Defaults to the weekday of the start. */
+  weekdays?: Weekday[];
+  /** `date` is YYYY-MM-DD, inclusive. */
+  ends?: RepeatEnds;
+  /** IANA zone the repeat is worked out in, so 9am stays 9am when the clocks change. */
+  timezone: string;
+}
+
 export interface CalendarEvent {
   id?: string | number;
   title: string;
@@ -23,7 +40,16 @@ export interface CalendarEvent {
   /** A change is waiting to be sent to the provider. */
   sync_pending?: boolean;
   sync_error?: string | null;
+  /** Set on every occurrence of a repeating event. */
+  series_id?: string | null;
+  /** The rule a repeating event follows; null or missing for a single event. */
+  recurrence?: Recurrence | null;
 }
+
+/** What an edit changes for an event that repeats: just this one, or every one in the series. */
+export type EditScope = 'this' | 'all';
+/** What a delete removes for an event that repeats. */
+export type DeleteScope = 'this' | 'following' | 'all';
 
 /** Body for POST /api/events. */
 export interface NewEventInput {
@@ -40,9 +66,14 @@ export interface NewEventInput {
   synced_calendar_ids?: number[];
   /** Who the event is for, in order. Their colors are used, so a family event stays in the family's color. */
   profile_ids?: number[];
+  /** Makes the event repeat. It is created as a run of events, a few months ahead and topped up over time. */
+  recurrence?: Recurrence;
 }
 
 /** Body for PUT /api/events/<id>: only the fields to change. */
 export type EventUpdateInput = Partial<
   Pick<NewEventInput, 'title' | 'start' | 'end' | 'all_day' | 'description' | 'synced_calendar_ids' | 'profile_ids'>
->;
+> & {
+  /** For an event that repeats. 'all' changes the title, description, time of day, calendars and profiles of all. */
+  scope?: EditScope;
+};

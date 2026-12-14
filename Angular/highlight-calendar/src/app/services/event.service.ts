@@ -1,15 +1,20 @@
 import { Injectable } from '@angular/core';
-import { EventUpdateInput, NewEventInput } from '../models';
+import { DeleteScope, EventUpdateInput, NewEventInput } from '../models';
 
 export interface CreatedEvent {
   /** After an edit that took the event off all its calendars this is the new local event's id. */
   id: number;
   /** Only present for events on a synced calendar. */
   sync?: {
-    /** synced: it is in Google. pending: queued, the next sync sends it. failed: queued with an error. */
-    status: 'synced' | 'pending' | 'failed';
+    /**
+     * synced: it is in Google. pending: queued, the next sync sends it. failed: queued with an error.
+     * held: on a pull-only account, kept here until two-way sync is switched on. local: kept here only.
+     */
+    status: 'synced' | 'pending' | 'failed' | 'held' | 'local';
     error?: string | null;
   };
+  /** For a new repeating event: how many events were made now (more are added as time passes). */
+  occurrences?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -27,9 +32,12 @@ export class EventService {
     return this.send(`/api/events/${id}`, 'PUT', changes);
   }
 
-  /** Deletes the event from every calendar it is on, including at the provider. */
-  async remove(id: number | string): Promise<CreatedEvent> {
-    return this.send(`/api/events/${id}`, 'DELETE');
+  /**
+   * Deletes the event from every calendar it is on, including at the provider. For an event that repeats,
+   * `scope` is just this one (the default), this one and every later one, or the whole series.
+   */
+  async remove(id: number | string, scope: DeleteScope = 'this'): Promise<CreatedEvent> {
+    return this.send(`/api/events/${id}?scope=${scope}`, 'DELETE');
   }
 
   private async send(url: string, method: 'POST' | 'PUT' | 'DELETE', payload?: object): Promise<CreatedEvent> {

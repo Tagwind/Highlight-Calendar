@@ -89,6 +89,23 @@
   &__time {
     flex: 0 0 170px;
   }
+  &__number {
+    flex: 0 0 80px;
+    width: 80px;
+  }
+  &__unit {
+    align-self: center;
+  }
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.summary {
+  margin: 0;
 }
 
 .text {

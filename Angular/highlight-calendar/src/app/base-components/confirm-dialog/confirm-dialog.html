@@ -17,3 +17,24 @@
     </div>
   }
 </hl-dialog>
+
+<!-- A question with several answers, from ConfirmService.choose() -->
+<hl-dialog [open]="!!confirm.pendingChoice()" (closed)="confirm.settleChoice(null)">
+  @if (confirm.pendingChoice(); as q) {
+    <div class="confirm">
+      <h2 class="confirm__title">{{ q.title }}</h2>
+      <p class="confirm__message">{{ q.message }}</p>
+      <div class="confirm__actions confirm__actions--choices">
+        @for (choice of q.choices; track choice.value) {
+          <hl-button
+            [label]="choice.label"
+            [danger]="!!choice.danger"
+            [selected]="!choice.danger"
+            (click)="confirm.settleChoice(choice.value)"
+          />
+        }
+        <hl-button [label]="q.cancelLabel ?? 'Cancel'" (click)="confirm.settleChoice(null)" />
+      </div>
+    </div>
+  }
+</hl-dialog>

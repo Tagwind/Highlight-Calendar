@@ -58,6 +58,25 @@ CREATE TABLE IF NOT EXISTS events (
 
 CREATE INDEX IF NOT EXISTS idx_events_start_time ON events(start_time);
 
+-- A repeating event made here. Its occurrences are ordinary event rows (series_id + occurrence), so syncing,
+-- editing one of them and conflict handling work as for any other event. This row holds the rule and what
+-- is needed to extend the series as time passes.
+CREATE TABLE IF NOT EXISTS event_series (
+    id TEXT PRIMARY KEY,
+    rule TEXT NOT NULL,                -- RRULE-style text, e.g. FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10
+    tz TEXT NOT NULL,                  -- IANA zone the rule is expanded in, so 9am stays 9am across DST
+    all_day INTEGER NOT NULL DEFAULT 0,
+    first_start TEXT NOT NULL,         -- local wall time of the first occurrence: YYYY-MM-DDTHH:MM:SS, or YYYY-MM-DD
+    duration INTEGER NOT NULL,         -- minutes for a timed event, days for an all-day one
+    title TEXT NOT NULL,
+    description TEXT,
+    color TEXT,
+    calendar_ids TEXT NOT NULL DEFAULT '[]',  -- JSON list of synced_calendars.id every occurrence goes on
+    profile_ids TEXT NOT NULL DEFAULT '[]',   -- JSON list of profiles.id the occurrences are for
+    skipped TEXT NOT NULL DEFAULT '[]',       -- JSON list of occurrences deleted one at a time
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -140,9 +159,12 @@ def init_db():
     _add_column(db, "events", "deleted", "INTEGER NOT NULL DEFAULT 0")
     _add_column(db, "events", "sync_error", "TEXT")
     _add_column(db, "events", "group_id", "TEXT")
+    _add_column(db, "events", "series_id", "TEXT")
+    _add_column(db, "events", "occurrence", "TEXT")  # the occurrence's original local start, kept if it is moved
     # Created after the migration so it works on old databases too.
     db.execute("CREATE INDEX IF NOT EXISTS idx_events_group ON events(group_id) WHERE group_id IS NOT NULL")
     db.execute("CREATE INDEX IF NOT EXISTS idx_events_dirty ON events(account_id) WHERE dirty = 1")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_events_series ON events(series_id) WHERE series_id IS NOT NULL")
 
     db.execute(
         "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('auto_sync_enabled', '1')"
