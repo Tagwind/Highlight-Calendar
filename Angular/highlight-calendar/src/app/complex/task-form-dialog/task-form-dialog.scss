@@ -185,6 +185,31 @@
   gap: 12px;
   padding: 16px 28px 24px;
 }
+.trash {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 54px;
+  cursor: pointer;
+  color: var(--danger);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+
+  &:hover:not(:disabled) {
+    background: var(--danger-ring);
+    border-color: var(--danger);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--danger);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
 .save {
   all: unset;
   box-sizing: border-box;

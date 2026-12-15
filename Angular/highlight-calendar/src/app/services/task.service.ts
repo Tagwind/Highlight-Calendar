@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
-import { NewTaskInput, ProfileBoard, TaskItem } from '../models';
+import { NewTaskInput, ProfileBoard, TaskDetail, TaskItem, TaskScope, UpdateTaskInput } from '../models';
 import { toISO } from '../utils/date-utils';
 import { CalendarState } from './calendar-state';
 
@@ -35,8 +35,25 @@ export class TaskService {
     defaultValue: [],
   });
 
+  /** Makes one task for each chosen profile. */
   async create(input: NewTaskInput): Promise<void> {
-    await request<{ id: number }>('/api/tasks', json('POST', input));
+    await request('/api/tasks', json('POST', input));
+    this.boards.reload();
+  }
+
+  /** One task in full, for the edit form. */
+  get(id: number): Promise<TaskDetail> {
+    return request<TaskDetail>(`/api/tasks/${id}`);
+  }
+
+  /** Changes this person's copy ('this') or every copy made together ('all', which also adds or removes profiles). */
+  async update(id: number, input: UpdateTaskInput): Promise<void> {
+    await request(`/api/tasks/${id}`, json('PUT', input));
+    this.boards.reload();
+  }
+
+  async remove(id: number, scope: TaskScope): Promise<void> {
+    await request(`/api/tasks/${id}?scope=${scope}`, { method: 'DELETE' });
     this.boards.reload();
   }
 
@@ -59,7 +76,7 @@ export class TaskService {
       ),
     );
     try {
-      await request(`/api/tasks/${task.id}/complete`, json('POST', { profile_id: profileId, day: this.day() }));
+      await request(`/api/tasks/${task.id}/complete`, json('POST', { day: this.day() }));
     } catch (err) {
       this.boards.set(before);
       throw err;

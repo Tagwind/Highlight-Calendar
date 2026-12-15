@@ -1,5 +1,5 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
-import { AvatarComponent, Checkbox } from '../../base-components';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { AvatarComponent } from '../../base-components';
 import { Icon } from '../../icon';
 import { Profile, ProfileBoard, TaskBucket, TaskItem } from '../../models';
 import { TaskService } from '../../services';
@@ -19,11 +19,22 @@ interface Section {
   tasks: TaskItem[];
 }
 
+/** What the list can be narrowed to: a part of the day, or the plain chores. */
+export type TaskFilter = TaskBucket | 'chores';
+
+interface FilterInfo {
+  value: TaskFilter;
+  label: string;
+  icon: string;
+}
+
 export const TASK_BUCKETS: BucketInfo[] = [
   { value: 'morning', label: 'Morning', icon: 'sunrise' },
   { value: 'afternoon', label: 'Afternoon', icon: 'sun' },
   { value: 'evening', label: 'Evening', icon: 'moon' },
 ];
+
+const FILTERS: FilterInfo[] = [...TASK_BUCKETS, { value: 'chores', label: 'Chores', icon: 'tasks' }];
 
 /**
  * One profile's day on the task screen. The header (avatar, name, today's progress, stars) and the
@@ -32,20 +43,25 @@ export const TASK_BUCKETS: BucketInfo[] = [
  */
 @Component({
   selector: 'hl-task-card',
-  imports: [AvatarComponent, Checkbox, Icon],
+  imports: [AvatarComponent, Icon],
   templateUrl: './task-card.html',
   styleUrl: './task-card.scss',
+  // The profile's color drives every tint on the card (see task-card.scss)
+  host: { '[style.--tone]': 'profile().color' },
 })
 export class TaskCard {
   readonly profile = input.required<Profile>();
   /** This profile's day. Null until it has loaded. */
   readonly board = input<ProfileBoard | null>(null);
+  /** A task was tapped (the left part of its row) to be edited. */
+  readonly edit = output<TaskItem>();
 
   private readonly taskService = inject(TaskService);
 
   protected readonly buckets = TASK_BUCKETS;
-  /** The part of the day the list is narrowed to. Null shows everything. */
-  protected readonly filter = signal<TaskBucket | null>(null);
+  protected readonly filters = FILTERS;
+  /** The part of the day, or the chores, the list is narrowed to. Null shows everything. */
+  protected readonly filter = signal<TaskFilter | null>(null);
   /** Tasks that were just ticked and are fading out. */
   protected readonly leaving = signal<ReadonlySet<number>>(new Set());
   protected readonly error = signal<string | null>(null);
@@ -71,8 +87,8 @@ export class TaskCard {
 
   protected readonly remaining = computed(() => this.board()?.tasks.length ?? 0);
 
-  protected toggleFilter(bucket: TaskBucket) {
-    this.filter.update((current) => (current === bucket ? null : bucket));
+  protected toggleFilter(value: TaskFilter) {
+    this.filter.update((current) => (current === value ? null : value));
   }
 
   protected firstLetter(name: string) {

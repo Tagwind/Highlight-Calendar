@@ -29,18 +29,17 @@
   </div>
 </header>
 
-<div class="filters" role="group" aria-label="Part of the day">
-  @for (b of buckets; track b.value) {
+<div class="filters" role="group" aria-label="Filter tasks">
+  @for (f of filters; track f.value) {
     <button
       type="button"
       class="filter"
-      [class.active]="filter() === b.value"
-      [attr.aria-pressed]="filter() === b.value"
-      [attr.aria-label]="b.label"
-      [attr.title]="b.label"
-      (click)="toggleFilter(b.value)"
+      [class.active]="filter() === f.value"
+      [attr.aria-pressed]="filter() === f.value"
+      (click)="toggleFilter(f.value)"
     >
-      <hl-icon [name]="b.icon" [size]="22" />
+      <hl-icon [name]="f.icon" [size]="22" />
+      <span class="filter__label">{{ f.label }}</span>
     </button>
   }
 </div>
@@ -56,25 +55,33 @@
       </h3>
       <ul class="tasks">
         @for (task of section.tasks; track task.id) {
-          <li class="task" [class.leaving]="leaving().has(task.id)">
-            <hl-checkbox
-              [ariaLabel]="'Complete ' + task.title"
-              [checked]="leaving().has(task.id)"
-              (checkedChange)="finish(task)"
-            >
-              <span class="task__title">
-                @if (task.emoji) {
-                  <span class="task__emoji" aria-hidden="true">{{ task.emoji }}</span>
-                }
-                {{ task.title }}
-              </span>
+          <li class="task" [class.task--emoji]="!!task.emoji" [class.leaving]="leaving().has(task.id)">
+            <!-- Top: the emoji, big, for children who can't read yet. Bottom left: stars and name. Bottom right: done. -->
+            @if (task.emoji) {
+              <button type="button" class="task__picture" tabindex="-1" aria-hidden="true" (click)="edit.emit(task)">
+                <span class="task__emoji">{{ task.emoji }}</span>
+              </button>
+            }
+            <button type="button" class="task__edit" [attr.aria-label]="'Edit ' + task.title" (click)="edit.emit(task)">
               @if (task.stars) {
                 <span class="task__stars">
-                  <hl-icon name="star" [size]="14" />
+                  <hl-icon name="star" [size]="16" />
                   {{ task.stars }}
                 </span>
               }
-            </hl-checkbox>
+              <span class="task__title">{{ task.title }}</span>
+            </button>
+            <button
+              type="button"
+              class="task__done"
+              [attr.aria-label]="'Complete ' + task.title"
+              [class.checked]="leaving().has(task.id)"
+              (click)="finish(task)"
+            >
+              <span class="box" aria-hidden="true">
+                <svg class="box__mark" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
+              </span>
+            </button>
           </li>
         }
       </ul>

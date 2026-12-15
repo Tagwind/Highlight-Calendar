@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, model, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import {
   AvatarComponent,
   Button,
@@ -9,9 +9,19 @@ import {
   DropDownOption,
   Toggle,
 } from '../../base-components';
-import { NewTaskInput, Recurrence, RepeatFrequency, TaskBucket, TaskKind, Weekday } from '../../models';
-import { AppSettingsService, ProfileService, TaskService } from '../../services';
-import { stripTime, toISO } from '../../utils/date-utils';
+import { Icon } from '../../icon';
+import {
+  Recurrence,
+  RepeatFrequency,
+  TaskBucket,
+  TaskDetail,
+  TaskKind,
+  TaskScope,
+  UpdateTaskInput,
+  Weekday,
+} from '../../models';
+import { AppSettingsService, ConfirmService, ProfileService, TaskService } from '../../services';
+import { parseISO, stripTime, toISO } from '../../utils/date-utils';
 import { unitLabel, WEEKDAYS, weekdayOf } from '../../utils/recurrence';
 import { TASK_BUCKETS } from '../task-card/task-card';
 
@@ -37,13 +47,15 @@ function wholeNumber(text: string, min: number, max: number): number | null {
 }
 
 /**
- * Dialog for adding a chore or routine for one or more profiles.
- *   <hl-task-form-dialog [(open)]="open" />
+ * Dialog for adding or editing a chore or routine.
+ *   <hl-task-form-dialog [(open)]="open" [taskId]="selectedId" (saved)="…" />
  * A routine is part of the morning, afternoon or evening; a chore has its own start date and time.
+ * A task made for several profiles is one task per person. When `taskId` is set the dialog edits that task: for
+ * just that person, or for everyone it was made for (which can also add or remove profiles).
  */
 @Component({
   selector: 'hl-task-form-dialog',
-  imports: [AvatarComponent, Button, DatePicker, Dialog, DropDown, Toggle],
+  imports: [AvatarComponent, Button, DatePicker, Dialog, DropDown, Icon, Toggle],
   templateUrl: './task-form-dialog.html',
   styleUrl: './task-form-dialog.scss',
 })
@@ -51,10 +63,13 @@ export class TaskFormDialog {
   readonly open = model(false);
   /** A task was created. */
   readonly saved = output<void>();
+  /** The task to edit. Leave empty to add a new one. */
+  readonly taskId = input<number | null>(null);
 
   protected readonly settings = inject(AppSettingsService);
   private readonly taskService = inject(TaskService);
   private readonly profileService = inject(ProfileService);
+  private readonly confirm = inject(ConfirmService);
 
   protected readonly profiles = this.profileService.profiles.value;
   protected readonly buckets = TASK_BUCKETS;
@@ -75,6 +90,25 @@ export class TaskFormDialog {
   protected readonly repeatInterval = signal('1');
   protected readonly repeatDays = signal<Weekday[]>([]);
   protected readonly stars = signal('');
+
+  // ── Edit mode ─────────────────────────────────────────────────
+  protected readonly detail = signal<TaskDetail | null>(null);
+  protected readonly loading = signal(false);
+  protected readonly isEdit = computed(() => this.taskId() !== null);
+  /** Which copies an edit reaches. Chosen in the form when the task was made for several people. */
+  protected readonly scope = signal<TaskScope>('this');
+  /** The task was made for more than one person, so it can be changed for just one of them. */
+  protected readonly isGroup = computed(() => (this.detail()?.group_profile_ids.length ?? 0) > 1);
+  /** A task with only one copy has nothing to narrow to, so editing it is editing "all". */
+  protected readonly effectiveScope = computed<TaskScope>(() => (this.isGroup() ? this.scope() : 'all'));
+  /** Who the tapped copy belongs to. */
+  protected readonly ownerName = computed(
+    () => this.profiles().find((p) => p.id === this.detail()?.profile_id)?.name ?? 'this person',
+  );
+  /** Profiles can only be picked when making a task or changing it for everyone. */
+  protected readonly showProfiles = computed(() => !this.isEdit() || this.effectiveScope() === 'all');
+  /** The day a routine started, kept when it is edited so earlier days don't change. */
+  private originalStart: Date | null = null;
 
   /** Once the person has touched Repeats, switching to a routine no longer turns it on for them. */
   private repeatTouched = false;
@@ -103,10 +137,47 @@ export class TaskFormDialog {
     this.repeatDays.set([]);
     this.stars.set('');
     this.repeatTouched = false;
+    this.detail.set(null);
+    this.scope.set('this');
+    this.originalStart = null;
+    this.loading.set(false);
     this.submitted.set(false);
     this.saving.set(false);
     this.problems.set([]);
     this.profileService.profiles.reload();
+    const id = this.taskId();
+    if (id !== null) void this.load(id);
+  }
+
+  private async load(id: number) {
+    this.loading.set(true);
+    try {
+      this.fill(await this.taskService.get(id));
+    } catch (err) {
+      this.problems.set([err instanceof Error ? err.message : 'The task could not be loaded.']);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private fill(t: TaskDetail) {
+    const rule = t.recurrence;
+    this.detail.set(t);
+    this.scope.set(t.group_profile_ids.length > 1 ? 'this' : 'all');
+    this.title.set(t.title);
+    this.emoji.set(t.emoji ?? '');
+    this.profileIds.set(t.group_profile_ids);
+    this.kind.set(t.kind);
+    this.bucket.set(t.bucket ?? 'morning');
+    this.originalStart = parseISO(t.start_date);
+    this.date.set(this.originalStart);
+    this.time.set(t.start_time ?? '');
+    this.repeatTouched = true;
+    this.repeats.set(!!rule);
+    this.repeatFreq.set(rule?.freq ?? 'daily');
+    this.repeatInterval.set(String(rule?.interval ?? 1));
+    this.repeatDays.set(rule?.weekdays ?? []);
+    this.stars.set(t.stars ? String(t.stars) : '');
   }
 
   protected firstLetter(name: string) {
@@ -149,7 +220,8 @@ export class TaskFormDialog {
 
   /** The day a repeat starts on: the chore's date, or today for a routine. */
   private startDay(): Date {
-    return this.kind() === 'chore' ? (this.date() ?? stripTime(new Date())) : stripTime(new Date());
+    if (this.kind() === 'chore') return this.date() ?? stripTime(new Date());
+    return this.originalStart ?? stripTime(new Date());
   }
 
   protected onRepeatToggle(on: boolean) {
@@ -177,7 +249,9 @@ export class TaskFormDialog {
 
   // ── Validation ────────────────────────────────────────────────
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim());
-  protected readonly profilesError = computed(() => this.submitted() && !this.profileIds().length);
+  protected readonly profilesError = computed(
+    () => this.submitted() && this.showProfiles() && !this.profileIds().length,
+  );
   protected readonly dateError = computed(() => this.submitted() && this.kind() === 'chore' && !this.date());
   protected readonly starsError = computed<string | null>(() => {
     if (!this.submitted() || this.stars().trim() === '') return null;
@@ -207,7 +281,7 @@ export class TaskFormDialog {
 
   protected async onSubmit(event: Event, titleInput: HTMLInputElement) {
     event.preventDefault();
-    if (this.saving()) return;
+    if (this.saving() || this.loading()) return;
     this.submitted.set(true);
     this.problems.set([]);
 
@@ -219,25 +293,72 @@ export class TaskFormDialog {
 
     const isChore = this.kind() === 'chore';
     const emoji = this.emoji().trim();
-    const input: NewTaskInput = {
+    const detail = this.detail();
+    const scope = this.effectiveScope();
+    const input: UpdateTaskInput = {
       title: this.title().trim(),
       emoji: emoji || undefined,
-      profile_ids: this.profileIds(),
+      // Changing just one person's copy leaves who it is for alone
+      profile_ids: detail && scope === 'this' ? [detail.profile_id] : this.profileIds(),
       kind: this.kind(),
       bucket: isChore ? undefined : this.bucket(),
       start_date: toISO(this.startDay()),
       start_time: isChore && this.time() ? this.time() : undefined,
       stars: wholeNumber(this.stars(), 0, MAX_STARS) ?? 0,
       recurrence: this.repeats() ? this.recurrence() : undefined,
+      scope,
     };
 
     this.saving.set(true);
     try {
-      await this.taskService.create(input);
+      const id = this.taskId();
+      if (id === null) await this.taskService.create(input);
+      else await this.taskService.update(id, input);
       this.saved.emit();
       this.open.set(false);
     } catch (err) {
       this.problems.set([err instanceof Error ? err.message : 'The task could not be saved.']);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** The trash button. */
+  protected async onDelete() {
+    const id = this.taskId();
+    const detail = this.detail();
+    if (id === null || !detail || this.saving()) return;
+    const name = this.title().trim() || 'this task';
+    let scope: TaskScope = 'all';
+    if (this.isGroup()) {
+      const answer = await this.confirm.choose({
+        title: 'Delete task',
+        message: `“${name}” was made for ${detail.group_profile_ids.length} people. Stars already earned are kept.`,
+        choices: [
+          { value: 'this', label: `Just ${this.ownerName()}`, danger: true },
+          { value: 'all', label: 'Everyone', danger: true },
+        ],
+      });
+      if (answer === null) return;
+      scope = answer as TaskScope;
+    } else {
+      const sure = await this.confirm.ask({
+        title: 'Delete this task?',
+        message: `This deletes “${name}”. Stars already earned are kept.`,
+        confirmLabel: 'Delete',
+        danger: true,
+      });
+      if (!sure) return;
+    }
+
+    this.saving.set(true);
+    this.problems.set([]);
+    try {
+      await this.taskService.remove(id, scope);
+      this.saved.emit();
+      this.open.set(false);
+    } catch (err) {
+      this.problems.set([err instanceof Error ? err.message : 'The task could not be deleted.']);
     } finally {
       this.saving.set(false);
     }

@@ -128,11 +128,14 @@ CREATE TABLE IF NOT EXISTS profile_settings (
     PRIMARY KEY (profile_id, key)
 );
 
--- Chores and routines. A task is made for one or more profiles (task_profiles). A routine belongs to a
--- morning / afternoon / evening bucket; a chore stands alone and can have a start time. `recurrence` is a
--- rule text from recurrence.py (NULL = happens once, and carries over each day until it is done).
+-- Chores and routines. A task belongs to one profile. Making a task for several profiles makes one row per
+-- profile, all sharing a group_id, so each copy can be edited for just that person or for the whole group.
+-- A routine falls in a morning / afternoon / evening bucket; a chore stands alone and can have a start time.
+-- `recurrence` is a rule text from recurrence.py (NULL = happens once, and carries over each day until done).
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id TEXT NOT NULL,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     emoji TEXT,
     kind TEXT NOT NULL,                -- 'chore' | 'routine'
@@ -144,34 +147,27 @@ CREATE TABLE IF NOT EXISTS tasks (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS task_profiles (
-    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    position INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (task_id, profile_id)
-);
+CREATE INDEX IF NOT EXISTS idx_tasks_group ON tasks(group_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_profile ON tasks(profile_id);
 
-CREATE INDEX IF NOT EXISTS idx_task_profiles_profile ON task_profiles(profile_id);
-
--- One row each time a profile completes a task on a day. The unique key stops a double tap awarding twice.
+-- One row each time a task is completed for a day. The unique key stops a double tap awarding twice.
 CREATE TABLE IF NOT EXISTS task_completions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     day TEXT NOT NULL,                 -- YYYY-MM-DD the task was done for
     stars INTEGER NOT NULL DEFAULT 0,
     completed_at TEXT NOT NULL DEFAULT (datetime('now')),
-    UNIQUE (task_id, profile_id, day)
+    UNIQUE (task_id, day)
 );
 
 -- Every change to a profile's stars: positive when earned, negative when spent (the rewards screen will add
--- those). A profile's balance is the sum of its rows.
+-- those). A profile's balance is the sum of its rows. Deleting a task keeps the stars it already earned.
 CREATE TABLE IF NOT EXISTS star_ledger (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     amount INTEGER NOT NULL,
     reason TEXT NOT NULL,              -- 'task' | 'reward' | ...
-    completion_id INTEGER REFERENCES task_completions(id) ON DELETE CASCADE,
+    completion_id INTEGER REFERENCES task_completions(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -192,8 +188,19 @@ def _add_column(db, table, column, ddl):
         db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
+def _drop_shared_tasks(db):
+    """Tasks used to be one row shared by several profiles (task_profiles). They are one row per profile now, and
+    the few test tasks made that way are simply wiped, along with their stars."""
+    cols = [row["name"] for row in db.execute("PRAGMA table_info(tasks)")]
+    if cols and "group_id" not in cols:
+        for table in ("star_ledger", "task_completions", "task_profiles", "tasks"):
+            db.execute(f"DROP TABLE IF EXISTS {table}")
+        db.commit()
+
+
 def init_db():
     db = get_db()
+    _drop_shared_tasks(db)
     db.executescript(SCHEMA)
 
     # Migrations: CREATE TABLE IF NOT EXISTS won't add columns to tables that

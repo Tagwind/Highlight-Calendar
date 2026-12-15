@@ -1,4 +1,4 @@
-import { Recurrence } from './calendar-event';
+import { Recurrence, RepeatEnds, RepeatFrequency, Weekday } from './calendar-event';
 
 /** A routine falls in one of these parts of the day; a chore has none. */
 export type TaskBucket = 'morning' | 'afternoon' | 'evening';
@@ -43,4 +43,31 @@ export interface NewTaskInput {
   start_time?: string;
   stars?: number;
   recurrence?: Recurrence;
+}
+
+/** Which tasks an edit or delete reaches: just this person's copy, or every copy made together. */
+export type TaskScope = 'this' | 'all';
+
+/** Body for PUT /api/tasks/<id>. */
+export interface UpdateTaskInput extends NewTaskInput {
+  scope: TaskScope;
+}
+
+/** One task in full, as GET /api/tasks/<id> returns it, for the edit form. */
+export interface TaskDetail {
+  id: number;
+  /** The profile this copy is for. */
+  profile_id: number;
+  /** Every profile the task was made for, this one included. More than one means it can be edited per person. */
+  group_profile_ids: number[];
+  title: string;
+  emoji: string | null;
+  kind: TaskKind;
+  bucket: TaskBucket | null;
+  /** YYYY-MM-DD */
+  start_date: string;
+  /** HH:mm */
+  start_time: string | null;
+  stars: number;
+  recurrence: { freq: RepeatFrequency; interval: number; weekdays?: Weekday[]; ends: RepeatEnds } | null;
 }
