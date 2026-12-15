@@ -1,16 +1,10 @@
 :host {
   display: flex;
   align-items: center;
-  flex-wrap: wrap; /* so the chip drops to its own row on a phone */
-  gap: 1rem;
+  flex-wrap: wrap; /* on a narrow screen the countdown drops to its own row */
   flex: 0 0 auto;
-  padding-bottom: 1rem;
-}
-
-/* The controls keep their natural width. The drop-downs are width: 100% by default, which in a flex row made
-   them squeeze each other (and cut "Month" short) once the Filter was added. */
-:host > * {
-  flex: 0 0 auto;
+  gap: 1rem; /* spacing between items */
+  padding-bottom: 1rem; /* space before the grid */
 }
 
 hl-countdown {

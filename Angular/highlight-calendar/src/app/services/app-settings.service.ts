@@ -11,6 +11,14 @@ interface TimeSettings {
   time_format: TimeFormat;
 }
 
+/** Seconds each countdown stays in the header; 0 shows only the next event up and never cycles. */
+export type CountdownCycleSeconds = 0 | 5 | 10 | 30 | 60;
+export const COUNTDOWN_CYCLE_SECONDS: readonly CountdownCycleSeconds[] = [0, 5, 10, 30, 60];
+
+interface CountdownSettings {
+  cycle_seconds: CountdownCycleSeconds;
+}
+
 interface WeatherSettings {
   enabled: boolean;
   units: WeatherUnits;
@@ -38,15 +46,20 @@ export class AppSettingsService {
   readonly weatherLocation = signal<WeatherLocation | null>(null);
   readonly weatherSaveError = signal<string | null>(null);
 
+  readonly countdownCycleSeconds = signal<CountdownCycleSeconds>(10);
+  readonly countdownSaveError = signal<string | null>(null);
+
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private edited = new Set<string>();
   private pendingTime: Partial<TimeSettings> = {};
   private pendingWeather: Partial<WeatherSettings> = {};
+  private pendingCountdown: Partial<CountdownSettings> = {};
 
   constructor() {
     void this.loadCalendarName();
     void this.loadTimeSettings();
     void this.loadWeatherSettings();
+    void this.loadCountdownSettings();
   }
 
   /** Shows the name right away and saves it once typing pauses. */
@@ -94,6 +107,13 @@ export class AppSettingsService {
     this.debounce('weather', () => this.saveWeather());
   }
 
+  setCountdownCycleSeconds(seconds: CountdownCycleSeconds) {
+    this.edited.add('countdown_cycle_seconds');
+    this.countdownCycleSeconds.set(seconds);
+    this.pendingCountdown.cycle_seconds = seconds;
+    this.debounce('countdown', () => this.saveCountdown());
+  }
+
   private debounce(key: string, run: () => Promise<void>) {
     clearTimeout(this.timers.get(key));
     this.timers.set(
@@ -114,6 +134,25 @@ export class AppSettingsService {
     const changes = this.pendingWeather;
     this.pendingWeather = {};
     return this.save('/api/settings/weather', 'PATCH', changes, this.weatherSaveError);
+  }
+
+  private saveCountdown() {
+    const changes = this.pendingCountdown;
+    this.pendingCountdown = {};
+    return this.save('/api/settings/countdown', 'PATCH', changes, this.countdownSaveError);
+  }
+
+  private async loadCountdownSettings() {
+    try {
+      const res = await fetch('/api/settings/countdown');
+      if (!res.ok) return;
+      const saved = (await res.json()) as CountdownSettings;
+      if (!this.edited.has('countdown_cycle_seconds') && COUNTDOWN_CYCLE_SECONDS.includes(saved.cycle_seconds)) {
+        this.countdownCycleSeconds.set(saved.cycle_seconds);
+      }
+    } catch {
+      // Backend unreachable: keep the default
+    }
   }
 
   private async loadCalendarName() {

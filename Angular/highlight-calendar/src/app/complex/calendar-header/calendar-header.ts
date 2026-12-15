@@ -3,8 +3,8 @@ import { Button, DropDown, DropDownOption, Toggle } from '../../base-components'
 import { CalendarState, ViewMode } from '../../services/calendar-state';
 import { ProfileFilter } from '../../services/profile-filter.service';
 import { ProfileService } from '../../services/profile.service';
-import { DateLabel } from '../date-label/date-label';
 import { Countdown } from '../countdown/countdown';
+import { DateLabel } from '../date-label/date-label';
 
 /** The calendar's controls: view, profile filter, and the date with its back and forward buttons. */
 @Component({

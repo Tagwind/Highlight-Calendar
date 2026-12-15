@@ -228,3 +228,55 @@ def update_weather_settings():
     result = _read_weather_settings(db)
     db.close()
     return jsonify(result)
+
+
+# How long each countdown stays in the header before moving to the next. 0 means "don't cycle": only the next
+# event up is shown.
+COUNTDOWN_CYCLE_SECONDS = (0, 5, 10, 30, 60)
+DEFAULT_COUNTDOWN_CYCLE_SECONDS = 10
+
+
+def _read_countdown_settings(db):
+    row = db.execute(
+        "SELECT value FROM app_settings WHERE key='countdown_cycle_seconds'"
+    ).fetchone()
+    try:
+        seconds = int(row["value"]) if row else DEFAULT_COUNTDOWN_CYCLE_SECONDS
+    except (TypeError, ValueError):
+        seconds = DEFAULT_COUNTDOWN_CYCLE_SECONDS
+    if seconds not in COUNTDOWN_CYCLE_SECONDS:
+        seconds = DEFAULT_COUNTDOWN_CYCLE_SECONDS
+    return {"cycle_seconds": seconds}
+
+
+@settings_bp.route("/api/settings/countdown")
+def get_countdown_settings():
+    db = get_db()
+    result = _read_countdown_settings(db)
+    db.close()
+    return jsonify(result)
+
+
+@settings_bp.route("/api/settings/countdown", methods=["PATCH"])
+def update_countdown_settings():
+    data = request.get_json(force=True)
+    changes = {}
+
+    if "cycle_seconds" in data:
+        seconds = data["cycle_seconds"]
+        if isinstance(seconds, bool) or seconds not in COUNTDOWN_CYCLE_SECONDS:
+            options = ", ".join(str(n) for n in COUNTDOWN_CYCLE_SECONDS)
+            return jsonify({"error": f"cycle_seconds must be one of {options}"}), 400
+        changes["countdown_cycle_seconds"] = str(seconds)
+
+    db = get_db()
+    for key, value in changes.items():
+        db.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, value),
+        )
+    db.commit()
+    result = _read_countdown_settings(db)
+    db.close()
+    return jsonify(result)

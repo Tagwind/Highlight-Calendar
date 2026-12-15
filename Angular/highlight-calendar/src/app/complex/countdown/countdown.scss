@@ -115,23 +115,22 @@
     pointer-events: none;
   }
 
-  /* Each piece falls from the top at its own place and speed, using a few theme colors */
+  /* Thrown from the bottom corners like a party popper: sideways motion slows down (drag), height rises fast then
+     falls (gravity). They are separate properties (translate and transform), so the two curves don't fight.
+     Everything random is set per piece by the component. After landing it rests, then throws again. */
   &__piece {
     position: absolute;
-    top: -12px;
-    left: calc(var(--i) * 7.2%);
-    width: 8px;
-    height: 14px;
+    top: 100%;
+    left: var(--ox);
+    background: var(--c);
     border-radius: 2px;
-    background: var(--accent);
-    opacity: 0;
-    animation: today-fall calc(2.2s + var(--i) * 0.13s) calc(var(--i) * 0.11s) ease-in infinite;
+    opacity: 0; /* hidden until its first throw starts */
+    animation:
+      today-throw-x 6s var(--delay) infinite,
+      today-throw-y 6s var(--delay) infinite;
 
-    &:nth-child(3n) {
-      background: var(--danger);
-    }
-    &:nth-child(3n + 1) {
-      background: var(--text-secondary);
+    &--round {
+      border-radius: 50%;
     }
   }
 }
@@ -142,14 +141,31 @@
   }
 }
 
-@keyframes today-fall {
+@keyframes today-throw-x {
+  0% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  55%,
+  100% {
+    translate: var(--dx) 0;
+  }
+}
+
+@keyframes today-throw-y {
   0% {
     opacity: 1;
     transform: translateY(0) rotate(0);
+    animation-timing-function: cubic-bezier(0.1, 0.8, 0.3, 1);
   }
+  12% {
+    transform: translateY(var(--up)) rotate(calc(var(--spin) * 0.3));
+    animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.7);
+  }
+  55%,
   100% {
-    opacity: 0;
-    transform: translateY(26rem) rotate(540deg);
+    opacity: 1;
+    transform: translateY(var(--down)) rotate(var(--spin));
   }
 }
 

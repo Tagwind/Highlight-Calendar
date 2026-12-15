@@ -7,7 +7,12 @@ import { DropDown, DropDownOption, TextInput, Toggle } from '../../base-componen
 import { deviceTimeZone, TIME_ZONE_SEARCH_NAMES, timeZoneList } from '../../utils/time-utils';
 import { locationKey, locationLabel, WeatherLocation } from '../../models/weather';
 import { WeatherService } from '../../services/weather.service';
-import { AppSettingsService, CALENDAR_NAME_MAX, DEFAULT_CALENDAR_NAME } from '../../services';
+import {
+  AppSettingsService,
+  CALENDAR_NAME_MAX,
+  COUNTDOWN_CYCLE_SECONDS,
+  DEFAULT_CALENDAR_NAME,
+} from '../../services';
 
 type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privacy';
 
@@ -49,6 +54,14 @@ export class Settings {
   protected readonly timeFormatOptions: DropDownOption[] = [
     { value: '12', label: '12-hour (3:30 PM)' },
     { value: '24', label: '24-hour (15:30)' },
+  ];
+
+  protected readonly countdownCycleOptions: DropDownOption[] = [
+    { value: '0', label: 'Next up only (no cycling)' },
+    { value: '5', label: 'Every 5 seconds' },
+    { value: '10', label: 'Every 10 seconds' },
+    { value: '30', label: 'Every 30 seconds' },
+    { value: '60', label: 'Every minute' },
   ];
 
   private route = inject(ActivatedRoute);
@@ -132,6 +145,12 @@ export class Settings {
 
   protected onUnits(value: string | string[] | null) {
     if (value === 'imperial' || value === 'metric') this.appSettings.setWeatherUnits(value);
+  }
+
+  protected onCountdownCycle(value: string | string[] | null) {
+    const seconds = typeof value === 'string' ? Number(value) : NaN;
+    const match = COUNTDOWN_CYCLE_SECONDS.find((n) => n === seconds);
+    if (match !== undefined) this.appSettings.setCountdownCycleSeconds(match);
   }
 
   protected onTimeFormat(value: string | string[] | null) {

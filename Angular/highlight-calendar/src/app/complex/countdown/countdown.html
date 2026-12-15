@@ -21,8 +21,20 @@
 <hl-dialog [(open)]="popupOpen" animation="bottom">
   <div class="today" role="status">
     <div class="today__confetti" aria-hidden="true">
-      @for (piece of confetti; track piece) {
-        <span class="today__piece" [style.--i]="piece"></span>
+      @for (p of confetti(); track $index) {
+        <span
+          class="today__piece"
+          [class.today__piece--round]="p.round"
+          [style.width.px]="p.w"
+          [style.height.px]="p.h"
+          [style.--ox]="p.ox"
+          [style.--dx]="p.dx + 'rem'"
+          [style.--up]="p.up + 'rem'"
+          [style.--down]="p.down + 'rem'"
+          [style.--spin]="p.spin + 'deg'"
+          [style.--delay]="p.delay + 's'"
+          [style.--c]="p.color"
+        ></span>
       }
     </div>
     <div class="today__emoji" aria-hidden="true">🎉</div>
