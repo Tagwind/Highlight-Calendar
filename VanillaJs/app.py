@@ -15,6 +15,7 @@ from blueprints.calendar_accounts import calendar_bp, run_sync
 from blueprints.events import events_bp, extend_all_series
 from blueprints.settings import settings_bp
 from blueprints.profiles import profiles_bp
+from blueprints.tasks import tasks_bp
 
 app = Flask(__name__)
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
@@ -22,6 +23,7 @@ app.register_blueprint(calendar_bp)
 app.register_blueprint(events_bp)
 app.register_blueprint(settings_bp)
 app.register_blueprint(profiles_bp)
+app.register_blueprint(tasks_bp)
 
 with app.app_context():
     init_db()  # creates calendar_accounts / synced_calendars / events / app_settings / profile tables if missing

@@ -127,6 +127,55 @@ CREATE TABLE IF NOT EXISTS profile_settings (
     value TEXT NOT NULL,               -- JSON-encoded
     PRIMARY KEY (profile_id, key)
 );
+
+-- Chores and routines. A task is made for one or more profiles (task_profiles). A routine belongs to a
+-- morning / afternoon / evening bucket; a chore stands alone and can have a start time. `recurrence` is a
+-- rule text from recurrence.py (NULL = happens once, and carries over each day until it is done).
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    emoji TEXT,
+    kind TEXT NOT NULL,                -- 'chore' | 'routine'
+    bucket TEXT,                       -- 'morning' | 'afternoon' | 'evening' (routines only)
+    start_date TEXT NOT NULL,          -- YYYY-MM-DD, the first day it is due
+    start_time TEXT,                   -- HH:MM (chores only)
+    stars INTEGER NOT NULL DEFAULT 0,  -- stars awarded each time it is completed
+    recurrence TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS task_profiles (
+    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (task_id, profile_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_task_profiles_profile ON task_profiles(profile_id);
+
+-- One row each time a profile completes a task on a day. The unique key stops a double tap awarding twice.
+CREATE TABLE IF NOT EXISTS task_completions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,                 -- YYYY-MM-DD the task was done for
+    stars INTEGER NOT NULL DEFAULT 0,
+    completed_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (task_id, profile_id, day)
+);
+
+-- Every change to a profile's stars: positive when earned, negative when spent (the rewards screen will add
+-- those). A profile's balance is the sum of its rows.
+CREATE TABLE IF NOT EXISTS star_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL,
+    reason TEXT NOT NULL,              -- 'task' | 'reward' | ...
+    completion_id INTEGER REFERENCES task_completions(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_star_ledger_profile ON star_ledger(profile_id);
 """
 
 

@@ -1,0 +1,1 @@
+import{G as Kv,Nt as tc,St as nc,et as XE}from"./main-3CPWFNQN.js";var l=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Kv({type:t,selectors:[[`hl-meals`]],decls:2,vars:0,template:function(e,i){e&1&&(tc(0,`p`),XE(1,`meals works!`),nc())},encapsulation:2})};export{l as Meals};

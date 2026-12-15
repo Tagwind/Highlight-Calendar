@@ -6,3 +6,5 @@ export * from './wizards/connect-calendar-wizard/connect-calendar-wizard';
 export * from './wizards/wizard/wizard';
 export * from './wizards/wizard-step/wizard-step';
 export * from './event-form-dialog/event-form-dialog';
+export * from './task-card/task-card';
+export * from './task-form-dialog/task-form-dialog';

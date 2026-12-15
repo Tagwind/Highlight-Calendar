@@ -1,1 +1,10 @@
-<p>tasks works!</p>
+<section class="board" aria-label="Tasks">
+  @for (p of profiles(); track p.id) {
+    <hl-task-card [profile]="p" [board]="boardFor(p.id)" />
+  } @empty {
+    <p class="board__empty">No profiles yet. Add one in Settings to start giving out tasks.</p>
+  }
+</section>
+
+<hl-fab icon="plus" ariaLabel="Add task" (pressed)="formOpen.set(true)" />
+<hl-task-form-dialog [(open)]="formOpen" />

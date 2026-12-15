@@ -1,0 +1,23 @@
+:host {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+// Cards sit side by side at a standard width, each as tall as the screen; the row scrolls sideways
+.board {
+  --task-card-width: 340px;
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-width: 0;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+
+  &__empty {
+    margin: auto;
+    color: var(--text-secondary);
+  }
+}

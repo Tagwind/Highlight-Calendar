@@ -1,0 +1,46 @@
+import { Recurrence } from './calendar-event';
+
+/** A routine falls in one of these parts of the day; a chore has none. */
+export type TaskBucket = 'morning' | 'afternoon' | 'evening';
+export type TaskKind = 'chore' | 'routine';
+
+/** One task still to do today, as /api/tasks/today returns it. */
+export interface TaskItem {
+  id: number;
+  title: string;
+  emoji: string | null;
+  kind: TaskKind;
+  bucket: TaskBucket | null;
+  /** Stars awarded when it is completed. */
+  stars: number;
+  /** HH:mm start time of a chore, if it has one. */
+  time: string | null;
+}
+
+/** One profile's day: how far along they are, their stars, and what is left to do (already sorted for display). */
+export interface ProfileBoard {
+  profile_id: number;
+  /** Stars they can spend (earned minus spent). */
+  stars: number;
+  /** Tasks due today, finished or not. */
+  total: number;
+  completed: number;
+  tasks: TaskItem[];
+}
+
+/** Body for POST /api/tasks. */
+export interface NewTaskInput {
+  title: string;
+  emoji?: string;
+  /** Who the task is for. A task made for several profiles is completed by each of them separately. */
+  profile_ids: number[];
+  kind: TaskKind;
+  /** Routines only. */
+  bucket?: TaskBucket;
+  /** YYYY-MM-DD. For a routine this is the day it starts (today). */
+  start_date: string;
+  /** HH:mm, chores only. */
+  start_time?: string;
+  stars?: number;
+  recurrence?: Recurrence;
+}

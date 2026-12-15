@@ -1,0 +1,246 @@
+<hl-dialog [(open)]="open" [animation]="'bottom'">
+  <form class="form" novalidate (submit)="onSubmit($event, titleInput)">
+    <div class="body">
+      <h2 class="heading">New task</h2>
+
+      <fieldset class="fields" [disabled]="saving()">
+        <div class="row">
+          <label class="label" for="task-name">Name</label>
+          <div class="control">
+            <input
+              #titleInput
+              id="task-name"
+              type="text"
+              class="text"
+              autocomplete="off"
+              maxlength="100"
+              [value]="title()"
+              [class.invalid]="titleError()"
+              [attr.aria-invalid]="titleError() || null"
+              [attr.aria-describedby]="titleError() ? 'task-name-error' : null"
+              (input)="title.set(titleInput.value)"
+            />
+            @if (titleError()) {
+              <p id="task-name-error" class="error">Enter a name for this task.</p>
+            }
+          </div>
+        </div>
+
+        <div class="row row--top">
+          <label class="label" for="task-emoji">Emoji</label>
+          <div class="control">
+            <input
+              #emojiInput
+              id="task-emoji"
+              type="text"
+              class="text text--emoji"
+              autocomplete="off"
+              maxlength="16"
+              placeholder="Optional"
+              [value]="emoji()"
+              (input)="emoji.set(emojiInput.value)"
+            />
+            <div class="emoji-picks" role="group" aria-label="Pick an emoji">
+              @for (e of quickEmoji; track e) {
+                <button
+                  type="button"
+                  class="emoji-pick"
+                  [class.selected]="emoji() === e"
+                  [attr.aria-pressed]="emoji() === e"
+                  (click)="emoji.set(emoji() === e ? '' : e)"
+                >
+                  {{ e }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="row row--top">
+          <span id="task-profiles-label" class="label">Profiles</span>
+          <div class="control">
+            <div class="profiles" role="group" aria-labelledby="task-profiles-label">
+              @for (p of profiles(); track p.id) {
+                <div class="profile">
+                  <hl-avatar
+                    size="lg"
+                    [clickable]="true"
+                    [icon]="p.icon"
+                    [color]="p.color"
+                    [label]="firstLetter(p.name)"
+                    [ariaLabel]="p.name"
+                    [selected]="profileIds().includes(p.id)"
+                    (avatarClick)="toggleProfile(p.id)"
+                  />
+                  <span class="profile__name">{{ p.name }}</span>
+                </div>
+              } @empty {
+                <p class="hint">No profiles yet. Add one in Settings.</p>
+              }
+            </div>
+            @if (profilesError()) {
+              <p class="error" role="alert">Choose at least one profile.</p>
+            }
+          </div>
+        </div>
+
+        <div class="row">
+          <span id="task-kind-label" class="label">Type</span>
+          <div class="control">
+            <div class="choices" role="group" aria-labelledby="task-kind-label">
+              <hl-button label="Chore" [selected]="kind() === 'chore'" (click)="setKind('chore')" />
+              <hl-button label="Routine" [selected]="kind() === 'routine'" (click)="setKind('routine')" />
+            </div>
+            <p class="hint">
+              @if (kind() === 'routine') {
+                A routine is part of the morning, afternoon or evening.
+              } @else {
+                A chore is listed on its own, after the routines.
+              }
+            </p>
+          </div>
+        </div>
+
+        @if (kind() === 'chore') {
+          <div class="row">
+            <span class="label">Date</span>
+            <div class="control">
+              <hl-date-picker
+                ariaLabel="Start date"
+                placeholder="Start date"
+                [invalid]="dateError()"
+                [value]="date()"
+                (valueChange)="onDate($event)"
+              />
+              @if (dateError()) {
+                <p class="error" role="alert">Choose a start date.</p>
+              }
+            </div>
+          </div>
+
+          <div class="row">
+            <span class="label">Time</span>
+            <div class="control">
+              <hl-date-picker
+                view="time"
+                ariaLabel="Start time"
+                placeholder="Optional"
+                [hourFormat]="settings.timeFormat()"
+                [stepMinute]="5"
+                [value]="timePicked()"
+                (valueChange)="onTime($event)"
+              />
+            </div>
+          </div>
+        } @else {
+          <div class="row">
+            <span id="task-bucket-label" class="label">Part of day</span>
+            <div class="control">
+              <div class="choices" role="group" aria-labelledby="task-bucket-label">
+                @for (b of buckets; track b.value) {
+                  <hl-button
+                    [icon]="b.icon"
+                    [label]="b.label"
+                    [selected]="bucket() === b.value"
+                    (click)="bucket.set(b.value)"
+                  />
+                }
+              </div>
+            </div>
+          </div>
+        }
+
+        <div class="row">
+          <span class="label">Repeats</span>
+          <div class="control">
+            <hl-toggle ariaLabel="Repeats" [checked]="repeats()" (checkedChange)="onRepeatToggle($event)" />
+          </div>
+        </div>
+
+        @if (repeats()) {
+          <div class="row">
+            <label class="label" for="task-repeat-interval">Every</label>
+            <div class="control">
+              <div class="pair">
+                <input
+                  #intervalInput
+                  id="task-repeat-interval"
+                  type="number"
+                  min="1"
+                  max="99"
+                  inputmode="numeric"
+                  class="text pair__number"
+                  [value]="repeatInterval()"
+                  [class.invalid]="!!repeatError()"
+                  (input)="repeatInterval.set(intervalInput.value)"
+                />
+                <hl-drop-down
+                  class="pair__grow"
+                  [options]="frequencyOptions()"
+                  [value]="repeatFreq()"
+                  (valueChange)="onRepeatFreq($event)"
+                />
+              </div>
+              @if (repeatError(); as message) {
+                <p class="error" role="alert">{{ message }}</p>
+              }
+            </div>
+          </div>
+
+          @if (repeatFreq() === 'weekly') {
+            <div class="row">
+              <span id="task-repeat-days-label" class="label">On</span>
+              <div class="control">
+                <div class="choices" role="group" aria-labelledby="task-repeat-days-label">
+                  @for (day of weekdays; track day.value) {
+                    <hl-button
+                      [label]="day.label"
+                      [selected]="repeatDays().includes(day.value)"
+                      (click)="toggleDay(day.value)"
+                    />
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        }
+
+        <div class="row">
+          <label class="label" for="task-stars">Stars</label>
+          <div class="control">
+            <input
+              #starsInput
+              id="task-stars"
+              type="number"
+              min="0"
+              max="999"
+              inputmode="numeric"
+              placeholder="Optional"
+              class="text pair__number"
+              [value]="stars()"
+              [class.invalid]="!!starsError()"
+              (input)="stars.set(starsInput.value)"
+            />
+            @if (starsError(); as message) {
+              <p class="error" role="alert">{{ message }}</p>
+            } @else {
+              <p class="hint">Stars are earned when it is completed and can be spent on rewards.</p>
+            }
+          </div>
+        </div>
+      </fieldset>
+
+      @if (problems().length) {
+        <ul class="problems" role="alert">
+          @for (message of problems(); track $index) {
+            <li>{{ message }}</li>
+          }
+        </ul>
+      }
+    </div>
+
+    <div class="footer">
+      <button type="submit" class="save" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Add task' }}</button>
+    </div>
+  </form>
+</hl-dialog>

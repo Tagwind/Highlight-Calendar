@@ -1,0 +1,98 @@
+<header class="header">
+  <hl-avatar
+    size="lg"
+    [icon]="profile().icon"
+    [color]="profile().color"
+    [label]="firstLetter(profile().name)"
+    [ariaLabel]="profile().name"
+  />
+  <div class="who">
+    <h2 class="name">{{ profile().name }}</h2>
+    <div class="meter">
+      <div
+        class="progress"
+        role="progressbar"
+        aria-label="Today's tasks"
+        aria-valuemin="0"
+        [attr.aria-valuemax]="total()"
+        [attr.aria-valuenow]="completed()"
+        [attr.aria-valuetext]="completed() + ' of ' + total() + ' done today'"
+      >
+        <span class="progress__fill" [style.width.%]="percent()" [style.background]="profile().color"></span>
+        <span class="progress__text">{{ completed() }} / {{ total() }}</span>
+      </div>
+      <span class="stars" [attr.aria-label]="stars() + ' stars'">
+        <hl-icon class="stars__icon" name="star" [size]="18" />
+        {{ stars() }}
+      </span>
+    </div>
+  </div>
+</header>
+
+<div class="filters" role="group" aria-label="Part of the day">
+  @for (b of buckets; track b.value) {
+    <button
+      type="button"
+      class="filter"
+      [class.active]="filter() === b.value"
+      [attr.aria-pressed]="filter() === b.value"
+      [attr.aria-label]="b.label"
+      [attr.title]="b.label"
+      (click)="toggleFilter(b.value)"
+    >
+      <hl-icon [name]="b.icon" [size]="22" />
+    </button>
+  }
+</div>
+
+<div class="list">
+  @for (section of sections(); track section.key) {
+    <section class="section">
+      <h3 class="section__title">
+        @if (section.icon) {
+          <hl-icon [name]="section.icon" [size]="16" />
+        }
+        {{ section.label }}
+      </h3>
+      <ul class="tasks">
+        @for (task of section.tasks; track task.id) {
+          <li class="task" [class.leaving]="leaving().has(task.id)">
+            <hl-checkbox
+              [ariaLabel]="'Complete ' + task.title"
+              [checked]="leaving().has(task.id)"
+              (checkedChange)="finish(task)"
+            >
+              <span class="task__title">
+                @if (task.emoji) {
+                  <span class="task__emoji" aria-hidden="true">{{ task.emoji }}</span>
+                }
+                {{ task.title }}
+              </span>
+              @if (task.stars) {
+                <span class="task__stars">
+                  <hl-icon name="star" [size]="14" />
+                  {{ task.stars }}
+                </span>
+              }
+            </hl-checkbox>
+          </li>
+        }
+      </ul>
+    </section>
+  } @empty {
+    @if (board()) {
+      <p class="empty">
+        @if (!total()) {
+          Nothing to do today.
+        } @else if (!remaining()) {
+          All done! 🎉
+        } @else {
+          Nothing left for this part of the day.
+        }
+      </p>
+    }
+  }
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+</div>
