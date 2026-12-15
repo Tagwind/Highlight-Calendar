@@ -3,6 +3,7 @@ export * from './button/button';
 export * from './card/card';
 export * from './checkbox/checkbox';
 export * from './color-picker/color-picker';
+export * from './confetti/confetti';
 export * from './confirm-dialog/confirm-dialog';
 export * from './date-picker/date-picker';
 export * from './dialog/dialog';

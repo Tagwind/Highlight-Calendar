@@ -1,0 +1,65 @@
+/* Fills the nearest positioned parent; pieces are thrown from its bottom corners and clipped by its edges */
+:host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Thrown like a party popper: sideways motion slows down (drag), height rises fast then falls (gravity). They are
+   separate properties (translate and transform), so the two curves don't fight. Everything random is set per piece
+   by the component. After landing it rests, then throws again (unless repeat is off). */
+.piece {
+  position: absolute;
+  top: 100%;
+  left: var(--ox);
+  background: var(--c);
+  border-radius: 2px;
+  opacity: 0; /* hidden until its first throw starts, and again once a single throw is over */
+  animation:
+    confetti-throw-x 6s var(--delay) var(--iterations, infinite),
+    confetti-throw-y 6s var(--delay) var(--iterations, infinite);
+
+  &--round {
+    border-radius: 50%;
+  }
+
+  &--emoji {
+    background: none;
+    line-height: 1;
+  }
+}
+
+@keyframes confetti-throw-x {
+  0% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  55%,
+  100% {
+    translate: var(--dx) 0;
+  }
+}
+
+@keyframes confetti-throw-y {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0);
+    animation-timing-function: cubic-bezier(0.1, 0.8, 0.3, 1);
+  }
+  12% {
+    transform: translateY(var(--up)) rotate(calc(var(--spin) * 0.3));
+    animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.7);
+  }
+  55%,
+  100% {
+    opacity: 1;
+    transform: translateY(var(--down)) rotate(var(--spin));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    display: none;
+  }
+}

@@ -1,0 +1,46 @@
+import { Component, computed, input } from '@angular/core';
+import { DEFAULT_CONFETTI_COLORS, throwConfetti } from '../../utils/confetti';
+
+/**
+ * Confetti, and optionally emojis, thrown up from the bottom corners of whatever it sits in. It fills its nearest
+ * positioned parent (give that parent position: relative) and ignores clicks. A fresh random throw happens each time
+ * `active` turns on; while it is off nothing is drawn.
+ *   <hl-confetti [active]="open()" />
+ *   <hl-confetti [active]="open()" [emojis]="['🎈', '✨']" [emojiCount]="8" />
+ *   <hl-confetti [emojis]="['❤️']" [count]="0" [repeat]="false" />   emojis only, thrown once
+ */
+@Component({
+  selector: 'hl-confetti',
+  templateUrl: './confetti.html',
+  styleUrl: './confetti.scss',
+  host: {
+    'aria-hidden': 'true',
+    '[style.--iterations]': "repeat() ? 'infinite' : 1",
+  },
+})
+export class Confetti {
+  /** Throws while true. */
+  readonly active = input(true);
+  /** How many colored shapes to throw. 0 for none. */
+  readonly count = input(32);
+  /** Any CSS colors for the shapes. Defaults to the theme colors. */
+  readonly colors = input<readonly string[]>(DEFAULT_CONFETTI_COLORS);
+  /** Emojis to throw as well as the shapes. */
+  readonly emojis = input<readonly string[]>([]);
+  /** How many emoji pieces to throw (when emojis is not empty). */
+  readonly emojiCount = input(10);
+  /** Throw again every few seconds (true), or just once (false). */
+  readonly repeat = input(true);
+
+  // Recomputed when active flips on or an input changes, which is what makes each throw different
+  protected readonly pieces = computed(() =>
+    this.active()
+      ? throwConfetti({
+          count: this.count(),
+          colors: this.colors(),
+          emojis: this.emojis(),
+          emojiCount: this.emojiCount(),
+        })
+      : [],
+  );
+}

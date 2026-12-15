@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Button, Dialog } from '../../base-components';
+import { Button, Confetti, Dialog } from '../../base-components';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { CountdownService } from '../../services/countdown.service';
 import { CountdownItem, countdownItems, remainingText } from '../../utils/countdown';
@@ -7,50 +7,6 @@ import { sameDay } from '../../utils/date-utils';
 
 const POPUP_MS = 30_000; // the popup closes itself, so a wall-mounted display isn't left covered
 const SEEN_KEY = 'hl-countdown-seen';
-
-/** A few theme colors, so the confetti follows the theme */
-const CONFETTI_COLORS = [
-  'var(--accent)',
-  'var(--danger)',
-  'var(--text-secondary)',
-  'color-mix(in srgb, var(--accent) 55%, white)',
-];
-
-/** One piece of confetti. Distances are in rem; the stylesheet turns them into a throw. */
-export interface ConfettiPiece {
-  ox: string; // where along the bottom edge it is thrown from
-  dx: number; // how far it drifts sideways (toward the middle)
-  up: number; // how high it goes (negative = up)
-  down: number; // where it ends up relative to where it started
-  spin: number; // degrees turned by the time it lands
-  delay: number; // seconds before the first throw
-  w: number; // px
-  h: number; // px
-  round: boolean;
-  color: string;
-}
-
-const rand = (min: number, max: number) => min + Math.random() * (max - min);
-
-/** Confetti thrown from both bottom corners, each piece with its own strength, angle, spin and look. */
-function throwConfetti(count = 32): ConfettiPiece[] {
-  return Array.from({ length: count }, (_, i) => {
-    const fromLeft = i % 2 === 0;
-    const size = rand(6, 11);
-    return {
-      ox: fromLeft ? '6%' : '94%',
-      dx: (fromLeft ? 1 : -1) * rand(2, 15),
-      up: -rand(9, 20),
-      down: rand(2, 4),
-      spin: (Math.random() < 0.5 ? -1 : 1) * rand(360, 1080),
-      delay: rand(0, 0.35),
-      w: size,
-      h: Math.random() < 0.3 ? size : size * rand(1.3, 2),
-      round: Math.random() < 0.25,
-      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-    };
-  });
-}
 
 /**
  * The countdown in the header: counts down to events that have a countdown and cycles through them when there are
@@ -60,7 +16,7 @@ function throwConfetti(count = 32): ConfettiPiece[] {
  */
 @Component({
   selector: 'hl-countdown',
-  imports: [Button, Dialog],
+  imports: [Button, Confetti, Dialog],
   templateUrl: './countdown.html',
   styleUrl: './countdown.scss',
 })
@@ -93,7 +49,8 @@ export class Countdown {
 
   protected readonly popupOpen = signal(false);
   protected readonly popupItems = signal<CountdownItem[]>([]);
-  protected readonly confetti = signal<ConfettiPiece[]>([]);
+  /** Thrown along with the confetti in the pop-up */
+  protected readonly popupEmojis = ['🎈', '✨', '🥳'];
 
   constructor() {
     // Tick every second, but only while there is something to count down to
@@ -122,7 +79,6 @@ export class Countdown {
         today.forEach((i) => (seen[i.key] = now.toDateString()));
         this.writeSeen(seen, now);
         this.popupItems.set(today);
-        this.confetti.set(throwConfetti()); // a different throw each time
         this.popupOpen.set(true);
       });
     });

@@ -1,0 +1,1 @@
+import{G as Kv,Nt as tc,St as nc,et as XE}from"./main-YZ6GG2DL.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Kv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(tc(0,`p`),XE(1,`rewards works!`),nc())},encapsulation:2})};export{o as Rewards};
