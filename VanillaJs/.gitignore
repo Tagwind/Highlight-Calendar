@@ -27,3 +27,7 @@ Thumbs.db
 
 # Build Script
 build.sh
+
+# SQLite write-ahead log files (journal_mode=WAL)
+*.db-wal
+*.db-shm

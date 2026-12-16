@@ -1,7 +1,10 @@
+export * from './api-client';
+export * from './app-error-handler';
 export * from './app-settings.service';
 export * from './calendar-state';
 export * from './confirm.service';
 export * from './countdown.service';
+export * from './error-reporter.service';
 export * from './event.service';
 export * from './icon.service';
 export * from './notification.service';
@@ -11,4 +14,5 @@ export * from './task-day';
 export * from './task-profile-filter';
 export * from './task.service';
 export * from './theme.service';
+export * from './toast.service';
 export * from './weather.service';

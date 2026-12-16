@@ -4,6 +4,7 @@ export * from './day-card/day-card';
 export * from './header-bar/header-bar';
 export * from './notification-center/notification-center';
 export * from './today-popup/today-popup';
+export * from './toast-host/toast-host';
 export * from './wizards/connect-calendar-wizard/connect-calendar-wizard';
 export * from './wizards/wizard/wizard';
 export * from './wizards/wizard-step/wizard-step';

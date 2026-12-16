@@ -3,7 +3,9 @@ import { ActivatedRoute } from '@angular/router';
 import { Button, Checkbox } from '../../../base-components';
 import { Icon } from '../../../icon';
 import { ConnectCalendarWizard } from '../../../complex/wizards/connect-calendar-wizard/connect-calendar-wizard';
+import { ApiClient } from '../../../services/api-client';
 import { ConfirmService } from '../../../services/confirm.service';
+import { ErrorReporter } from '../../../services/error-reporter.service';
 
 interface SyncedCalendar {
   id: number;
@@ -29,6 +31,8 @@ const PROVIDER_LABELS: Record<string, string> = { google: 'Google Calendar' };
 })
 export class CalendarAccountsPanel {
   protected confirmService = inject(ConfirmService);
+  private api = inject(ApiClient);
+  private reporter = inject(ErrorReporter);
   protected syncing = signal<number | 'all' | null>(null); // account id, 'all', or null when idle
   protected syncResult = signal<string | null>(null);
 
@@ -38,16 +42,14 @@ export class CalendarAccountsPanel {
     const what = account ? account.email : 'all calendars';
     try {
       const url = account ? `/api/calendar/sync?account_id=${account.id}` : '/api/calendar/sync';
-      const res = await fetch(url, { method: 'POST' });
-      const { imported, errors } = (await res.json()) as { imported: number; errors: string[] };
+      const { imported, errors = [] } = await this.api.send<{ imported: number; errors?: string[] }>('POST', url);
       this.syncResult.set(
         errors.length
           ? `${what}: ${imported} events synced, ${errors.length} error(s): ${errors.join('; ')}`
           : `${what}: ${imported} events synced.`,
       );
     } catch (err) {
-      console.error('Sync failed:', err);
-      this.syncResult.set(`Couldn't sync ${what}. Check the Flask log.`);
+      this.syncResult.set(`Couldn't sync ${what}: ${err instanceof Error ? err.message : err}`);
     } finally {
       this.syncing.set(null);
     }
@@ -59,11 +61,7 @@ export class CalendarAccountsPanel {
   protected autoSync = signal(true);
 
   protected accounts = resource({
-    loader: async (): Promise<Account[]> => {
-      const res = await fetch('/api/calendar-accounts');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    },
+    loader: ({ abortSignal }) => this.api.get<Account[]>('/api/calendar-accounts', { signal: abortSignal }),
   });
 
   protected onWizardFinished() {
@@ -81,30 +79,33 @@ export class CalendarAccountsPanel {
 
   private async loadAutoSync() {
     try {
-      const res = await fetch('/api/settings/auto-sync');
-      this.autoSync.set((await res.json()).enabled);
-    } catch (err) {
-      console.error('Failed to load auto-sync setting:', err); // default stays on, like the original
+      this.autoSync.set((await this.api.get<{ enabled: boolean }>('/api/settings/auto-sync')).enabled);
+    } catch {
+      // default stays on, like the original; ApiClient has told the user if the server is down
     }
   }
 
   protected async onAutoSyncChange(enabled: boolean) {
     this.autoSync.set(enabled); // optimistic
     try {
-      const res = await fetch('/api/settings/auto-sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await this.api.send('POST', '/api/settings/auto-sync', { enabled });
     } catch (err) {
-      console.error('Failed to update auto-sync setting:', err);
       this.autoSync.set(!enabled); // revert if the save failed
+      this.reporter.report("Couldn't change auto-sync", err);
     }
   }
 
+  /** Switching a calendar off pauses it: its events are hidden and kept, and come back when it is switched on. */
   protected async toggleCalendar(cal: SyncedCalendar, account: Account, enabled: boolean) {
-    await fetch(`/api/synced-calendars/${cal.id}/toggle`, { method: 'POST' });
+    try {
+      // Sets the state shown on the checkbox, rather than flipping whatever the server has (a stale screen or a
+      // double tap would otherwise switch it the wrong way)
+      await this.api.send('POST', `/api/synced-calendars/${cal.id}/set`, { enabled });
+    } catch (err) {
+      this.reporter.report(`Couldn't switch ${cal.summary || 'the calendar'} ${enabled ? 'on' : 'off'}`, err);
+      this.accounts.reload(); // puts the checkbox back to what is saved
+      return;
+    }
     this.accounts.reload();
     if (enabled) this.sync(account);
   }
@@ -112,12 +113,18 @@ export class CalendarAccountsPanel {
   protected async disconnect(account: Account) {
     const confirmed = await this.confirmService.ask({
       title: 'Disconnect account?',
-      message: `Disconnect ${account.email}? Its events will stop syncing.`,
+      message:
+        `Disconnect ${account.email}? Its events will be removed from this calendar (they stay in ` +
+        `${this.providerLabel(account.provider)}). Changes not sent yet are lost.`,
       confirmLabel: 'Disconnect',
       danger: true,
     });
     if (!confirmed) return;
-    await fetch(`/api/calendar-accounts/${account.id}`, { method: 'DELETE' });
+    try {
+      await this.api.send('DELETE', `/api/calendar-accounts/${account.id}`);
+    } catch (err) {
+      this.reporter.report(`Couldn't disconnect ${account.email}`, err);
+    }
     this.accounts.reload();
   }
 }

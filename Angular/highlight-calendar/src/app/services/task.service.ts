@@ -1,24 +1,8 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { NewTaskInput, ProfileBoard, TaskDetail, TaskItem, TaskList, TaskScope, UpdateTaskInput } from '../models';
 import { toISO } from '../utils/date-utils';
+import { ApiClient } from './api-client';
 import { TaskDay } from './task-day';
-
-/** fetch wrapper that turns Flask's {"error": "..."} responses into thrown errors. */
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    try {
-      message = (await res.json()).error ?? message;
-    } catch {}
-    throw new Error(message);
-  }
-  return res.json() as Promise<T>;
-}
-
-function json(method: string, body: unknown): RequestInit {
-  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-}
 
 /** Which board a list is: a profile's (by id), or one of the shared lists, which have no profile. */
 export interface BoardRef {
@@ -33,6 +17,7 @@ export function boardKey(ref: BoardRef): string {
 
 @Injectable({ providedIn: 'root' })
 export class TaskService {
+  private readonly api = inject(ApiClient);
   private readonly taskDay = inject(TaskDay);
 
   /** The day shown as YYYY-MM-DD: today unless another was chosen in the header. Changing it reloads the boards. */
@@ -42,29 +27,29 @@ export class TaskService {
   readonly boards = resource({
     params: () => this.day(),
     loader: ({ params: day, abortSignal }) =>
-      request<ProfileBoard[]>(`/api/tasks/today?day=${day}`, { signal: abortSignal }),
+      this.api.get<ProfileBoard[]>(`/api/tasks/today?day=${day}`, { signal: abortSignal }),
     defaultValue: [],
   });
 
   /** Makes one task for each chosen profile. */
   async create(input: NewTaskInput): Promise<void> {
-    await request('/api/tasks', json('POST', input));
+    await this.api.send('POST', '/api/tasks', input);
     this.boards.reload();
   }
 
   /** One task in full, for the edit form. */
   get(id: number): Promise<TaskDetail> {
-    return request<TaskDetail>(`/api/tasks/${id}`);
+    return this.api.get<TaskDetail>(`/api/tasks/${id}`);
   }
 
   /** Changes this person's copy ('this') or every copy made together ('all', which also adds or removes profiles). */
   async update(id: number, input: UpdateTaskInput): Promise<void> {
-    await request(`/api/tasks/${id}`, json('PUT', input));
+    await this.api.send('PUT', `/api/tasks/${id}`, input);
     this.boards.reload();
   }
 
   async remove(id: number, scope: TaskScope): Promise<void> {
-    await request(`/api/tasks/${id}?scope=${scope}`, { method: 'DELETE' });
+    await this.api.send('DELETE', `/api/tasks/${id}?scope=${scope}`);
     this.boards.reload();
   }
 
@@ -95,7 +80,7 @@ export class TaskService {
     );
     try {
       const body = doneBy === undefined ? { day: this.day() } : { day: this.day(), profile_id: doneBy };
-      await request(`/api/tasks/${task.id}/complete`, json('POST', body));
+      await this.api.send('POST', `/api/tasks/${task.id}/complete`, body);
     } catch (err) {
       this.boards.set(before);
       throw err;
@@ -124,7 +109,7 @@ export class TaskService {
       }),
     );
     try {
-      await request(`/api/tasks/${task.id}/complete?day=${this.day()}`, { method: 'DELETE' });
+      await this.api.send('DELETE', `/api/tasks/${task.id}/complete?day=${this.day()}`);
     } catch (err) {
       this.boards.set(before);
       throw err;

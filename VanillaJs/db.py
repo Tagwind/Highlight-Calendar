@@ -1,13 +1,16 @@
 """
-Shared SQLite connection helper.
-
-If you already have a get_db() in your existing app.py, delete this file
-and update the imports in blueprints/calendar_accounts.py to point at yours.
+Shared SQLite connection helper and schema.
 """
 
+import os
 import sqlite3
 
-DB_PATH = "calendar.db"
+# Next to this file unless CALENDAR_DB_PATH says otherwise, so starting the app from another folder (a systemd unit,
+# a different shell) never makes a new, empty database.
+DB_PATH = os.environ.get("CALENDAR_DB_PATH") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "calendar.db")
+# How long a connection waits for another one to finish writing before giving up with "database is locked".
+# The scheduler, background pushes and requests all write, so this has to be more than a moment.
+BUSY_TIMEOUT_SECONDS = 15
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS calendar_accounts (
@@ -196,9 +199,12 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=BUSY_TIMEOUT_SECONDS)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # Safe with WAL (see init_db): a power cut can lose the last commit but never corrupts the file, and it saves
+    # an fsync per commit, which matters on the Pi's SD card.
+    conn.execute("PRAGMA synchronous = NORMAL")
     return conn
 
 
@@ -264,6 +270,10 @@ def _migrate_tasks(db):
 
 def init_db():
     db = get_db()
+    # Write-ahead logging: readers never wait for a writer and a writer never waits for readers, so the background
+    # sync doesn't stall page loads. It is saved in the file, so this only changes something the first time.
+    # Back up with sqlite3's .backup (or copy calendar.db together with its -wal file), not calendar.db alone.
+    db.execute("PRAGMA journal_mode = WAL")
     _drop_shared_tasks(db)
     _migrate_tasks(db)
     db.executescript(SCHEMA)

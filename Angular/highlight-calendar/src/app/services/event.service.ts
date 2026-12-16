@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { DeleteScope, EventUpdateInput, NewEventInput } from '../models';
+import { ApiClient } from './api-client';
 
 export interface CreatedEvent {
   /** After an edit that took the event off all its calendars this is the new local event's id. */
@@ -19,9 +20,11 @@ export interface CreatedEvent {
 
 @Injectable({ providedIn: 'root' })
 export class EventService {
+  private readonly api = inject(ApiClient);
+
   /** Creates an event, on each of the synced_calendar_ids if given (and sent to their providers). */
   async create(input: NewEventInput): Promise<CreatedEvent> {
-    return this.send('/api/events', 'POST', input);
+    return this.api.send<CreatedEvent>('POST', '/api/events', input);
   }
 
   /**
@@ -29,7 +32,7 @@ export class EventService {
    * an empty list turns an event on calendars into a local one, which has a new id (see CreatedEvent).
    */
   async update(id: number | string, changes: EventUpdateInput): Promise<CreatedEvent> {
-    return this.send(`/api/events/${id}`, 'PUT', changes);
+    return this.api.send<CreatedEvent>('PUT', `/api/events/${id}`, changes);
   }
 
   /**
@@ -37,17 +40,6 @@ export class EventService {
    * `scope` is just this one (the default), this one and every later one, or the whole series.
    */
   async remove(id: number | string, scope: DeleteScope = 'this'): Promise<CreatedEvent> {
-    return this.send(`/api/events/${id}?scope=${scope}`, 'DELETE');
-  }
-
-  private async send(url: string, method: 'POST' | 'PUT' | 'DELETE', payload?: object): Promise<CreatedEvent> {
-    const res = await fetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: payload ? JSON.stringify(payload) : undefined,
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
-    return body as CreatedEvent;
+    return this.api.send<CreatedEvent>('DELETE', `/api/events/${id}?scope=${scope}`);
   }
 }

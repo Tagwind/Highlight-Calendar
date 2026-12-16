@@ -21,6 +21,7 @@ Only the fields we own (title, description, start, end) are overwritten remotely
 If an event was deleted remotely but edited locally, the edit recreates it.
 """
 
+import json
 import logging
 import threading
 import uuid
@@ -94,20 +95,24 @@ def valid_access_token(db, provider, account_row):
     return refreshed["access_token"]
 
 
-def writable_calendar(db, account_id, remote_calendar_id, queue_ok=False):
+def writable_calendar(db, account_id, remote_calendar_id, queue_ok=False, paused_ok=False):
     """(ok, reason) for whether events on this calendar may be created/edited/deleted
     and pushed to the provider.
 
     queue_ok=True is for a change that only gets queued on this device: a new event, or one that has
     never reached the provider. A pull-only account accepts those (they are held back until two-way
-    sync is switched on), so the direction and write-scope checks are skipped for it."""
+    sync is switched on), so the direction and write-scope checks are skipped for it.
+
+    paused_ok=True is for a copy of an event on a calendar that is switched off. The copy is kept while the
+    calendar is off, so a change to the event is made to it too and queued until the calendar is switched
+    back on. A new copy can't be put on a calendar that is off."""
     row = db.execute(
         """SELECT a.provider, a.sync_direction, a.scopes, sc.access_role, sc.sync_enabled
            FROM synced_calendars sc JOIN calendar_accounts a ON a.id = sc.account_id
            WHERE sc.account_id=? AND sc.calendar_id=?""",
         (account_id, remote_calendar_id),
     ).fetchone()
-    if not row or not row["sync_enabled"]:
+    if not row or not (row["sync_enabled"] or paused_ok):
         return False, "Calendar is not synced"
     two_way = row["sync_direction"] == "two_way"
     if not two_way and not queue_ok:
@@ -120,6 +125,24 @@ def writable_calendar(db, account_id, remote_calendar_id, queue_ok=False):
     if row["access_role"] is not None and row["access_role"] not in WRITABLE_ROLES:
         return False, "This calendar is read-only"
     return True, None
+
+
+def skip_occurrence(db, series_id, key):
+    """An occurrence of a repeating event is gone: deleted here, or deleted at its provider. Remember it, so
+    extending the series doesn't make it again. While a copy of it is still on another calendar it isn't gone, so
+    nothing is remembered. A series with no events left is removed."""
+    series = db.execute("SELECT skipped FROM event_series WHERE id=?", (series_id,)).fetchone()
+    if not series:
+        return
+    still_there = db.execute(
+        "SELECT 1 FROM events WHERE series_id=? AND occurrence=? AND deleted=0 LIMIT 1", (series_id, key)
+    ).fetchone()
+    skipped = json.loads(series["skipped"])
+    if key and not still_there and key not in skipped:
+        skipped.append(key)
+        db.execute("UPDATE event_series SET skipped=? WHERE id=?", (json.dumps(skipped), series_id))
+    if not db.execute("SELECT 1 FROM events WHERE series_id=? AND deleted=0 LIMIT 1", (series_id,)).fetchone():
+        db.execute("DELETE FROM event_series WHERE id=?", (series_id,))
 
 
 # ---------------------------------------------------------------------------
@@ -278,7 +301,7 @@ def push_pending(db, provider, access_token, account, shared=None):
                     result["pushed"] += 1
             else:
                 try:
-                    remote = _push_upsert(provider, access_token, row, result)
+                    remote = _push_upsert(db, provider, access_token, row, result)
                     _mark_synced(db, row["id"], remote)
                     result["pushed"] += 1
                 except _RemoteWon as won:  # edited later at the provider: keep that version
@@ -300,7 +323,18 @@ def push_pending(db, provider, access_token, account, shared=None):
     return result
 
 
-def _push_upsert(provider, access_token, row, result):
+def _recreate(db, provider, access_token, row, payload):
+    """The event was deleted at the provider but edited here, so the edit brings it back. It needs a new id:
+    providers keep a deleted event's id reserved (Google answers a create with it with 409, every time).
+    The new id is saved before the create, so if the create's answer is lost the next push retries it as a
+    plain create (remote_etag is NULL) and can't make a second copy."""
+    new_id = new_remote_event_id()
+    db.execute("UPDATE events SET remote_event_id=?, remote_etag=NULL WHERE id=?", (new_id, row["id"]))
+    db.commit()
+    return provider.create_event(access_token, row["remote_calendar_id"], new_id, payload)
+
+
+def _push_upsert(db, provider, access_token, row, result):
     cal_id, remote_id, payload = row["remote_calendar_id"], row["remote_event_id"], _payload(row)
 
     if row["remote_etag"] is None:
@@ -310,21 +344,24 @@ def _push_upsert(provider, access_token, row, result):
         except AlreadyExistsError:
             # A previous attempt succeeded, or it was imported before etags were tracked.
             try:
-                return provider.update_event(access_token, cal_id, remote_id, payload, etag=None)
-            except NotFoundError:
-                raise ProviderError("Event id still exists remotely as a deleted event; recreate it")
+                remote = provider.update_event(access_token, cal_id, remote_id, payload, etag=None)
+            except NotFoundError:  # the id belongs to an event deleted at the provider
+                return _recreate(db, provider, access_token, row, payload)
+            return _recreate(db, provider, access_token, row, payload) if remote.get("cancelled") else remote
 
     try:
-        return provider.update_event(access_token, cal_id, remote_id, payload, etag=row["remote_etag"])
+        remote = provider.update_event(access_token, cal_id, remote_id, payload, etag=row["remote_etag"])
     except ConflictError:
         newer = _remote_if_newer(provider, access_token, row)
         if newer is not None:
             result["conflicts"].append({"event_id": row["id"], "title": row["title"], "resolved": "remote"})
             raise _RemoteWon(newer)
         result["conflicts"].append({"event_id": row["id"], "title": row["title"], "resolved": "local"})
-        return provider.update_event(access_token, cal_id, remote_id, payload, etag=None)
-    except NotFoundError:
-        return provider.create_event(access_token, cal_id, remote_id, payload)  # deleted remotely: recreate
+        remote = provider.update_event(access_token, cal_id, remote_id, payload, etag=None)
+    except NotFoundError:  # deleted remotely: the edit brings it back
+        return _recreate(db, provider, access_token, row, payload)
+    # Some providers still accept a change to a deleted event, which leaves it deleted
+    return _recreate(db, provider, access_token, row, payload) if remote.get("cancelled") else remote
 
 
 # ---------------------------------------------------------------------------
@@ -376,15 +413,19 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max,
     lo = (datetime.fromisoformat(time_min) + timedelta(days=1)).isoformat()
     hi = (datetime.fromisoformat(time_max) - timedelta(days=1)).isoformat()
     stale = db.execute(
-        """SELECT id, remote_event_id FROM events
+        """SELECT id, remote_event_id, series_id, occurrence FROM events
            WHERE account_id=? AND remote_calendar_id=? AND remote_event_id IS NOT NULL
                  AND dirty=0 AND datetime(start_time) BETWEEN datetime(?) AND datetime(?)
                  AND datetime(updated_at) < datetime('now', '-2 minutes')""",
         (account["id"], cal["calendar_id"], lo, hi),
     ).fetchall()
-    gone = [r["id"] for r in stale if r["remote_event_id"] not in seen]
-    for event_id in gone:
-        db.execute("DELETE FROM events WHERE id=?", (event_id,))
+    gone = [r for r in stale if r["remote_event_id"] not in seen]
+    for r in gone:
+        db.execute("DELETE FROM events WHERE id=?", (r["id"],))
+        if r["series_id"]:
+            # An occurrence of a repeating event made here was deleted at the provider. Without this, extending
+            # the series would see it missing, make it again and push it straight back.
+            skip_occurrence(db, r["series_id"], r["occurrence"])
     return len(seen), len(gone)
 
 
@@ -398,6 +439,13 @@ def _run_sync(provider_key=None, account_id=None, push_only=False):
     Returns {"imported", "pushed", "removed", "conflicts", "errors"}.
     """
     db = get_db()
+    try:
+        return _sync_accounts(db, provider_key, account_id, push_only)
+    finally:
+        db.close()
+
+
+def _sync_accounts(db, provider_key, account_id, push_only):
     query = "SELECT * FROM calendar_accounts"
     conditions, args = [], []
     if provider_key:
@@ -422,7 +470,7 @@ def _run_sync(provider_key=None, account_id=None, push_only=False):
         provider = get_provider(account["provider"])
         try:
             access_token = valid_access_token(db, provider, account)
-        except RuntimeError as e:
+        except Exception as e:  # refused, timed out, offline, unreadable answer: skip this account only
             logger.warning("Sync: token refresh failed for %s: %s", account["email"], e)
             out["errors"].append(str(e))
             continue
@@ -475,7 +523,6 @@ def _run_sync(provider_key=None, account_id=None, push_only=False):
             out["errors"].append(f"{account['email']}: {e}")
     out["shared"] = shared["count"]
 
-    db.close()
     logger.info("Sync complete: %(imported)d pulled, %(pushed)d pushed, %(removed)d removed, "
                 "%(n)d errors", {**out, "n": len(out["errors"])})
     return out

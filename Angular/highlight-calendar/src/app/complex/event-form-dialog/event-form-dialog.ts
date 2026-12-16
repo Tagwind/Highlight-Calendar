@@ -23,7 +23,14 @@ import {
   SyncedCalendar,
   Weekday,
 } from '../../models';
-import { AppSettingsService, ConfirmService, CountdownService, EventService, ProfileService } from '../../services';
+import {
+  ApiClient,
+  AppSettingsService,
+  ConfirmService,
+  CountdownService,
+  EventService,
+  ProfileService,
+} from '../../services';
 import { isAllDay, parseEventDate, sameDay, stripTime, toISO } from '../../utils/date-utils';
 import { describeRecurrence, unitLabel, WEEKDAYS, weekdayOf } from '../../utils/recurrence';
 
@@ -90,6 +97,7 @@ export class EventFormDialog {
   protected readonly settings = inject(AppSettingsService);
   private readonly profileService = inject(ProfileService);
   private readonly eventService = inject(EventService);
+  private readonly api = inject(ApiClient);
   private readonly confirm = inject(ConfirmService);
 
   protected readonly profiles = this.profileService.profiles.value;
@@ -97,19 +105,22 @@ export class EventFormDialog {
   // Loaded each time the dialog opens, so changes made in Settings show up straight away
   private readonly accounts = resource({
     params: () => (this.open() ? true : undefined),
-    loader: async ({ abortSignal }): Promise<CalendarAccount[]> => {
-      const res = await fetch('/api/calendar-accounts', { signal: abortSignal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    },
+    loader: ({ abortSignal }) => this.api.get<CalendarAccount[]>('/api/calendar-accounts', { signal: abortSignal }),
     defaultValue: [],
   });
   // Also loaded on open. While it is off, an event that is not on a calendar yet can't be put on one
   private readonly autoSync = resource({
     params: () => (this.open() ? true : undefined),
     loader: async ({ abortSignal }): Promise<boolean> => {
-      const res = await fetch('/api/settings/auto-sync', { signal: abortSignal });
-      return res.ok ? (await res.json()).enabled !== false : true;
+      try {
+        const { enabled } = await this.api.get<{ enabled?: boolean }>('/api/settings/auto-sync', {
+          signal: abortSignal,
+        });
+        return enabled !== false;
+      } catch (err) {
+        if (abortSignal.aborted) throw err;
+        return true; // as before: assume on, the save itself is checked by the server
+      }
     },
     defaultValue: true,
   });

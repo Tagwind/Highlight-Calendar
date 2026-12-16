@@ -7,6 +7,7 @@ import { ProfileService } from '../../../services/profile.service';
 import { ProfileDraft, ProfileFormComponent } from './profile-form/profile-form';
 import { CalendarOption } from './calendar-link-select/calendar-link-select';
 import { ConfirmService } from '../../../services/confirm.service';
+import { ApiClient } from '../../../services/api-client';
 
 interface SyncedCalendar {
   id: number;
@@ -29,6 +30,7 @@ interface Account {
 export class Profiles {
   protected profileService = inject(ProfileService);
   protected confirmService = inject(ConfirmService);
+  private api = inject(ApiClient);
 
   protected dialogOpen = signal(false);
   protected wizardOpen = signal(false);
@@ -41,11 +43,7 @@ export class Profiles {
 
   // Connected calendars the profile can be linked to
   private accounts = resource({
-    loader: async ({ abortSignal }): Promise<Account[]> => {
-      const res = await fetch('/api/calendar-accounts', { signal: abortSignal });
-      if (!res.ok) throw new Error(`Couldn't load calendars (${res.status})`);
-      return res.json();
-    },
+    loader: ({ abortSignal }) => this.api.get<Account[]>('/api/calendar-accounts', { signal: abortSignal }),
     defaultValue: [],
   });
 

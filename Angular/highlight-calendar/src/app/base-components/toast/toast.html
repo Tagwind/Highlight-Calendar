@@ -1,0 +1,8 @@
+<span class="toast__symbol" aria-hidden="true">{{ symbol() }}</span>
+<div class="toast__text">
+  <span class="toast__title">{{ title() }}</span>
+  @if (description()) {
+    <span class="toast__description">{{ description() }}</span>
+  }
+</div>
+<button type="button" class="toast__close" aria-label="Close" (click)="dismissed.emit()">×</button>

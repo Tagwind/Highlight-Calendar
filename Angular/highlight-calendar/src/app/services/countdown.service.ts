@@ -2,6 +2,7 @@ import { computed, DestroyRef, effect, inject, Injectable, resource, signal, unt
 import { CalendarEvent } from '../models';
 import { CountdownItem, countdownItems } from '../utils/countdown';
 import { sameDay } from '../utils/date-utils';
+import { ApiClient } from './api-client';
 import { AppSettingsService } from './app-settings.service';
 import { NotificationService } from './notification.service';
 
@@ -23,13 +24,10 @@ type SavedItem = Omit<CountdownItem, 'start' | 'end'> & { start: string; end: st
  */
 @Injectable({ providedIn: 'root' })
 export class CountdownService {
+  private readonly api = inject(ApiClient);
   private readonly loaded = resource({
     params: () => true,
-    loader: async ({ abortSignal }): Promise<CalendarEvent[]> => {
-      const res = await fetch('/api/events/countdowns', { signal: abortSignal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    },
+    loader: ({ abortSignal }) => this.api.get<CalendarEvent[]>('/api/events/countdowns', { signal: abortSignal }),
   });
 
   /** Every event with a countdown that hasn't ended (roughly: see utils/countdown.ts). Empty if it can't be loaded. */

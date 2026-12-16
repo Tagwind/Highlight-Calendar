@@ -1,4 +1,5 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
+import { ApiClient } from './api-client';
 
 /** What it takes to send a notification. Only the title is required. */
 export interface NotificationOptions {
@@ -26,6 +27,7 @@ export interface NotificationAction {
 }
 
 export interface AppNotification {
+  /** Negative for one kept on this screen only (see notifyLocal). */
   id: number;
   key: string | null;
   title: string;
@@ -51,19 +53,6 @@ const API = '/api/notifications';
 const REFRESH_MS = 60_000; // picks up notifications sent by the backend or another screen
 const SEEN_KEY = 'hl-notifications-seen';
 
-/** fetch wrapper that turns Flask's {"error": "..."} responses into thrown errors. */
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    try {
-      message = (await res.json()).error ?? message;
-    } catch {}
-    throw new Error(message);
-  }
-  return res.json() as Promise<T>;
-}
-
 function fromRow(row: NotificationRow): AppNotification {
   return {
     id: row.id,
@@ -87,7 +76,11 @@ function fromRow(row: NotificationRow): AppNotification {
  */
 @Injectable({ providedIn: 'root' })
 export class NotificationService {
+  private readonly api = inject(ApiClient);
   private readonly list = signal<AppNotification[]>([]);
+  /** Kept on this screen only, not saved (notifyLocal). Loading the saved list leaves these alone. */
+  private readonly local = signal<AppNotification[]>([]);
+  private nextLocalId = -1;
   private readonly now = signal(new Date());
   private readonly actions = new Map<string, (data: unknown) => void>();
   private readonly lastSeen = signal(this.readSeen());
@@ -95,7 +88,7 @@ export class NotificationService {
   /** Notifications that must be dismissed first, then the ones that drop off on their own; newest first in each. */
   readonly items = computed(() => {
     const now = this.now();
-    return this.list()
+    return [...this.list(), ...this.local()]
       .filter((n) => !n.expires || n.expires > now)
       .sort((a, b) => Number(!!a.expires) - Number(!!b.expires) || b.created.getTime() - a.created.getTime());
   });
@@ -110,7 +103,7 @@ export class NotificationService {
 
     // Wake up when the next notification is due to drop off, so it leaves the list on time
     effect((onCleanup) => {
-      const next = Math.min(...this.list().map((n) => n.expires?.getTime() ?? Infinity));
+      const next = Math.min(...[...this.list(), ...this.local()].map((n) => n.expires?.getTime() ?? Infinity));
       if (next === Infinity) return;
       const timeout = setTimeout(() => this.now.set(new Date()), Math.max(0, next - Date.now()) + 50);
       onCleanup(() => clearTimeout(timeout));
@@ -119,16 +112,12 @@ export class NotificationService {
 
   /** Saves a notification and adds it to the list. Resolves to it as saved. */
   async notify(options: NotificationOptions): Promise<AppNotification> {
-    const row = await request<NotificationRow>(API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: options.title,
-        description: options.description,
-        drop_off_minutes: options.dropOffMinutes,
-        action: options.action,
-        key: options.key,
-      }),
+    const row = await this.api.send<NotificationRow>('POST', API, {
+      title: options.title,
+      description: options.description,
+      drop_off_minutes: options.dropOffMinutes,
+      action: options.action,
+      key: options.key,
     });
     const added = fromRow(row);
     this.now.set(new Date());
@@ -137,6 +126,33 @@ export class NotificationService {
       added,
     ]);
     return added;
+  }
+
+  /**
+   * Adds a notification to this screen's list without saving it: it is gone after a reload and other screens don't
+   * see it. For news about this screen itself, such as a request of its own that failed (see ErrorReporter), which
+   * may not be possible to save anyway. A key replaces the earlier one with the same key, as with notify().
+   */
+  notifyLocal(options: NotificationOptions): AppNotification {
+    const now = new Date();
+    const minutes = options.dropOffMinutes ?? 60;
+    const added: AppNotification = {
+      id: this.nextLocalId--,
+      key: options.key ?? null,
+      title: options.title,
+      description: options.description ?? null,
+      action: options.action ?? null,
+      created: now,
+      expires: minutes ? new Date(now.getTime() + minutes * 60_000) : null,
+    };
+    this.now.set(now);
+    this.local.update((list) => [...list.filter((n) => !added.key || n.key !== added.key), added]);
+    return added;
+  }
+
+  /** Removes the local notification (notifyLocal) with this key, if there is one. */
+  dismissLocalKey(key: string) {
+    this.local.update((list) => list.filter((n) => n.key !== key));
   }
 
   /** What clicking a notification with this action type does. Without one, such notifications aren't clickable. */
@@ -153,9 +169,13 @@ export class NotificationService {
   }
 
   async dismiss(id: number) {
+    if (id < 0) {
+      this.local.update((list) => list.filter((n) => n.id !== id));
+      return;
+    }
     this.list.update((list) => list.filter((n) => n.id !== id));
     try {
-      await request(`${API}/${id}`, { method: 'DELETE' });
+      await this.api.send('DELETE', `${API}/${id}`);
     } catch (err) {
       console.error('Failed to dismiss notification:', err);
       this.load(); // puts it back, so the list matches what is saved
@@ -164,8 +184,9 @@ export class NotificationService {
 
   async clear() {
     this.list.set([]);
+    this.local.set([]);
     try {
-      await request(API, { method: 'DELETE' });
+      await this.api.send('DELETE', API);
     } catch (err) {
       console.error('Failed to clear notifications:', err);
       this.load();
@@ -185,7 +206,7 @@ export class NotificationService {
 
   private async load() {
     try {
-      const rows = await request<NotificationRow[]>(API);
+      const rows = await this.api.get<NotificationRow[]>(API);
       this.now.set(new Date());
       this.list.set(rows.map(fromRow));
     } catch (err) {

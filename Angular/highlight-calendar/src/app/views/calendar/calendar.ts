@@ -10,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { ApiClient } from '../../services/api-client';
 import { CalendarState } from '../../services/calendar-state';
 import { ProfileFilter } from '../../services/profile-filter.service';
 import { CalendarEvent } from '../../models/calendar-event';
@@ -104,27 +105,23 @@ export class Calendar {
   });
 
   // ---- Events ----
+  private api = inject(ApiClient);
   private eventsRes = resource({
     params: () => this.range(),
-    loader: async ({ params, abortSignal }): Promise<CalendarEvent[]> => {
+    loader: ({ params, abortSignal }) => {
       const qs = new URLSearchParams({
         start: params.start.toISOString(),
         end: params.end.toISOString(),
       });
-      try {
-        const res = await fetch(`/api/events?${qs}`, { signal: abortSignal });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return await res.json();
-      } catch (err) {
-        if (!abortSignal.aborted) console.error('Failed to load events:', err);
-        return [];
-      }
+      // A failure is reported by ApiClient, and the resource goes into its error state (see `events`)
+      return this.api.get<CalendarEvent[]>(`/api/events?${qs}`, { signal: abortSignal });
     },
   });
 
-  // Keep showing the previous events while the next range loads (no blank flash)
+  // Keep showing the previous events while the next range loads (no blank flash), and when a load fails: a kiosk
+  // shouldn't go blank over one missed refresh. The failure itself is shown as a toast.
   private events = linkedSignal<CalendarEvent[] | undefined, CalendarEvent[]>({
-    source: () => this.eventsRes.value(),
+    source: () => (this.eventsRes.hasValue() ? this.eventsRes.value() : undefined),
     computation: (value, previous) => value ?? previous?.value ?? [],
   });
 

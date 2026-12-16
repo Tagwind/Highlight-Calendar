@@ -3,6 +3,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Button, Dialog, Checkbox } from '../../../base-components';
 import { Wizard } from '../wizard/wizard';
 import { WizardStep } from '../wizard-step/wizard-step';
+import { ApiClient } from '../../../services/api-client';
+import { ErrorReporter } from '../../../services/error-reporter.service';
 
 const STORAGE_KEY = 'hl-connect-wizard-state';
 const PROVIDERS = [
@@ -36,6 +38,8 @@ export class ConnectCalendarWizard implements AfterViewInit {
   private wizard = viewChild.required(Wizard);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private api = inject(ApiClient);
+  private reporter = inject(ErrorReporter);
   private accountId: string | null = null;
 
   protected someChecked = computed(() => !this.allChecked() && this.calendars().some((c) => c.enabled));
@@ -73,8 +77,7 @@ export class ConnectCalendarWizard implements AfterViewInit {
   }
 
   private async loadCalendarsForPicking(accountId: string) {
-    const res = await fetch('/api/calendar-accounts');
-    const accounts: {
+    let accounts: {
       id: number;
       calendars: {
         id: number;
@@ -82,7 +85,13 @@ export class ConnectCalendarWizard implements AfterViewInit {
         summary?: string;
         sync_enabled: boolean | number;
       }[];
-    }[] = await res.json();
+    }[];
+    try {
+      accounts = await this.api.get('/api/calendar-accounts');
+    } catch (err) {
+      this.reporter.report("Couldn't load the account's calendars", err);
+      return;
+    }
     const account = accounts.find((a) => String(a.id) === accountId);
     if (!account) return;
     this.calendars.set(
@@ -107,14 +116,16 @@ export class ConnectCalendarWizard implements AfterViewInit {
       .filter((c) => c.enabled)
       .map((c) => c.id);
     if (this.accountId) {
-      await fetch(`/api/calendar-accounts/${this.accountId}/calendars/select`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keep }),
-      });
+      try {
+        await this.api.send('POST', `/api/calendar-accounts/${this.accountId}/calendars/select`, { keep });
+      } catch (err) {
+        // Stay on this step so Finish can be tried again
+        this.reporter.report("Couldn't save which calendars to sync", err);
+        return;
+      }
       // pull the chosen calendars' events right away (just this account)
-      fetch(`/api/calendar/sync?account_id=${this.accountId}`, { method: 'POST' }).catch(() => {
-        // Fire-and-forget: a failed sync kick-off is not user-facing; the next sync retries.
+      this.api.send('POST', `/api/calendar/sync?account_id=${this.accountId}`).catch(() => {
+        // Fire-and-forget: the next scheduled sync retries. ApiClient has shown it if the server is down.
       });
     }
     sessionStorage.removeItem(STORAGE_KEY);

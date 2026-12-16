@@ -5,6 +5,7 @@ import atexit
 from datetime import datetime
 import logging
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort
+from werkzeug.exceptions import HTTPException
 import os
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -29,6 +30,25 @@ app.register_blueprint(notifications_bp)
 
 with app.app_context():
     init_db()  # creates calendar_accounts / synced_calendars / events / app_settings / profile tables if missing
+
+# The API always answers in JSON, failures included, so the frontend can show what went wrong
+# ({"error": "..."}) instead of trying to read an HTML error page.
+@app.errorhandler(HTTPException)
+def http_error(exc):
+    if request.path.startswith("/api/"):
+        return jsonify({"error": exc.description}), exc.code
+    return exc
+
+
+@app.errorhandler(Exception)
+def unexpected_error(exc):
+    # Registering this handler stops Flask from logging the traceback itself, so log it here
+    app.logger.exception("Unhandled error on %s %s", request.method, request.path)
+    if request.path.startswith("/api/"):
+        # The details stay in the log: they can include paths and data that don't belong on screen
+        return jsonify({"error": "Something went wrong on the server. The details are in its log."}), 500
+    return "Internal Server Error", 500
+
 
 FRONTEND_DIR = os.path.join(app.root_path, "frontend")
 print("FRONTEND_DIR:", FRONTEND_DIR, "| index.html exists:", os.path.isfile(os.path.join(FRONTEND_DIR, "index.html")))
@@ -85,6 +105,9 @@ with app.app_context():
         logging.info("Auto-sync starts paused (saved setting)")
 
 if __name__ == '__main__':
+    # Debug mode turns on the interactive debugger, which runs any Python it is sent. The app listens on the
+    # whole network, so it is only for development: set FLASK_DEBUG=1 in .env on your own machine, never on the Pi.
     # use_reloader=False is important: Flask's debug reloader spawns a second
     # process, which would otherwise start two competing schedulers
-    app.run(host='0.0.0.0', port=5000, debug=True, use_reloader=False)
+    debug = os.environ.get("FLASK_DEBUG") == "1"
+    app.run(host='0.0.0.0', port=5000, debug=debug, use_reloader=False)

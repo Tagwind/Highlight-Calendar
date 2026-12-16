@@ -1,1 +1,0 @@
-import{Gt as nc,bt as Xv,nn as tc,tn as tI}from"./main-EKMP65E3.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Xv({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(tc(0,`p`),tI(1,`rewards works!`),nc())},encapsulation:2})};export{o as Rewards};

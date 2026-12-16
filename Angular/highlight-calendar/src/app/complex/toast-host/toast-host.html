@@ -1,0 +1,3 @@
+@for (t of toasts.items(); track t.id) {
+  <hl-toast [kind]="t.kind" [title]="t.title" [description]="t.description" (dismissed)="toasts.dismiss(t.id)" />
+}

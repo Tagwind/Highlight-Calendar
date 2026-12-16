@@ -1,0 +1,1 @@
+import{$t as rc,Qt as rI,Wt as oc,nn as tE}from"./main-D2YFEK4M.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=tE({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(rc(0,`p`),rI(1,`rewards works!`),oc())},encapsulation:2})};export{o as Rewards};

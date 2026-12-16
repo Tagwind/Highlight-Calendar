@@ -5,6 +5,7 @@ import { filter, map } from 'rxjs';
 import { HeaderBar } from './complex/header-bar/header-bar';
 import { NotificationCenter } from './complex/notification-center/notification-center';
 import { TodayPopup } from './complex/today-popup/today-popup';
+import { ToastHost } from './complex/toast-host/toast-host';
 import { Icon } from './icon';
 import { NotificationService } from './services/notification.service';
 import { ThemeService } from './services/theme.service';
@@ -17,7 +18,17 @@ interface NavItem {
 }
 
 @Component({
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, HeaderBar, ConfirmDialog, Icon, NotificationCenter, TodayPopup],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    HeaderBar,
+    ConfirmDialog,
+    Icon,
+    NotificationCenter,
+    TodayPopup,
+    ToastHost,
+  ],
   selector: 'hl-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',

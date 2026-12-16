@@ -146,31 +146,30 @@ def list_providers():
     return jsonify(list(PROVIDERS.keys()))
 
 
-def _remove_imported_events(db, account_id, remote_calendar_id, keep_pending=True):
-    """Switching a calendar off also clears the copies already imported from it. By default rows with
-    changes still waiting to be pushed (events held back for two-way sync, unpushed edits) are kept,
-    for when the calendar is switched back on. Pass keep_pending=False when the calendar itself is
-    being removed, since nothing could ever push them."""
-    extra = " AND dirty=0" if keep_pending else ""
+def _remove_imported_events(db, account_id, remote_calendar_id):
+    """A calendar is being removed from this device: its events go with it, including changes still waiting to
+    be pushed, since nothing could ever push them."""
     return db.execute(
-        "DELETE FROM events WHERE account_id=? AND remote_calendar_id=?" + extra,
-        (account_id, remote_calendar_id),
+        "DELETE FROM events WHERE account_id=? AND remote_calendar_id=?", (account_id, remote_calendar_id)
     ).rowcount
 
+
+# Switching a calendar off pauses it: its events stay in the database but are hidden (see _LISTED in
+# blueprints/events.py), nothing is pulled from or pushed to it, and changes to an event that is also on other
+# calendars are queued for it. Switching it back on resumes where it left off, so events made here keep who they
+# are for, their repeat and their other copies. Deleting them instead would lose all that, and the next pull
+# would bring them back as plain, unlinked copies.
 
 @calendar_bp.route("/api/synced-calendars/<int:row_id>/toggle", methods=["POST"])
 def toggle_calendar(row_id):
     db = get_db()
     db.execute("UPDATE synced_calendars SET sync_enabled = 1 - sync_enabled WHERE id=?", (row_id,))
-    cal = db.execute(
-        "SELECT account_id, calendar_id, sync_enabled FROM synced_calendars WHERE id=?", (row_id,)
-    ).fetchone()
-    removed = 0
-    if cal and not cal["sync_enabled"]:
-        removed = _remove_imported_events(db, cal["account_id"], cal["calendar_id"])
+    cal = db.execute("SELECT sync_enabled FROM synced_calendars WHERE id=?", (row_id,)).fetchone()
     db.commit()
     db.close()
-    return jsonify({"ok": True, "removed": removed})
+    if not cal:
+        return jsonify({"error": "Unknown calendar"}), 404
+    return jsonify({"ok": True, "enabled": bool(cal["sync_enabled"])})
 
 
 @calendar_bp.route("/api/synced-calendars/<int:row_id>/set", methods=["POST"])
@@ -178,15 +177,12 @@ def set_calendar_sync(row_id):
     data = request.get_json(force=True)
     enabled = bool(data.get("enabled", True))
     db = get_db()
-    db.execute("UPDATE synced_calendars SET sync_enabled=? WHERE id=?", (int(enabled), row_id))
-    removed = 0
-    if not enabled:
-        cal = db.execute("SELECT account_id, calendar_id FROM synced_calendars WHERE id=?", (row_id,)).fetchone()
-        if cal:
-            removed = _remove_imported_events(db, cal["account_id"], cal["calendar_id"])
+    changed = db.execute("UPDATE synced_calendars SET sync_enabled=? WHERE id=?", (int(enabled), row_id)).rowcount
     db.commit()
     db.close()
-    return jsonify({"ok": True, "enabled": enabled, "removed": removed})
+    if not changed:
+        return jsonify({"error": "Unknown calendar"}), 404
+    return jsonify({"ok": True, "enabled": enabled})
 
 
 @calendar_bp.route("/api/calendar-accounts/<int:account_id>", methods=["DELETE"])
@@ -286,7 +282,7 @@ def select_calendars(account_id):
             db.execute("UPDATE synced_calendars SET sync_enabled=1 WHERE id=?", (row["id"],))
             kept += 1
         else:
-            _remove_imported_events(db, account_id, row["calendar_id"], keep_pending=False)
+            _remove_imported_events(db, account_id, row["calendar_id"])
             db.execute("DELETE FROM synced_calendars WHERE id=?", (row["id"],))
             removed += 1
     db.commit()

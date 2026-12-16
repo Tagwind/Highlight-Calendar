@@ -20,6 +20,9 @@ WRITE_SCOPES = {
     "https://www.googleapis.com/auth/calendar.events",
 }
 API = "https://www.googleapis.com/calendar/v3"
+# (connect, read) seconds for every call. Without one, a connection that stalls (flaky WiFi on the Pi) never
+# returns, and the sync holding the sync lock would block every later sync and every event save.
+TIMEOUT = (10, 30)
 
 
 def _events_url(calendar_id: str, event_id: str | None = None) -> str:
@@ -90,11 +93,12 @@ class GoogleCalendarProvider(CalendarProvider):
             "code": code,
             "grant_type": "authorization_code",
             "redirect_uri": redirect_uri,
-        }).json()
+        }, timeout=TIMEOUT).json()
 
         userinfo = requests.get(
             "https://www.googleapis.com/oauth2/v3/userinfo",
             headers={"Authorization": f"Bearer {resp['access_token']}"},
+            timeout=TIMEOUT,
         ).json()
 
         return {
@@ -111,7 +115,7 @@ class GoogleCalendarProvider(CalendarProvider):
             "client_secret": GOOGLE_CLIENT_SECRET,
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",
-        }).json()
+        }, timeout=TIMEOUT).json()
         if "access_token" not in resp:
             raise RuntimeError(f"Google token refresh failed: {resp}")
         return {"access_token": resp["access_token"], "expires_in": resp["expires_in"]}
@@ -120,6 +124,7 @@ class GoogleCalendarProvider(CalendarProvider):
         resp = requests.get(
             "https://www.googleapis.com/calendar/v3/users/me/calendarList",
             headers={"Authorization": f"Bearer {access_token}"},
+            timeout=TIMEOUT,
         ).json()
         return [
             {"calendar_id": c["id"], "summary": c.get("summary"), "color": c.get("backgroundColor"),
@@ -135,7 +140,8 @@ class GoogleCalendarProvider(CalendarProvider):
 
         events = []
         while True:
-            resp = requests.get(url, headers={"Authorization": f"Bearer {access_token}"}, params=params)
+            resp = requests.get(url, headers={"Authorization": f"Bearer {access_token}"}, params=params,
+                                timeout=TIMEOUT)
             data = resp.json()
             if resp.status_code != 200:
                 # surface API problems instead of silently syncing nothing
@@ -163,7 +169,7 @@ class GoogleCalendarProvider(CalendarProvider):
     def create_event(self, access_token, calendar_id, event_id, event):
         body = {**_to_google_body(event), "id": event_id}
         resp = requests.post(_events_url(calendar_id), headers=self._headers(access_token),
-                             json=body, timeout=30)
+                             json=body, timeout=TIMEOUT)
         _raise_for(resp)
         return _normalize(resp.json())
 
@@ -174,19 +180,19 @@ class GoogleCalendarProvider(CalendarProvider):
         # PATCH only touches the fields we send, so attendees, reminders, conferencing,
         # recurrence links etc. set elsewhere are left alone.
         resp = requests.patch(_events_url(calendar_id, event_id), headers=headers,
-                              json=_to_google_body(event), timeout=30)
+                              json=_to_google_body(event), timeout=TIMEOUT)
         _raise_for(resp)
         return _normalize(resp.json())
 
     def get_event(self, access_token, calendar_id, event_id):
         resp = requests.get(_events_url(calendar_id, event_id),
-                            headers=self._headers(access_token), timeout=30)
+                            headers=self._headers(access_token), timeout=TIMEOUT)
         _raise_for(resp)
         return _normalize(resp.json())
 
     def delete_event(self, access_token, calendar_id, event_id):
         resp = requests.delete(_events_url(calendar_id, event_id),
-                               headers=self._headers(access_token), timeout=30)
+                               headers=self._headers(access_token), timeout=TIMEOUT)
         if resp.status_code in (404, 410):  # already gone
             return
         _raise_for(resp)
@@ -195,5 +201,6 @@ class GoogleCalendarProvider(CalendarProvider):
         resp = requests.post(
             "https://oauth2.googleapis.com/revoke",
             params={"token": refresh_token},
+            timeout=TIMEOUT,
         )
         return resp.status_code == 200

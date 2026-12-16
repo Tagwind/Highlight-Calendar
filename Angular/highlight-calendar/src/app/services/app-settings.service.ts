@@ -1,7 +1,8 @@
-import { computed, Injectable, signal, WritableSignal } from '@angular/core';
+import { computed, inject, Injectable, signal, WritableSignal } from '@angular/core';
 import { Season } from '../models/task';
 import { WeatherLocation, WeatherUnits } from '../models/weather';
 import { canonicalTimeZone, deviceTimeZone, TimeFormat } from '../utils/time-utils';
+import { ApiClient } from './api-client';
 
 export const DEFAULT_CALENDAR_NAME = 'High Light';
 export const CALENDAR_NAME_MAX = 40;
@@ -60,6 +61,8 @@ interface WeatherSettings {
 /** App-wide settings kept in the backend's app_settings table. */
 @Injectable({ providedIn: 'root' })
 export class AppSettingsService {
+  private readonly api = inject(ApiClient);
+
   /** What the user typed; '' when never set. Updates on every keystroke so the header follows along. */
   readonly calendarName = signal('');
   /** The name to display: the saved one, or the default when empty. */
@@ -283,9 +286,7 @@ export class AppSettingsService {
 
   private async loadTaskSettings() {
     try {
-      const res = await fetch('/api/settings/tasks');
-      if (!res.ok) return;
-      const saved = (await res.json()) as TaskSettings;
+      const saved = await this.api.get<TaskSettings>('/api/settings/tasks');
       if (!this.edited.has('completed_tasks') && COMPLETED_TASKS_MODES.includes(saved.completed_tasks)) {
         this.completedTasks.set(saved.completed_tasks);
       }
@@ -337,9 +338,7 @@ export class AppSettingsService {
 
   private async loadCountdownSettings() {
     try {
-      const res = await fetch('/api/settings/countdown');
-      if (!res.ok) return;
-      const saved = (await res.json()) as CountdownSettings;
+      const saved = await this.api.get<CountdownSettings>('/api/settings/countdown');
       if (!this.edited.has('countdown_cycle_seconds') && COUNTDOWN_CYCLE_SECONDS.includes(saved.cycle_seconds)) {
         this.countdownCycleSeconds.set(saved.cycle_seconds);
       }
@@ -355,9 +354,7 @@ export class AppSettingsService {
 
   private async loadCalendarName() {
     try {
-      const res = await fetch('/api/settings/calendar-name');
-      if (!res.ok) return;
-      const { name } = (await res.json()) as { name: string };
+      const { name } = await this.api.get<{ name: string }>('/api/settings/calendar-name');
       // Don't overwrite something the user already started typing
       if (!this.edited.has('calendar_name')) this.calendarName.set(name);
     } catch {
@@ -367,9 +364,7 @@ export class AppSettingsService {
 
   private async loadTimeSettings() {
     try {
-      const res = await fetch('/api/settings/time');
-      if (!res.ok) return;
-      const saved = (await res.json()) as TimeSettings;
+      const saved = await this.api.get<TimeSettings>('/api/settings/time');
       if (!this.edited.has('time_zone')) this.timeZone.set(saved.time_zone);
       if (!this.edited.has('time_format')) this.timeFormat.set(saved.time_format === '24' ? '24' : '12');
     } catch {
@@ -379,9 +374,7 @@ export class AppSettingsService {
 
   private async loadWeatherSettings() {
     try {
-      const res = await fetch('/api/settings/weather');
-      if (!res.ok) return;
-      const saved = (await res.json()) as WeatherSettings;
+      const saved = await this.api.get<WeatherSettings>('/api/settings/weather');
       if (!this.edited.has('weather_enabled')) this.weatherEnabled.set(saved.enabled);
       if (!this.edited.has('weather_units')) this.weatherUnits.set(saved.units === 'metric' ? 'metric' : 'imperial');
       if (!this.edited.has('weather_location')) this.weatherLocation.set(saved.location);
@@ -390,21 +383,13 @@ export class AppSettingsService {
     }
   }
 
-  private async save(url: string, method: string, body: unknown, error: WritableSignal<string | null>) {
+  private async save(url: string, method: 'PUT' | 'PATCH', body: unknown, error: WritableSignal<string | null>) {
     try {
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      if (res.ok) {
-        error.set(null);
-      } else {
-        const failure = (await res.json().catch(() => ({}))) as { error?: string };
-        error.set(failure.error ?? `Save failed (${res.status})`);
-      }
-    } catch {
-      error.set('Could not reach the server');
+      await this.api.send(method, url, body);
+      error.set(null);
+    } catch (err) {
+      // Shown next to the setting; ApiClient also reports it when the server is down or broke
+      error.set(err instanceof Error ? err.message : 'Could not save');
     }
   }
 }

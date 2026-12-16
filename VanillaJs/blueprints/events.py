@@ -28,7 +28,7 @@ from db import get_db
 from recurrence import (
     RuleError, build_rule, parse_rule, end_before, occurrences, key_of, key_date, times_for, today_in, zone,
 )
-from sync_engine import run_sync, writable_calendar, new_remote_event_id, WRITABLE_ROLES
+from sync_engine import run_sync, writable_calendar, new_remote_event_id, skip_occurrence, WRITABLE_ROLES
 
 logger = logging.getLogger(__name__)
 events_bp = Blueprint("events", __name__)
@@ -109,13 +109,14 @@ EVENT_SELECT = """
                    JOIN synced_calendars sc4 ON sc4.account_id = e4.account_id AND sc4.calendar_id = e4.remote_calendar_id
                    JOIN profile_calendars pc4 ON pc4.synced_calendar_id = sc4.id
                    JOIN profiles p4 ON p4.id = pc4.profile_id
-                  WHERE e4.group_id = e.group_id AND e4.deleted = 0 ORDER BY e4.id))
+                  WHERE e4.group_id = e.group_id AND e4.deleted = 0 AND sc4.sync_enabled = 1 ORDER BY e4.id))
            ) AS profile_colors,
            s.rule AS series_rule, s.tz AS series_tz,
-           sc.id AS synced_calendar_id, sc.access_role, a.sync_direction,
+           sc.id AS synced_calendar_id, sc.access_role, sc.sync_enabled AS calendar_enabled, a.sync_direction,
+           -- only calendars that are switched on: copies on one that is off are kept, but not shown (see _paused)
            (SELECT group_concat(sc2.id) FROM events e2
               JOIN synced_calendars sc2 ON sc2.account_id = e2.account_id AND sc2.calendar_id = e2.remote_calendar_id
-              WHERE e2.group_id = e.group_id AND e2.deleted = 0) AS group_calendar_ids
+              WHERE e2.group_id = e.group_id AND e2.deleted = 0 AND sc2.sync_enabled = 1) AS group_calendar_ids
     FROM events e
     LEFT JOIN synced_calendars sc ON sc.account_id = e.account_id AND sc.calendar_id = e.remote_calendar_id
     LEFT JOIN calendar_accounts a ON a.id = e.account_id
@@ -135,6 +136,13 @@ def _recurrence_of(row):
     if not row["series_id"] or not row["series_rule"]:
         return None
     return {**parse_rule(row["series_rule"]), "timezone": row["series_tz"]}
+
+
+def _paused(row):
+    """A copy on a calendar that is switched off. It stays in the database while the calendar is off, out of
+    sight: it isn't listed, and isn't among the calendars an event is on. Edits and deletes of the event still
+    reach it, queued until the calendar is switched back on."""
+    return row["account_id"] is not None and not row["calendar_enabled"]
 
 
 def _is_held(row):
@@ -287,7 +295,8 @@ def _check_group_writable(db, rows):
     """Raises _Reject if any of these rows sits on a calendar that can't be changed."""
     for g in rows:
         if g["account_id"] is not None:
-            ok, reason = writable_calendar(db, g["account_id"], g["remote_calendar_id"], queue_ok=_is_held(g))
+            ok, reason = writable_calendar(db, g["account_id"], g["remote_calendar_id"], queue_ok=_is_held(g),
+                                           paused_ok=True)
             if not ok:
                 raise _Reject(reason, 403)
 
@@ -545,7 +554,9 @@ def _materialize(db, series, cals=None):
         return [], set()  # every calendar is gone: don't quietly turn the series into local events
     have = {r[0] for r in db.execute("SELECT DISTINCT occurrence FROM events WHERE series_id=?", (series["id"],))}
     skipped = set(json.loads(series["skipped"]))
-    profiles = json.loads(series["profile_ids"])
+    # A profile deleted since is left out (delete_profile also takes it off the series)
+    profiles = [pid for pid in json.loads(series["profile_ids"])
+                if db.execute("SELECT 1 FROM profiles WHERE id=?", (pid,)).fetchone()]
 
     created = []
     for occ in occurrences(series["rule"], first, all_day, limit):
@@ -621,32 +632,19 @@ def extend_all_series():
         for series in db.execute("SELECT * FROM event_series").fetchall():
             try:
                 created, touched = _materialize(db, series)
+                db.commit()  # one series at a time, so a failure undoes only that series' half-made occurrences
             except Exception:
+                db.rollback()
                 logger.exception("Could not extend series %s", series["id"])
                 continue
             total += len(created)
             accounts |= touched
-        db.commit()
         if total:
             logger.info("Extended repeating events by %d occurrences", total)
             _push_in_background(db, accounts)
         return total
     finally:
         db.close()
-
-
-def _skip_occurrence(db, series_id, key):
-    """One occurrence was deleted: remember it so extending the series doesn't bring it back. A series with
-    nothing left is removed."""
-    series = db.execute("SELECT skipped FROM event_series WHERE id=?", (series_id,)).fetchone()
-    if not series:
-        return
-    skipped = json.loads(series["skipped"])
-    if key and key not in skipped:
-        skipped.append(key)
-        db.execute("UPDATE event_series SET skipped=? WHERE id=?", (json.dumps(skipped), series_id))
-    if not db.execute("SELECT 1 FROM events WHERE series_id=? AND deleted=0 LIMIT 1", (series_id,)).fetchone():
-        db.execute("DELETE FROM event_series WHERE id=?", (series_id,))
 
 
 def _delete_rows(db, rows, batch):
@@ -704,9 +702,13 @@ def _apply_update(db, event_id, data, batch):
 
     group = _group_rows(db, row)
     _check_group_writable(db, group)
+    # Copies on calendars that are switched off take the same changes, but they aren't among the calendars the
+    # request chooses from, so leaving one out of synced_calendar_ids doesn't take the event off that calendar
+    paused = [g for g in group if _paused(g)]
+    active = [g for g in group if not _paused(g)]
 
     is_local = row["account_id"] is None
-    current = [g["synced_calendar_id"] for g in group] if not is_local else []
+    current = [g["synced_calendar_id"] for g in active] if not is_local else []
     try:
         wanted = _requested_calendars(data)
         profiles = _requested_profiles(data)
@@ -749,9 +751,10 @@ def _apply_update(db, event_id, data, batch):
         _set_countdown(db, [event_id], countdown)
         return event_id
 
-    if not is_local and not keep:
-        # Taken off every calendar: the event stays as a local one (still part of its series), and the
-        # synced copies are deleted
+    # Taken off every calendar: the event stays as a local one (still part of its series), and the synced copies
+    # are deleted. Not when every copy is on a calendar that is switched off and the request didn't choose
+    # calendars (an edit of a whole series reaches those): then the copies just take the changes, below.
+    if not is_local and not keep and (active or wanted is not None):
         new_id = _insert_local(db, fields, data.get("color"), series)
         _set_event_profiles(db, new_id, profiles or [])
         _set_countdown(db, [new_id], countdown)
@@ -775,7 +778,7 @@ def _apply_update(db, event_id, data, batch):
         kept_rows.append(event_id)
         to_add = keep[1:]
     else:
-        for g in group:
+        for g in active:
             if g["synced_calendar_id"] in keep:
                 db.execute(
                     """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
@@ -790,6 +793,12 @@ def _apply_update(db, event_id, data, batch):
             touched.append(g["id"])
             accounts.add(g["account_id"])
         to_add = [i for i in keep if i not in current]
+        for g in paused:  # queued: pushed once its calendar is switched back on
+            db.execute(
+                """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
+                          group_id=?, dirty=1, sync_error=NULL, updated_at=datetime('now') WHERE id=?""",
+                (*fields, group_id, g["id"]),
+            )
 
     for cid in to_add:
         new_id = _insert_synced(db, added[cid], group_id, fields, series)
@@ -800,13 +809,16 @@ def _apply_update(db, event_id, data, batch):
     if profiles is None:  # not said: the new copies are for whoever the event was for
         profiles = [r[0] for r in db.execute(
             "SELECT profile_id FROM event_profiles WHERE event_id=? ORDER BY position", (event_id,))]
-    for row_id in kept_rows:
+    paused_ids = [g["id"] for g in paused]
+    for row_id in kept_rows + paused_ids:
         _set_event_profiles(db, row_id, profiles)
-    _set_countdown(db, kept_rows, countdown)
+    _set_countdown(db, kept_rows + paused_ids, countdown)
 
     batch["touched"] += touched
     batch["accounts"] |= accounts
-    return event_id if event_id in kept_rows else kept_rows[0]
+    if event_id in kept_rows or not kept_rows:  # not kept_rows: every copy is paused, event_id is one of them
+        return event_id
+    return kept_rows[0]
 
 
 def _update_series(db, event_id, data, batch):
@@ -949,7 +961,7 @@ def delete_event(event_id):
                 _check_group_writable(db, group)  # deleting a pull-only copy would just bring it back
                 _delete_rows(db, group, batch)
                 if row["series_id"]:
-                    _skip_occurrence(db, row["series_id"], row["occurrence"])
+                    skip_occurrence(db, row["series_id"], row["occurrence"])
         except _Reject as exc:
             db.rollback()
             return jsonify({"error": exc.message}), exc.status
