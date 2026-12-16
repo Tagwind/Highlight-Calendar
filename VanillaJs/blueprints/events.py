@@ -24,6 +24,7 @@ import uuid
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, request, jsonify
+from api_utils import json_object
 from db import get_db
 from recurrence import (
     RuleError, build_rule, parse_rule, end_before, occurrences, key_of, key_date, times_for, today_in, zone,
@@ -444,7 +445,7 @@ def create_event():
     Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?, profile_ids?, recurrence?,
     countdown?}
     """
-    data = request.get_json(force=True) or {}
+    data = json_object()
 
     required = ("title", "start", "end")
     if not all(k in data for k in required) or not str(data["title"]).strip():
@@ -956,7 +957,7 @@ def update_event(event_id):
     changes every occurrence's title, description, time of day, length, calendars, profiles and countdown. Each
     occurrence keeps its own date, and one that was edited on its own is changed back to match.
     """
-    data = request.get_json(force=True) or {}
+    data = json_object()
     scope = data.pop("scope", "this")
     if scope not in ("this", "all"):
         return jsonify({"error": "scope must be 'this' or 'all'"}), 400

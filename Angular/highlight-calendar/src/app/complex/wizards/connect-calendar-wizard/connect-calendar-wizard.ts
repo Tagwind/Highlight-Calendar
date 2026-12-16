@@ -134,6 +134,12 @@ export class ConnectCalendarWizard implements AfterViewInit {
   // connect-wizard=pick-calendars&account_id=3
   async ngAfterViewInit() {
     const params = new URLSearchParams(this.route.snapshot.fragment ?? '');
+    if (params.get('connect-wizard') === 'error') {
+      // A sign-in that didn't work (cancelled, expired, refused): back on the sign-in step with the reason
+      this.router.navigate([], { relativeTo: this.route, replaceUrl: true });
+      this.resumeAfterError(params.get('message') || "Connecting the account didn't work. Please try again.");
+      return;
+    }
     const accountId = params.get('account_id');
     if (params.get('connect-wizard') !== 'pick-calendars' || !accountId) return;
 
@@ -143,6 +149,21 @@ export class ConnectCalendarWizard implements AfterViewInit {
     this.accountId = accountId;
     await this.loadCalendarsForPicking(accountId);
     this.wizard().goTo('pick-calendars');
+  }
+
+  private resumeAfterError(message: string) {
+    let saved: { provider?: string; syncDirection?: 'pull' | 'two_way' } | null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null');
+    } catch {
+      saved = null; // unreadable: start from the first step
+    }
+    if (saved?.provider) {
+      this.provider.set(saved.provider);
+      if (saved.syncDirection) this.direction.set(saved.syncDirection);
+      this.wizard().goTo('sync-options');
+    }
+    this.formError.set(message);
   }
 
   private async loadCalendarsForPicking(accountId: string) {

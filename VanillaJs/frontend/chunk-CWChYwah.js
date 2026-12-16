@@ -1,0 +1,1 @@
+import{an as tE,nn as rc,qt as oc,tn as rI}from"./main-HNDTVWS4.js";var r=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=tE({type:t,selectors:[[`hl-word-game`]],decls:2,vars:0,template:function(e,s){e&1&&(rc(0,`p`),rI(1,`word-game works!`),oc())},encapsulation:2})};export{r as WordGame};

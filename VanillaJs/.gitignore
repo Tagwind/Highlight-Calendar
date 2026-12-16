@@ -34,3 +34,5 @@ build.sh
 
 # Backups made before a database migration (db.py)
 *.bak
+# Held by the process that runs the background jobs (scheduler.py)
+*.scheduler.lock

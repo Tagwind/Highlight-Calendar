@@ -20,6 +20,9 @@
       [heading]="selected()?.auth_type === 'form' ? 'Sign in to ' + selected()?.label : 'Sync options'"
       [beforeAdvance]="signIn"
     >
+      @if (formError(); as error) {
+        <p class="provider-form__error" role="alert">{{ error }}</p>
+      }
       @if (selected()?.auth_type === 'form') {
         <form class="provider-form" (submit)="$event.preventDefault()">
           @for (field of selected()?.fields; track field.name) {
@@ -36,9 +39,6 @@
                 <span class="provider-form__help">{{ field.help }}</span>
               }
             </label>
-          }
-          @if (formError(); as error) {
-            <p class="provider-form__error" role="alert">{{ error }}</p>
           }
           @if (connecting()) {
             <p class="provider-form__help" role="status">Connecting…</p>

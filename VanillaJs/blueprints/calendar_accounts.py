@@ -18,8 +18,10 @@ import os
 import secrets
 import logging
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
 from flask import Blueprint, abort, redirect, request, jsonify, session
 
+from api_utils import json_object
 from db import get_db
 from calendar_providers import get_provider, available_providers, PROVIDERS
 from calendar_providers.base import InvalidCredentialsError, ProviderError
@@ -78,6 +80,18 @@ def login(provider_key):
     return redirect(provider.get_auth_url(_redirect_uri(provider_key), state))
 
 
+def _back_to_wizard(message):
+    """Ends a sign-in that didn't work: back to the app, where the connect wizard opens and shows `message`."""
+    return redirect(f"/#{urlencode({'connect-wizard': 'error', 'message': message})}")
+
+
+# What a provider sends back when the person doesn't finish signing in (OAuth 2.0's error codes)
+OAUTH_ERRORS = {
+    "access_denied": "The sign-in was cancelled, so nothing was connected.",
+    "consent_required": "Access wasn't granted, so nothing was connected.",
+}
+
+
 @calendar_bp.route("/auth/<provider_key>/callback")
 def callback(provider_key):
     provider = _provider_or_404(provider_key, "oauth")
@@ -89,61 +103,77 @@ def callback(provider_key):
     expected_provider = session.pop("oauth_provider", None)
     sync_direction = session.pop("oauth_sync_direction", None)
 
+    if request.args.get("error"):
+        error = request.args["error"]
+        logger.info("%s sign-in ended with %s", provider_key, error)
+        return _back_to_wizard(OAUTH_ERRORS.get(error, f"{provider.label} didn't finish the sign-in ({error})."))
     if not returned_state or not expected_state or returned_state != expected_state:
-        return "Invalid or missing OAuth state — possible CSRF attempt. Please try connecting again.", 400
+        # Also what an old or reloaded sign-in page gives, so it's explained as that rather than as an attack
+        logger.warning("%s sign-in returned an unknown state; refused", provider_key)
+        return _back_to_wizard("That sign-in had expired or was started elsewhere. Please connect again.")
     if provider_key != expected_provider:
-        return "Provider mismatch on OAuth callback.", 400
+        return _back_to_wizard("That sign-in was for a different calendar service. Please connect again.")
 
     code = request.args.get("code")
     if not code:
-        return "Missing authorization code", 400
+        return _back_to_wizard(f"{provider.label} didn't send the sign-in back. Please connect again.")
 
     try:
         tokens = provider.exchange_code(code, _redirect_uri(provider_key))
     except ProviderError as exc:
         logger.warning("Connecting a %s account failed: %s", provider_key, exc)
-        return f"Connecting the account didn't work: {exc}. Close this page and try again.", 502
+        return _back_to_wizard(f"Connecting the account didn't work: {exc}")
     expiry = (datetime.now(timezone.utc) + timedelta(seconds=tokens["expires_in"])).isoformat()
 
     encrypted_access = encrypt_token(tokens["access_token"])
 
     db = get_db()
-    existing = db.execute(
-        "SELECT id, refresh_token FROM calendar_accounts WHERE provider=? AND email=?",
-        (provider_key, tokens["email"]),
-    ).fetchone()
+    try:
+        existing = db.execute(
+            "SELECT id, refresh_token FROM calendar_accounts WHERE provider=? AND email=?",
+            (provider_key, tokens["email"]),
+        ).fetchone()
 
-    if existing:
-        if tokens["refresh_token"]:
-            refresh_token = encrypt_token(tokens["refresh_token"])
+        if existing:
+            if tokens["refresh_token"]:
+                refresh_token = encrypt_token(tokens["refresh_token"])
+            else:
+                refresh_token = existing["refresh_token"]  # already encrypted from before
+            db.execute(
+                "UPDATE calendar_accounts SET access_token=?, refresh_token=?, expiry=?, "
+                "sync_direction=COALESCE(?, sync_direction), scopes=? WHERE id=?",
+                (encrypted_access, refresh_token, expiry, sync_direction, tokens.get("scopes"), existing["id"]),
+            )
+            account_id = existing["id"]
         else:
-            refresh_token = existing["refresh_token"]  # already encrypted from before
-        db.execute(
-            "UPDATE calendar_accounts SET access_token=?, refresh_token=?, expiry=?, "
-            "sync_direction=COALESCE(?, sync_direction), scopes=? WHERE id=?",
-            (encrypted_access, refresh_token, expiry, sync_direction, tokens.get("scopes"), existing["id"]),
-        )
-        account_id = existing["id"]
-    else:
-        if not tokens["refresh_token"]:
-            return ("No refresh token returned — disconnect this app in the provider's "
-                    "account settings and reconnect."), 400
-        cur = db.execute(
-            "INSERT INTO calendar_accounts (provider, email, auth_type, access_token, refresh_token, expiry, "
-            "sync_direction, scopes) VALUES (?, ?, 'oauth', ?, ?, ?, ?, ?)",
-            (provider_key, tokens["email"], encrypted_access,
-             encrypt_token(tokens["refresh_token"]), expiry, sync_direction or "pull", tokens.get("scopes")),
-        )
-        account_id = cur.lastrowid
+            if not tokens["refresh_token"]:
+                return _back_to_wizard(
+                    f"{provider.label} didn't allow offline access. Remove this app from the account's "
+                    "connected apps at the provider, then connect again.")
+            cur = db.execute(
+                "INSERT INTO calendar_accounts (provider, email, auth_type, access_token, refresh_token, expiry, "
+                "sync_direction, scopes) VALUES (?, ?, 'oauth', ?, ?, ?, ?, ?)",
+                (provider_key, tokens["email"], encrypted_access,
+                 encrypt_token(tokens["refresh_token"]), expiry, sync_direction or "pull", tokens.get("scopes")),
+            )
+            account_id = cur.lastrowid
 
-    db.commit()
-    with sync_lock():
-        # Reconnecting is how a refused sign-in is fixed: clear that, and the notifications about it
-        mark_account_ok(db, account_id, synced=False)
-        account = db.execute("SELECT * FROM calendar_accounts WHERE id=?", (account_id,)).fetchone()
-        # New calendars come in switched off; the wizard's next step picks which to sync
-        refresh_calendar_list(db, provider, account, tokens["access_token"])  # plaintext token for this call
-    db.close()
+        db.commit()
+        try:
+            with sync_lock():
+                # Reconnecting is how a refused sign-in is fixed: clear that, and the notifications about it
+                mark_account_ok(db, account_id, synced=False)
+                account = db.execute("SELECT * FROM calendar_accounts WHERE id=?", (account_id,)).fetchone()
+                # New calendars come in switched off; the wizard's next step picks which to sync
+                refresh_calendar_list(db, provider, account, tokens["access_token"])  # plaintext token for this call
+        except (SyncBusy, ProviderError) as exc:
+            db.rollback()
+            logger.warning("Fetching the calendars of %s failed: %s", tokens["email"], exc)
+            # The account is saved; the next sync fetches its calendars (switched off, to pick in Settings)
+            return _back_to_wizard(f"{tokens['email']} is connected, but its calendars couldn't be fetched yet. "
+                                   "They'll appear in Settings > Calendars after the next sync.")
+    finally:
+        db.close()
 
     # Resume the connect wizard at its "pick calendars" step, with the new
     # account's id so the frontend knows which one to show checkboxes for.
@@ -325,7 +355,7 @@ def toggle_calendar(row_id):
 
 @calendar_bp.route("/api/synced-calendars/<int:row_id>/set", methods=["POST"])
 def set_calendar_sync(row_id):
-    data = request.get_json(force=True)
+    data = json_object()
     return _set_enabled(row_id, bool(data.get("enabled", True)))
 
 
@@ -387,7 +417,7 @@ def disconnect_account(account_id):
 def set_sync_direction(account_id):
     """Body: {"direction": "pull" | "two_way"}. Switching to two_way on an account that was
     connected read-only returns needs_reconnect=true; send the user through /auth/<provider>/login."""
-    direction = (request.get_json(force=True) or {}).get("direction")
+    direction = json_object().get("direction")
     if direction not in ("pull", "two_way"):
         return jsonify({"error": "direction must be 'pull' or 'two_way'"}), 400
     db = get_db()
@@ -448,8 +478,10 @@ def sync_all_events():
 def select_calendars(account_id):
     """Wizard 'Finish': sync the chosen calendars of this account and switch the others off. Switched-off ones stay
     listed in Settings, to switch on later; their events, if any were imported, are kept hidden (paused)."""
-    data = request.get_json(force=True)
-    keep_ids = {int(i) for i in data.get("keep", [])}
+    keep = json_object().get("keep", [])
+    if not isinstance(keep, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in keep):
+        return jsonify({"error": "keep must be a list of calendar ids"}), 400
+    keep_ids = set(keep)
     db = get_db()
     try:
         with sync_lock():

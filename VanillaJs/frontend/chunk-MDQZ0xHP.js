@@ -1,0 +1,1 @@
+import{an as tE,nn as rc,qt as oc,tn as rI}from"./main-HNDTVWS4.js";var o=class e{static ɵfac=function(t){return new(t||e)};static ɵcmp=tE({type:e,selectors:[[`hl-lists`]],decls:2,vars:0,template:function(t,m){t&1&&(rc(0,`p`),rI(1,`lists works!`),oc())},encapsulation:2})};export{o as Lists};

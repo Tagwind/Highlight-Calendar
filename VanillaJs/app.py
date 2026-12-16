@@ -7,11 +7,12 @@ import logging
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort
 from werkzeug.exceptions import HTTPException
 import os
+from urllib.parse import urlsplit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-from db import get_db, init_db
-from scheduler import scheduler
+from db import get_db, init_db, DB_PATH
+from scheduler import scheduler, claim_scheduler
 from blueprints.calendar_accounts import calendar_bp, run_sync
 from blueprints.events import events_bp, extend_all_series
 from blueprints.settings import settings_bp
@@ -30,6 +31,36 @@ app.register_blueprint(notifications_bp)
 
 with app.app_context():
     init_db()  # creates calendar_accounts / synced_calendars / events / app_settings / profile tables if missing
+
+# Requests that change something must come from this app's own pages. There is no sign-in (anyone on the home
+# network can use it), so without this any web page open in a browser on the network could quietly send a POST
+# here (cross-site request forgery). Browsers say where a request comes from in Origin and Sec-Fetch-Site; other
+# clients (curl, scripts) don't send them and are let through. ALLOWED_ORIGINS in .env (comma-separated, e.g.
+# http://localhost:4200) adds other origins allowed to call the API.
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _allowed_origins():
+    return {o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()}
+
+
+@app.before_request
+def same_origin_only():
+    if request.method not in UNSAFE_METHODS or not request.path.startswith(("/api/", "/auth/")):
+        return None
+    origin = request.headers.get("Origin")
+    if origin and origin != "null":
+        if urlsplit(origin).netloc != request.host and origin.rstrip("/") not in _allowed_origins():
+            app.logger.warning("Refused %s %s from origin %s", request.method, request.path, origin)
+            abort(403, description="Requests from other sites aren't allowed")
+    elif request.headers.get("Sec-Fetch-Site") == "cross-site" or origin == "null":
+        abort(403, description="Requests from other sites aren't allowed")
+    # A body must be JSON. A form or plain-text body is what a cross-site page can send without the browser asking
+    # first, so refusing it closes the gap for browsers that send neither header above.
+    if request.path.startswith("/api/") and request.content_length and not request.is_json:
+        abort(415, description="Send the body as JSON (Content-Type: application/json)")
+    return None
+
 
 # The API always answers in JSON, failures included, so the frontend can show what went wrong
 # ({"error": "..."}) instead of trying to read an HTML error page.
@@ -82,29 +113,44 @@ def view_rewards():
 def view_settings():
     return "<h3>System Settings</h3><button>Restart Pi</button>"
 
+def _auto_sync_on():
+    db = get_db()
+    try:
+        row = db.execute("SELECT value FROM app_settings WHERE key='auto_sync_enabled'").fetchone()
+    finally:
+        db.close()
+    return not (row and row["value"] == "0")
+
+
+def scheduled_sync():
+    # The saved setting is checked on every run as well as pausing the job (blueprints/settings.py), so switching
+    # auto-sync off holds even if the switch was handled by another process than the one running the jobs
+    if _auto_sync_on():
+        run_sync()
+
+
 # Background sync every 2 minutes — pulls fresh events from every connected
 # Google (etc.) account without anyone needing to click anything.
-scheduler.add_job(run_sync, "interval", minutes=2, id="calendar_sync")
+scheduler.add_job(scheduled_sync, "interval", minutes=2, id="calendar_sync")
 # Repeating events are made ahead of time (about six months), so top them up as the days pass. Runs once
 # at startup too. Separate from the sync job, so it still runs with auto-sync switched off.
 scheduler.add_job(
     extend_all_series, "interval", hours=6, id="series_topup",
     next_run_time=datetime.now(), misfire_grace_time=600,
 )
-scheduler.start()
-atexit.register(lambda: scheduler.shutdown())
-
 # Apply the saved auto-sync toggle immediately, so a Pi reboot respects
 # whatever the user last set in Settings rather than always defaulting to on.
-with app.app_context():
-    db = get_db()
-    row = db.execute("SELECT value FROM app_settings WHERE key='auto_sync_enabled'").fetchone()
-    db.close()
-    if row and row["value"] == "0":
-        scheduler.pause_job("calendar_sync")
-        logging.info("Auto-sync starts paused (saved setting)")
+if not _auto_sync_on():
+    scheduler.pause_job("calendar_sync")
+    logging.info("Auto-sync starts paused (saved setting)")
+# One process runs the jobs (see scheduler.py). The lock sits next to the database, so it is per installation.
+if claim_scheduler(DB_PATH + ".scheduler.lock"):
+    scheduler.start()
+    atexit.register(lambda: scheduler.shutdown())
 
 if __name__ == '__main__':
+    # This is Flask's development server. On the Pi, run the app with gunicorn and gunicorn.conf.py instead
+    # (gunicorn -c gunicorn.conf.py app:app), which is made for serving and restarts a worker that hangs.
     # Debug mode turns on the interactive debugger, which runs any Python it is sent. The app listens on the
     # whole network, so it is only for development: set FLASK_DEBUG=1 in .env on your own machine, never on the Pi.
     # use_reloader=False is important: Flask's debug reloader spawns a second

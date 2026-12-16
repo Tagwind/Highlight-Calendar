@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { ConnectCalendarWizard } from './connect-calendar-wizard';
 import { CalendarProviderInfo } from '../../../models';
 
@@ -84,20 +84,31 @@ describe('ConnectCalendarWizard', () => {
       imports: [ConnectCalendarWizard],
       providers: [provideRouter([])],
     }).compileComponents();
+  });
 
+  /** Opens the wizard, as if the page's address ended in #`fragment`. */
+  const open = async (fragment: string | null = null) => {
+    if (fragment !== null) {
+      TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { fragment } } });
+    }
     fixture = TestBed.createComponent(ConnectCalendarWizard);
     fixture.detectChanges();
     await settle();
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
   });
 
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('offers the providers the server has set up', () => {
+  it('offers the providers the server has set up', async () => {
+    await open();
     expect(button('Google Calendar')).toBeTruthy();
     expect(button('Test DAV')).toBeTruthy();
   });
 
   it('asks a form provider for its fields, and offers only one-way sync for a read-only one', async () => {
+    await open();
     await click('Test DAV');
     await click('Next');
     expect(el().querySelector('#provider-field-username')).toBeTruthy();
@@ -107,6 +118,7 @@ describe('ConnectCalendarWizard', () => {
 
   it("shows the server's message when the sign-in is refused", async () => {
     connectAnswer = answer(400, { error: 'Wrong username or app password' });
+    await open();
     await click('Test DAV');
     await click('Next');
     type('provider-field-username', 'kim');
@@ -121,6 +133,7 @@ describe('ConnectCalendarWizard', () => {
   });
 
   it('goes on to pick calendars once connected; one synced through another account is left off', async () => {
+    await open();
     await click('Test DAV');
     await click('Next');
     type('provider-field-username', 'kim');
@@ -132,5 +145,13 @@ describe('ConnectCalendarWizard', () => {
       [true, false],
       [false, true],
     ]);
+  });
+
+  it('comes back from a sign-in that failed on the sign-in step, with the reason', async () => {
+    sessionStorage.setItem('hl-connect-wizard-state', JSON.stringify({ provider: 'google', syncDirection: 'two_way' }));
+    await open('connect-wizard=error&message=The+sign-in+was+cancelled%2C+so+nothing+was+connected.');
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('The sign-in was cancelled, so nothing');
+    const twoWay = el().querySelector<HTMLInputElement>('input[name="sync-direction"]:checked');
+    expect(twoWay?.closest('label')?.textContent).toContain('Two-way');
   });
 });

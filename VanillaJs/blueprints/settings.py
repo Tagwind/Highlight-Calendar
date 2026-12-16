@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import Blueprint, jsonify, request
 
+from api_utils import json_object
 from db import get_db
 from seasons import SETTINGS_KEY as SEASONS_KEY, clean_starts, read_starts
 from scheduler import scheduler
@@ -24,7 +25,7 @@ def get_auto_sync():
 
 @settings_bp.route("/api/settings/auto-sync", methods=["POST"])
 def set_auto_sync():
-    data = request.get_json(force=True)
+    data = json_object()
     enabled = bool(data.get("enabled", True))
 
     db = get_db()
@@ -59,7 +60,7 @@ def get_calendar_name():
 
 @settings_bp.route("/api/settings/calendar-name", methods=["PUT"])
 def set_calendar_name():
-    data = request.get_json(force=True)
+    data = json_object()
     name = str(data.get("name", "")).strip()
     if len(name) > CALENDAR_NAME_MAX:
         return jsonify({"error": f"Name must be {CALENDAR_NAME_MAX} characters or fewer"}), 400
@@ -110,7 +111,7 @@ def get_time_settings():
 
 @settings_bp.route("/api/settings/time", methods=["PATCH"])
 def update_time_settings():
-    data = request.get_json(force=True)
+    data = json_object()
     changes = {}
 
     if "time_zone" in data:
@@ -197,7 +198,7 @@ def get_weather_settings():
 
 @settings_bp.route("/api/settings/weather", methods=["PATCH"])
 def update_weather_settings():
-    data = request.get_json(force=True)
+    data = json_object()
     changes = {}
 
     if "enabled" in data:
@@ -270,7 +271,7 @@ def get_countdown_settings():
 
 @settings_bp.route("/api/settings/countdown", methods=["PATCH"])
 def update_countdown_settings():
-    data = request.get_json(force=True)
+    data = json_object()
     changes = {}
 
     if "cycle_seconds" in data:
@@ -363,7 +364,7 @@ def get_task_settings():
 
 @settings_bp.route("/api/settings/tasks", methods=["PATCH"])
 def update_task_settings():
-    data = request.get_json(force=True)
+    data = json_object()
     changes = {}
 
     if "completed_tasks" in data:
