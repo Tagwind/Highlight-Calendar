@@ -1,4 +1,5 @@
-/* Fills the nearest positioned parent; pieces are thrown from its bottom corners and clipped by its edges */
+/* Fills the nearest positioned parent; pieces are thrown from its bottom corners (or from --oy, the origin input)
+   and clipped by its edges */
 :host {
   position: absolute;
   inset: 0;
@@ -11,7 +12,7 @@
    by the component. After landing it rests, then throws again (unless repeat is off). */
 .piece {
   position: absolute;
-  top: 100%;
+  top: var(--oy, 100%);
   left: var(--ox);
   background: var(--c);
   border-radius: 2px;
@@ -27,6 +28,26 @@
   &--emoji {
     background: none;
     line-height: 1;
+  }
+}
+
+/* Fading: a third animation, listed last so its opacity wins over the throw's. Pieces stay solid while they go up
+   and for the first part of the fall (the top is at 12%), then fade out, gone just as they would land (55%). */
+:host(.fade) .piece {
+  animation:
+    confetti-throw-x 6s var(--delay) var(--iterations, infinite),
+    confetti-throw-y 6s var(--delay) var(--iterations, infinite),
+    confetti-fade 6s var(--delay) var(--iterations, infinite);
+}
+
+@keyframes confetti-fade {
+  0%,
+  42% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0;
   }
 }
 

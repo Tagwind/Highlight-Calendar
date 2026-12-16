@@ -1,12 +1,21 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
-import { AvatarComponent, Button, Confetti, Dialog } from '../../base-components';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal } from '@angular/core';
+import { AvatarComponent, Button, Confetti, ConfettiOrigin, Dialog } from '../../base-components';
 import { Icon } from '../../icon';
 import { Profile, ProfileBoard, Season, TaskBucket, TaskItem, TaskList } from '../../models';
 import { AppSettingsService, boardKey, BoardRef, ProfileService, TaskService } from '../../services';
 
 /** How long a finished task shows its check, and when hidden fades away, before it moves (matches the CSS). */
 const LEAVE_MS = 260;
+/** How long a filter's confetti pop lasts before it is taken away (its pieces have faded out 3.3s into the throw). */
+const BURST_MS = 4000;
+let nextBurst = 0;
+
+/** How far along one filter is: its tasks due today, and how many of them are done. */
+interface FilterProgress {
+  done: number;
+  total: number;
+}
 
 interface BucketInfo {
   value: TaskBucket;
@@ -107,6 +116,8 @@ export class TaskCard {
   readonly edit = output<TaskItem>();
 
   private readonly taskService = inject(TaskService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly everyone = inject(ProfileService).profiles.value;
   private readonly settings = inject(AppSettingsService);
   /** What happens to a task once it is done (the Completed tasks setting). */
@@ -265,7 +276,51 @@ export class TaskCard {
 
   /** The filter button's name for screen readers: says which season it is now. */
   protected filterLabel(f: FilterInfo): string {
-    return f.value === this.season() ? `${f.label} (now)` : f.label;
+    const name = f.value === this.season() ? `${f.label} (now)` : f.label;
+    const p = this.filterProgress().get(f.value);
+    return p ? `${name}, ${p.done} of ${p.total} done` : name;
+  }
+
+  /** The filter a task is counted under: its part of the day (or chores), or on the honey do list its season. */
+  private filterOf(task: TaskItem): TaskFilter {
+    if (this.honey()) return task.season ?? ONE_OFF;
+    return task.bucket ?? 'chores';
+  }
+
+  /** Each filter's progress for the day, for the ring around it. Filters with nothing due have no entry. */
+  protected readonly filterProgress = computed(() => {
+    const progress = new Map<TaskFilter, FilterProgress>();
+    for (const task of this.board()?.tasks ?? []) {
+      const key = this.filterOf(task);
+      const p = progress.get(key) ?? { done: 0, total: 0 };
+      progress.set(key, { done: p.done + (task.done ? 1 : 0), total: p.total + 1 });
+    }
+    return progress;
+  });
+
+  /** How much of the ring is filled, 0 to 100. */
+  protected ringPercent(filter: TaskFilter): number {
+    const p = this.filterProgress().get(filter);
+    return p ? (p.done / p.total) * 100 : 0;
+  }
+
+  /** Confetti popping from filters whose tasks were just all completed. */
+  protected readonly bursts = signal<(ConfettiOrigin & { id: number })[]>([]);
+
+  /** Pops confetti from a filter's circle, if it is on the card. */
+  private burstFrom(filter: TaskFilter) {
+    const host = this.host.nativeElement;
+    const circle = host.querySelector(`[data-filter="${filter}"] .filter__circle`);
+    if (!circle) return;
+    const card = host.getBoundingClientRect();
+    const at = circle.getBoundingClientRect();
+    // A filter scrolled out of sight pops from the edge of the card nearest to it
+    const x = Math.min(Math.max(at.left + at.width / 2 - card.left, 0), card.width);
+    const y = at.top + at.height / 2 - card.top;
+    const burst = { id: nextBurst++, x, y };
+    this.bursts.update((all) => [...all, burst]);
+    const timer = setTimeout(() => this.bursts.update((all) => all.filter((b) => b !== burst)), BURST_MS);
+    this.destroyRef.onDestroy(() => clearTimeout(timer));
   }
 
   protected profileFor(id: number | null) {
@@ -313,8 +368,12 @@ export class TaskCard {
     // Show the check filled for a moment first, unless the task stays exactly where it is
     this.leaving.update((s) => new Set(s).add(task.id));
     if (this.mode() !== 'keep') await new Promise((resolve) => setTimeout(resolve, LEAVE_MS));
+    const filter = this.filterOf(task);
     try {
       await this.taskService.complete(this.owner(), task, doneBy);
+      // The board has already counted it, so this filter is finished if its last task was this one
+      const p = this.filterProgress().get(filter);
+      if (p && p.done >= p.total) this.burstFrom(filter);
       if (!this.shared() && this.allDone()) this.celebrate();
     } catch (err) {
       // The task comes back, unticked

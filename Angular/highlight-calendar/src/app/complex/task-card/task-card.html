@@ -39,11 +39,27 @@
         class="filter"
         [class.active]="filter() === f.value"
         [class.filter--now]="f.value === season()"
+        [attr.data-filter]="f.value"
         [attr.aria-pressed]="filter() === f.value"
         [attr.aria-label]="filterLabel(f)"
         (click)="toggleFilter(f.value)"
       >
-        <hl-icon [name]="f.icon" [size]="22" />
+        <!-- The ring around the circle fills as this filter's tasks are done -->
+        <span class="filter__circle">
+          <svg class="ring" viewBox="0 0 56 56" aria-hidden="true">
+            <circle class="ring__track" cx="28" cy="28" r="25.5" />
+            <circle
+              class="ring__fill"
+              cx="28"
+              cy="28"
+              r="25.5"
+              pathLength="100"
+              [class.ring__fill--empty]="!ringPercent(f.value)"
+              [attr.stroke-dasharray]="ringPercent(f.value) + ' 100'"
+            />
+          </svg>
+          <hl-icon [name]="f.icon" [size]="24" />
+        </span>
         <span class="filter__label">{{ f.label }}</span>
       </button>
     }
@@ -150,6 +166,10 @@
     <p class="error" role="alert">{{ message }}</p>
   }
 </div>
+
+@for (b of bursts(); track b.id) {
+  <hl-confetti [origin]="b" [repeat]="false" [fade]="true" [count]="28" />
+}
 
 <hl-dialog [(open)]="celebrating" animation="bottom">
   <div class="party" role="status">

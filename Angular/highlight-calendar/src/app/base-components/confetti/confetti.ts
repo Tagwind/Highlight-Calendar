@@ -1,4 +1,10 @@
 import { Component, computed, input } from '@angular/core';
+
+/** A point in px from the top left of the area hl-confetti fills. */
+export interface ConfettiOrigin {
+  x: number;
+  y: number;
+}
 import { DEFAULT_CONFETTI_COLORS, throwConfetti } from '../../utils/confetti';
 
 /**
@@ -8,6 +14,8 @@ import { DEFAULT_CONFETTI_COLORS, throwConfetti } from '../../utils/confetti';
  *   <hl-confetti [active]="open()" />
  *   <hl-confetti [active]="open()" [emojis]="['🎈', '✨']" [emojiCount]="8" />
  *   <hl-confetti [emojis]="['❤️']" [count]="0" [repeat]="false" />   emojis only, thrown once
+ *   <hl-confetti [origin]="{ x: 120, y: 80 }" [repeat]="false" />    a pop from one point, falling past it
+ *   <hl-confetti [fade]="true" [repeat]="false" />                    pieces fade away as they fall
  */
 @Component({
   selector: 'hl-confetti',
@@ -16,6 +24,8 @@ import { DEFAULT_CONFETTI_COLORS, throwConfetti } from '../../utils/confetti';
   host: {
     'aria-hidden': 'true',
     '[style.--iterations]': "repeat() ? 'infinite' : 1",
+    '[style.--oy]': "origin() ? origin()!.y + 'px' : null",
+    '[class.fade]': 'fade()',
   },
 })
 export class Confetti {
@@ -31,6 +41,16 @@ export class Confetti {
   readonly emojiCount = input(10);
   /** Throw again every few seconds (true), or just once (false). */
   readonly repeat = input(true);
+  /** Pieces fade away as they fall, instead of landing and staying until the throw ends. */
+  readonly fade = input(false);
+  /** Pop from this point instead of throwing from the bottom corners. */
+  readonly origin = input<ConfettiOrigin | null>(null);
+
+  /** Where each piece starts across: the origin's x, or the piece's own corner. */
+  protected startX(piece: { ox: string }): string {
+    const origin = this.origin();
+    return origin ? `${origin.x}px` : piece.ox;
+  }
 
   // Recomputed when active flips on or an input changes, which is what makes each throw different
   protected readonly pieces = computed(() =>
@@ -40,6 +60,7 @@ export class Confetti {
           colors: this.colors(),
           emojis: this.emojis(),
           emojiCount: this.emojiCount(),
+          burst: this.origin() !== null,
         })
       : [],
   );

@@ -39,6 +39,11 @@ export interface ConfettiOptions {
   emojis?: readonly string[];
   /** How many emoji pieces to throw (only when emojis is not empty). Default 10. */
   emojiCount?: number;
+  /**
+   * Throw from one point (a small pop, both ways) instead of from both bottom corners (a big throw toward the
+   * middle). Where the point is is up to the caller; `ox` is left at 50%.
+   */
+  burst?: boolean;
 }
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -49,7 +54,7 @@ const whole = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 
  * Random each call, so call it again for a fresh throw.
  */
 export function throwConfetti(options: ConfettiOptions = {}): ConfettiPiece[] {
-  const { count = 32, colors = DEFAULT_CONFETTI_COLORS, emojis = [], emojiCount = 10 } = options;
+  const { count = 32, colors = DEFAULT_CONFETTI_COLORS, emojis = [], emojiCount = 10, burst = false } = options;
   const palette = colors.length ? colors : DEFAULT_CONFETTI_COLORS;
   const shapeTotal = whole(count);
   const emojiTotal = emojis.length ? whole(emojiCount) : 0;
@@ -60,10 +65,11 @@ export function throwConfetti(options: ConfettiOptions = {}): ConfettiPiece[] {
     const isEmoji = i >= shapeTotal;
     const size = rand(6, 11);
     return {
-      ox: fromLeft ? '6%' : '94%',
-      dx: (fromLeft ? 1 : -1) * rand(2, 15),
-      up: -rand(9, 20),
-      down: rand(2, 4),
+      ox: burst ? '50%' : fromLeft ? '6%' : '94%',
+      dx: (fromLeft ? 1 : -1) * (burst ? rand(0.5, 7) : rand(2, 15)),
+      up: burst ? -rand(4, 10) : -rand(9, 20),
+      // A pop from a button falls past where it started; a throw from the bottom lands near it
+      down: burst ? rand(4, 12) : rand(2, 4),
       // Emoji turn less than shapes, so they stay recognisable
       spin: (Math.random() < 0.5 ? -1 : 1) * (isEmoji ? rand(90, 400) : rand(360, 1080)),
       delay: rand(0, 0.35),
