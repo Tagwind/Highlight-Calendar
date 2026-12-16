@@ -1,0 +1,1 @@
+import{It as nc,Kt as tI,ft as Xv,qt as tc}from"./main-JWEMEJJA.js";var r=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Xv({type:t,selectors:[[`hl-word-game`]],decls:2,vars:0,template:function(e,s){e&1&&(tc(0,`p`),tI(1,`word-game works!`),nc())},encapsulation:2})};export{r as WordGame};

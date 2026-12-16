@@ -1,6 +1,8 @@
 :host {
   display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
 }
@@ -12,6 +14,7 @@
   flex: 1;
   gap: 16px;
   min-width: 0;
+  min-height: 0;
   padding: 2px 2px 8px;
   overflow-x: auto;
   scroll-snap-type: x proximity;
@@ -20,4 +23,67 @@
     margin: auto;
     color: var(--text-secondary);
   }
+}
+
+// Reordering: the lists can be picked up and moved
+.reorder-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+
+  &__hint {
+    font-size: 0.9375rem;
+    color: var(--text-secondary);
+  }
+  &__done {
+    all: unset;
+    box-sizing: border-box;
+    padding: 8px 20px;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--bg-surface);
+    background: var(--accent);
+    border-radius: var(--radius-md);
+    touch-action: manipulation;
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.board--reordering {
+  // Snapping would fight the scrolling that happens while a list is dragged to the edge
+  scroll-snap-type: none;
+
+  .board__card {
+    cursor: grab;
+    outline: 2px dashed color-mix(in srgb, var(--tone, var(--accent)) 60%, transparent);
+    outline-offset: -2px;
+    user-select: none;
+    touch-action: none;
+    // The lists a dragged list passes slide aside
+    transition: transform 0.15s ease;
+  }
+  // The dragged list follows the pointer without lagging behind it
+  .board__card--dragging {
+    z-index: 2;
+    cursor: grabbing;
+    box-shadow: 0 14px 34px rgb(0 0 0 / 28%);
+    transition: none;
+  }
+  .board__card--dragging.board__card--settling {
+    transition: transform 0.15s ease;
+  }
+}
+// Used for a moment when the lists change places, so nothing slides twice
+.board--instant .board__card {
+  transition: none !important;
 }

@@ -10,6 +10,7 @@ import { WeatherService } from '../../services/weather.service';
 import {
   AppSettingsService,
   CALENDAR_NAME_MAX,
+  COMPLETED_TASKS_MODES,
   COUNTDOWN_CYCLE_SECONDS,
   DEFAULT_CALENDAR_NAME,
 } from '../../services';
@@ -62,6 +63,12 @@ export class Settings {
     { value: '10', label: 'Every 10 seconds' },
     { value: '30', label: 'Every 30 seconds' },
     { value: '60', label: 'Every minute' },
+  ];
+
+  protected readonly completedTasksOptions: DropDownOption[] = [
+    { value: 'hide', label: 'Hide completed tasks' },
+    { value: 'keep', label: 'Keep completed tasks' },
+    { value: 'list', label: 'Move to completed task list' },
   ];
 
   private route = inject(ActivatedRoute);
@@ -151,6 +158,11 @@ export class Settings {
     const seconds = typeof value === 'string' ? Number(value) : NaN;
     const match = COUNTDOWN_CYCLE_SECONDS.find((n) => n === seconds);
     if (match !== undefined) this.appSettings.setCountdownCycleSeconds(match);
+  }
+
+  protected onCompletedTasks(value: string | string[] | null) {
+    const match = COMPLETED_TASKS_MODES.find((mode) => mode === value);
+    if (match) this.appSettings.setCompletedTasks(match);
   }
 
   protected onTimeFormat(value: string | string[] | null) {

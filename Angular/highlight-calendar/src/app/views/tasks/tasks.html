@@ -1,10 +1,35 @@
-<section class="board" aria-label="Tasks">
-  @for (p of profiles(); track p.id) {
-    <hl-task-card [profile]="p" [board]="boardFor(p.id)" (edit)="editTask($event)" />
+@if (reordering()) {
+  <div class="reorder-bar" role="status">
+    <span class="reorder-bar__hint">Drag a list left or right to move it.</span>
+    <button type="button" class="reorder-bar__done" (click)="stopReordering()">Done</button>
+  </div>
+}
+
+<section
+  #boardEl
+  class="board"
+  aria-label="Tasks"
+  [class.board--reordering]="reordering()"
+  [class.board--instant]="instant()"
+>
+  @for (p of ordered(); track p.id; let i = $index) {
+    <hl-task-card
+      class="board__card"
+      [class.board__card--dragging]="dragId() === p.id"
+      [class.board__card--settling]="settling() && dragId() === p.id"
+      [attr.data-profile-id]="p.id"
+      [style.transform]="shift(i, p.id)"
+      [profile]="p"
+      [board]="boardFor(p.id)"
+      [reordering]="reordering()"
+      (edit)="editTask($event)"
+    />
   } @empty {
     <p class="board__empty">No profiles yet. Add one in Settings to start giving out tasks.</p>
   }
 </section>
 
-<hl-fab icon="plus" ariaLabel="Add task" (pressed)="addTask()" />
+@if (!reordering()) {
+  <hl-fab icon="plus" ariaLabel="Add task" (pressed)="addTask()" />
+}
 <hl-task-form-dialog [(open)]="formOpen" [taskId]="editId()" />

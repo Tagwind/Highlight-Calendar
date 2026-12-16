@@ -19,6 +19,15 @@ interface CountdownSettings {
   cycle_seconds: CountdownCycleSeconds;
 }
 
+/** What happens to a task on the task screen once it is completed. */
+export type CompletedTasksMode = 'hide' | 'keep' | 'list';
+export const COMPLETED_TASKS_MODES: readonly CompletedTasksMode[] = ['hide', 'keep', 'list'];
+
+interface TaskSettings {
+  completed_tasks: CompletedTasksMode;
+  board_order: number[];
+}
+
 interface WeatherSettings {
   enabled: boolean;
   units: WeatherUnits;
@@ -49,17 +58,25 @@ export class AppSettingsService {
   readonly countdownCycleSeconds = signal<CountdownCycleSeconds>(10);
   readonly countdownSaveError = signal<string | null>(null);
 
+  /** hide: a completed task goes. keep: it stays in the list, shown as done. list: it moves to a completed list. */
+  readonly completedTasks = signal<CompletedTasksMode>('hide');
+  /** The order of the profiles' lists on the task screen, as profile ids. */
+  readonly taskBoardOrder = signal<number[]>([]);
+  readonly taskSaveError = signal<string | null>(null);
+
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private edited = new Set<string>();
   private pendingTime: Partial<TimeSettings> = {};
   private pendingWeather: Partial<WeatherSettings> = {};
   private pendingCountdown: Partial<CountdownSettings> = {};
+  private pendingTasks: Partial<TaskSettings> = {};
 
   constructor() {
     void this.loadCalendarName();
     void this.loadTimeSettings();
     void this.loadWeatherSettings();
     void this.loadCountdownSettings();
+    void this.loadTaskSettings();
   }
 
   /** Shows the name right away and saves it once typing pauses. */
@@ -114,6 +131,20 @@ export class AppSettingsService {
     this.debounce('countdown', () => this.saveCountdown());
   }
 
+  setCompletedTasks(mode: CompletedTasksMode) {
+    this.edited.add('completed_tasks');
+    this.completedTasks.set(mode);
+    this.pendingTasks.completed_tasks = mode;
+    this.debounce('tasks', () => this.saveTasks());
+  }
+
+  setTaskBoardOrder(order: number[]) {
+    this.edited.add('board_order');
+    this.taskBoardOrder.set(order);
+    this.pendingTasks.board_order = order;
+    this.debounce('tasks', () => this.saveTasks());
+  }
+
   private debounce(key: string, run: () => Promise<void>) {
     clearTimeout(this.timers.get(key));
     this.timers.set(
@@ -140,6 +171,28 @@ export class AppSettingsService {
     const changes = this.pendingCountdown;
     this.pendingCountdown = {};
     return this.save('/api/settings/countdown', 'PATCH', changes, this.countdownSaveError);
+  }
+
+  private saveTasks() {
+    const changes = this.pendingTasks;
+    this.pendingTasks = {};
+    return this.save('/api/settings/tasks', 'PATCH', changes, this.taskSaveError);
+  }
+
+  private async loadTaskSettings() {
+    try {
+      const res = await fetch('/api/settings/tasks');
+      if (!res.ok) return;
+      const saved = (await res.json()) as TaskSettings;
+      if (!this.edited.has('completed_tasks') && COMPLETED_TASKS_MODES.includes(saved.completed_tasks)) {
+        this.completedTasks.set(saved.completed_tasks);
+      }
+      if (!this.edited.has('board_order') && Array.isArray(saved.board_order)) {
+        this.taskBoardOrder.set(saved.board_order);
+      }
+    } catch {
+      // Backend unreachable: completed tasks stay hidden
+    }
   }
 
   private async loadCountdownSettings() {

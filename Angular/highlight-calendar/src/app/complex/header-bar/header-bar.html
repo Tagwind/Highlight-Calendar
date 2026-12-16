@@ -12,6 +12,16 @@
   </div>
 
   <div class="right-group">
+    @if (onTasks()) {
+      <div class="day-nav" role="group" aria-label="Day">
+        @if (!taskDay.isToday()) {
+          <hl-button label="Today" (click)="taskDay.today()" />
+        }
+        <hl-button icon="chevron-left" (click)="taskDay.step(-1)" />
+        <hl-date-label mode="day" [value]="taskDay.date()" (valueChange)="taskDay.pick($event)" />
+        <hl-button icon="chevron-right" (click)="taskDay.step(1)" />
+      </div>
+    }
     <div class="calendar-avatar"></div>
   </div>
 </div>

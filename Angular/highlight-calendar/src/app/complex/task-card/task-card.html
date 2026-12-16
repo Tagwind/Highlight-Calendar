@@ -7,7 +7,7 @@
     [ariaLabel]="profile().name"
   />
   <div class="who">
-    <h2 class="name">{{ profile().name }}</h2>
+    <h2 class="name" data-reorder-handle>{{ profile().name }}</h2>
     <div class="meter">
       <div
         class="progress"
@@ -44,62 +44,101 @@
   }
 </div>
 
+<ng-template #row let-task>
+  <li
+    class="task"
+    [class.task--emoji]="!!task.emoji"
+    [class.task--done]="task.done"
+    [class.leaving]="leaving().has(task.id) && mode() === 'hide'"
+  >
+    <!-- Top: the emoji, big, for children who can't read yet. Bottom left: stars and name. Bottom right: done. -->
+    @if (task.emoji) {
+      <button type="button" class="task__picture" tabindex="-1" aria-hidden="true" (click)="edit.emit(task)">
+        <span class="task__emoji">{{ task.emoji }}</span>
+      </button>
+    }
+    <button type="button" class="task__edit" [attr.aria-label]="'Edit ' + task.title" (click)="edit.emit(task)">
+      @if (task.stars) {
+        <span class="task__stars">
+          <hl-icon name="star" [size]="16" />
+          {{ task.stars }}
+        </span>
+      }
+      <span class="task__title">{{ task.title }}</span>
+    </button>
+    <button
+      type="button"
+      class="task__done"
+      [attr.aria-label]="(task.done ? 'Mark not done: ' : 'Complete ') + task.title"
+      [class.checked]="task.done || leaving().has(task.id)"
+      (click)="finish(task)"
+    >
+      <span class="box" aria-hidden="true">
+        <svg class="box__mark" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
+      </span>
+    </button>
+  </li>
+</ng-template>
+
 <div class="list">
+  @if (message(); as text) {
+    <p class="empty">{{ text }}</p>
+  }
   @for (section of sections(); track section.key) {
     <section class="section">
       <h3 class="section__title">
         @if (section.icon) {
-          <hl-icon [name]="section.icon" [size]="16" />
+          <hl-icon [name]="section.icon" [size]="22" />
         }
         {{ section.label }}
       </h3>
       <ul class="tasks">
         @for (task of section.tasks; track task.id) {
-          <li class="task" [class.task--emoji]="!!task.emoji" [class.leaving]="leaving().has(task.id)">
-            <!-- Top: the emoji, big, for children who can't read yet. Bottom left: stars and name. Bottom right: done. -->
-            @if (task.emoji) {
-              <button type="button" class="task__picture" tabindex="-1" aria-hidden="true" (click)="edit.emit(task)">
-                <span class="task__emoji">{{ task.emoji }}</span>
-              </button>
-            }
-            <button type="button" class="task__edit" [attr.aria-label]="'Edit ' + task.title" (click)="edit.emit(task)">
-              @if (task.stars) {
-                <span class="task__stars">
-                  <hl-icon name="star" [size]="16" />
-                  {{ task.stars }}
-                </span>
-              }
-              <span class="task__title">{{ task.title }}</span>
-            </button>
-            <button
-              type="button"
-              class="task__done"
-              [attr.aria-label]="'Complete ' + task.title"
-              [class.checked]="leaving().has(task.id)"
-              (click)="finish(task)"
-            >
-              <span class="box" aria-hidden="true">
-                <svg class="box__mark" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
-              </span>
-            </button>
-          </li>
+          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: task }" />
         }
       </ul>
     </section>
-  } @empty {
-    @if (board()) {
-      <p class="empty">
-        @if (!total()) {
-          Nothing to do today.
-        } @else if (!remaining()) {
-          All done! 🎉
-        } @else {
-          Nothing left for this part of the day.
-        }
-      </p>
-    }
+  }
+  @if (completedTasks().length; as count) {
+    <section class="section section--completed">
+      <h3 class="section__title">
+        <button
+          type="button"
+          class="section__toggle"
+          aria-controls="completed-{{ profile().id }}"
+          [attr.aria-expanded]="completedOpen()"
+          (click)="toggleCompleted()"
+        >
+          <span class="caret" [class.caret--open]="completedOpen()" aria-hidden="true"></span>
+          Completed ({{ count }})
+        </button>
+      </h3>
+      @if (completedOpen()) {
+        <ul class="tasks" id="completed-{{ profile().id }}">
+          @for (task of completedTasks(); track task.id) {
+            <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: task }" />
+          }
+        </ul>
+      }
+    </section>
   }
   @if (error(); as message) {
     <p class="error" role="alert">{{ message }}</p>
   }
 </div>
+
+<hl-dialog [(open)]="celebrating" animation="bottom">
+  <div class="party" role="status">
+    <hl-confetti [active]="celebrating()" [emojis]="partyEmojis" [emojiCount]="10" />
+    <div class="party__emoji" aria-hidden="true">{{ cheer().emoji }}</div>
+    <h2 class="party__title">{{ cheer().title }}</h2>
+    <p class="party__text">Great job, {{ profile().name }}! Every task is done for today.</p>
+    @if (stars()) {
+      <p class="party__stars">
+        <hl-icon name="star" [size]="20" />
+        {{ stars() }} saved up
+      </p>
+    }
+    <hl-button label="Yay!" [selected]="true" (click)="celebrating.set(false)" />
+  </div>
+</hl-dialog>

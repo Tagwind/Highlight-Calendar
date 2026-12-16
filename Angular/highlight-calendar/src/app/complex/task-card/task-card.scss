@@ -8,10 +8,12 @@
   overflow: hidden;
   // The profile's color, in three strengths: the card is the lightest, a task is darker, a finished task darkest
   --tone-card: color-mix(in srgb, var(--tone, var(--accent)) 12%, var(--bg-card));
-  --tone-task: color-mix(in srgb, var(--tone, var(--accent)) 24%, var(--bg-card));
-  --tone-done: color-mix(in srgb, var(--tone, var(--accent)) 42%, var(--bg-card));
+  --tone-task: color-mix(in srgb, var(--tone, var(--accent)) 26%, var(--bg-card));
+  --tone-done: color-mix(in srgb, var(--tone, var(--accent)) 44%, var(--bg-card));
+  // The emoji part of a task is a touch lighter than the title and check part under it
+  --tone-task-top: color-mix(in srgb, var(--tone, var(--accent)) 19%, var(--bg-card));
+  --tone-done-top: color-mix(in srgb, var(--tone, var(--accent)) 37%, var(--bg-card));
   background: var(--tone-card);
-  border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 28%, var(--border-subtle));
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   scroll-snap-align: start;
@@ -31,8 +33,21 @@
   gap: 6px;
   min-width: 0;
 }
+// Reorder mode: the whole card is one thing to drag, so nothing inside it takes presses
+:host(.reordering) {
+  cursor: grab;
+
+  > * {
+    pointer-events: none;
+  }
+}
+
+// Pressing and holding the name starts reordering, so it must not scroll, select text or open a menu
 .name {
   margin: 0;
+  user-select: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
   overflow: hidden;
   font-size: 1.125rem;
   font-weight: 600;
@@ -147,13 +162,43 @@
   &__title {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 12px 0 4px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    gap: 8px;
+    margin: 18px 0 8px;
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text-primary);
+  }
+}
+
+// "Completed (3)" — a heading that opens and closes the finished tasks
+.section__toggle {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  touch-action: manipulation;
+
+  &:focus-visible {
+    outline: 2px solid var(--tone, var(--accent));
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+}
+.caret {
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+
+  &--open {
+    transform: rotate(45deg);
   }
 }
 
@@ -184,6 +229,14 @@
     grid-template-rows: 3fr 2fr;
     height: 180px;
   }
+  // A finished task kept in the list: the darkest tint
+  &--done {
+    background: var(--tone-done);
+
+    .task__picture {
+      background: var(--tone-done-top);
+    }
+  }
   &.leaving {
     max-height: 0;
     margin-bottom: 0;
@@ -208,6 +261,7 @@
     display: grid;
     place-items: center;
     min-height: 0;
+    background: var(--tone-task-top);
   }
   &__emoji {
     font-size: 4.5rem;
@@ -296,4 +350,59 @@
   margin: 12px 0 0;
   font-size: 0.875rem;
   color: var(--danger);
+}
+
+// The "all done" pop-up
+.party {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: min(22rem, 80vw);
+  padding: 2rem 2.5rem 1.75rem;
+  overflow: hidden;
+  text-align: center;
+
+  &__emoji {
+    font-size: 4.5rem;
+    line-height: 1;
+    animation: party-bounce 1.2s ease-in-out infinite;
+  }
+  &__title {
+    margin: 0;
+    font-size: 1.9rem;
+    background: linear-gradient(90deg, var(--text-primary) 20%, var(--tone, var(--accent)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  &__text {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  &__stars {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+
+    hl-icon {
+      color: var(--star-color);
+    }
+  }
+}
+
+@keyframes party-bounce {
+  50% {
+    transform: translateY(-8px) rotate(-6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .party__emoji {
+    animation: none;
+  }
 }

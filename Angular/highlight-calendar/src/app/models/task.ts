@@ -15,9 +15,11 @@ export interface TaskItem {
   stars: number;
   /** HH:mm start time of a chore, if it has one. */
   time: string | null;
+  /** Already completed today. */
+  done: boolean;
 }
 
-/** One profile's day: how far along they are, their stars, and what is left to do (already sorted for display). */
+/** One profile's day: how far along they are, their stars, and every task due today (sorted for display). */
 export interface ProfileBoard {
   profile_id: number;
   /** Stars they can spend (earned minus spent). */

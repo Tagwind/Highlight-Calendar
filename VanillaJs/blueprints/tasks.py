@@ -59,8 +59,8 @@ def _is_due(task, day, completed_days):
     if day < start:
         return False
     if not task["recurrence"]:
-        # Once only: due until it's done. On the day it was done it still counts, so the day's total stays put.
-        return not completed_days or day.isoformat() in completed_days
+        # Once only: due every day until it is done, including the day it was done (so that day's total stays put)
+        return not completed_days or day.isoformat() <= max(completed_days)
     for occurrence in occurrences(task["recurrence"], start, True, day):
         if occurrence == day:
             return True
@@ -170,7 +170,7 @@ def _body():
 
 @tasks_bp.route("/api/tasks/today")
 def tasks_today():
-    """What each profile has to do on ?day=YYYY-MM-DD (the client's local today), what is left, and their stars."""
+    """What each profile has to do on ?day=YYYY-MM-DD (the client's local today), done or not, and their stars."""
     try:
         day = _parse_day(request.args.get("day"), date.today())
     except ValueError:
@@ -206,7 +206,8 @@ def tasks_today():
                 days = done_days.get(task["id"], set())
                 if _is_due(task, day, days):
                     due.append((task, day.isoformat() in days))
-            remaining = sorted((t for t, done in due if not done), key=_sort_key)
+            # Every task due today in order, finished ones included: the screen decides whether to show them
+            ordered = sorted(due, key=lambda pair: _sort_key(pair[0]))
             ledger = stars.get(pid)
             board.append({
                 "profile_id": pid,
@@ -222,8 +223,9 @@ def tasks_today():
                         "bucket": t["bucket"],
                         "stars": t["stars"],
                         "time": t["start_time"],
+                        "done": done,
                     }
-                    for t in remaining
+                    for t, done in ordered
                 ],
             })
         return jsonify(board)
@@ -398,5 +400,34 @@ def complete_task(task_id):
             "SELECT COALESCE(SUM(amount), 0) AS balance FROM star_ledger WHERE profile_id=?", (task["profile_id"],)
         ).fetchone()["balance"]
         return jsonify({"ok": True, "stars_awarded": awarded, "stars": balance})
+    finally:
+        db.close()
+
+
+@tasks_bp.route("/api/tasks/<int:task_id>/complete", methods=["DELETE"])
+def uncomplete_task(task_id):
+    """Takes back a completion (?day=YYYY-MM-DD) and the stars it earned."""
+    try:
+        day = _parse_day(request.args.get("day"), date.today())
+    except ValueError:
+        return _error("day must be YYYY-MM-DD")
+
+    db = get_db()
+    try:
+        task = db.execute("SELECT profile_id FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if task is None:
+            return _error("Task not found", 404)
+        done = db.execute(
+            "SELECT id FROM task_completions WHERE task_id=? AND day=?", (task_id, day.isoformat())
+        ).fetchone()
+        if done:
+            # The stars go with it (the ledger rows would otherwise be kept when a completion is deleted)
+            db.execute("DELETE FROM star_ledger WHERE completion_id=?", (done["id"],))
+            db.execute("DELETE FROM task_completions WHERE id=?", (done["id"],))
+        db.commit()
+        balance = db.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS balance FROM star_ledger WHERE profile_id=?", (task["profile_id"],)
+        ).fetchone()["balance"]
+        return jsonify({"ok": True, "stars": balance})
     finally:
         db.close()

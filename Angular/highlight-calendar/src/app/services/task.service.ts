@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { NewTaskInput, ProfileBoard, TaskDetail, TaskItem, TaskScope, UpdateTaskInput } from '../models';
 import { toISO } from '../utils/date-utils';
-import { CalendarState } from './calendar-state';
+import { TaskDay } from './task-day';
 
 /** fetch wrapper that turns Flask's {"error": "..."} responses into thrown errors. */
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -22,10 +22,10 @@ function json(method: string, body: unknown): RequestInit {
 
 @Injectable({ providedIn: 'root' })
 export class TaskService {
-  private readonly calendar = inject(CalendarState);
+  private readonly taskDay = inject(TaskDay);
 
-  /** Today as YYYY-MM-DD. Changing at midnight reloads the boards, so a kiosk left on shows the new day. */
-  readonly day = computed(() => toISO(this.calendar.today()));
+  /** The day shown as YYYY-MM-DD: today unless another was chosen in the header. Changing it reloads the boards. */
+  readonly day = computed(() => toISO(this.taskDay.date()));
 
   /** Every profile's day: progress, stars and the tasks still to do. */
   readonly boards = resource({
@@ -58,7 +58,7 @@ export class TaskService {
   }
 
   /**
-   * Completes a task for a profile. The board changes straight away (the task goes, progress and stars go up)
+   * Completes a task for a profile. The board changes straight away (the task is marked done, progress and stars go up)
    * and is put back if the server refuses.
    */
   async complete(profileId: number, task: TaskItem): Promise<void> {
@@ -70,13 +70,36 @@ export class TaskService {
               ...b,
               completed: b.completed + 1,
               stars: b.stars + task.stars,
-              tasks: b.tasks.filter((t) => t.id !== task.id),
+              tasks: b.tasks.map((t) => (t.id === task.id ? { ...t, done: true } : t)),
             }
           : b,
       ),
     );
     try {
       await request(`/api/tasks/${task.id}/complete`, json('POST', { day: this.day() }));
+    } catch (err) {
+      this.boards.set(before);
+      throw err;
+    }
+  }
+
+  /** Takes a completion back: the task is to do again and its stars are taken off. */
+  async uncomplete(profileId: number, task: TaskItem): Promise<void> {
+    const before = this.boards.value();
+    this.boards.set(
+      before.map((b) =>
+        b.profile_id === profileId
+          ? {
+              ...b,
+              completed: Math.max(0, b.completed - 1),
+              stars: b.stars - task.stars,
+              tasks: b.tasks.map((t) => (t.id === task.id ? { ...t, done: false } : t)),
+            }
+          : b,
+      ),
+    );
+    try {
+      await request(`/api/tasks/${task.id}/complete?day=${this.day()}`, { method: 'DELETE' });
     } catch (err) {
       this.boards.set(before);
       throw err;

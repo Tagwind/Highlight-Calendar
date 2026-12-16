@@ -280,3 +280,72 @@ def update_countdown_settings():
     result = _read_countdown_settings(db)
     db.close()
     return jsonify(result)
+
+
+# What happens to a task on the task screen once it is completed: 'hide' it, 'keep' it in the list (shown as
+# done), or move it to a 'list' of completed tasks under the others.
+COMPLETED_TASKS_MODES = ("hide", "keep", "list")
+DEFAULT_COMPLETED_TASKS = "hide"
+
+
+def _read_task_settings(db):
+    row = db.execute("SELECT value FROM app_settings WHERE key='completed_tasks'").fetchone()
+    mode = row["value"] if row else DEFAULT_COMPLETED_TASKS
+    if mode not in COMPLETED_TASKS_MODES:
+        mode = DEFAULT_COMPLETED_TASKS
+
+    # The order of the profiles' lists on the task screen, as profile ids. Profiles missing from it
+    # (new ones) are put after these by the app.
+    row = db.execute("SELECT value FROM app_settings WHERE key='task_board_order'").fetchone()
+    try:
+        order = json.loads(row["value"]) if row else []
+    except ValueError:
+        order = []
+    if not isinstance(order, list) or not all(isinstance(i, int) for i in order):
+        order = []
+    return {"completed_tasks": mode, "board_order": order}
+
+
+@settings_bp.route("/api/settings/tasks")
+def get_task_settings():
+    db = get_db()
+    result = _read_task_settings(db)
+    db.close()
+    return jsonify(result)
+
+
+@settings_bp.route("/api/settings/tasks", methods=["PATCH"])
+def update_task_settings():
+    data = request.get_json(force=True)
+    changes = {}
+
+    if "completed_tasks" in data:
+        mode = data["completed_tasks"]
+        if mode not in COMPLETED_TASKS_MODES:
+            options = ", ".join(COMPLETED_TASKS_MODES)
+            return jsonify({"error": f"completed_tasks must be one of {options}"}), 400
+        changes["completed_tasks"] = mode
+
+    if "board_order" in data:
+        order = data["board_order"]
+        valid = (
+            isinstance(order, list)
+            and len(order) <= 500
+            and all(isinstance(i, int) and not isinstance(i, bool) for i in order)
+            and len(set(order)) == len(order)
+        )
+        if not valid:
+            return jsonify({"error": "board_order must be a list of distinct profile ids"}), 400
+        changes["task_board_order"] = json.dumps(order)
+
+    db = get_db()
+    for key, value in changes.items():
+        db.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, value),
+        )
+    db.commit()
+    result = _read_task_settings(db)
+    db.close()
+    return jsonify(result)

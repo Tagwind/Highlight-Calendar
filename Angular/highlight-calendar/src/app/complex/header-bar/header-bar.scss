@@ -12,6 +12,12 @@
   gap: 1rem; /* spacing between items */
 }
 
+.day-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .left-group {
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
