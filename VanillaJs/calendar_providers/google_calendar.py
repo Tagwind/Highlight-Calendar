@@ -1,14 +1,24 @@
 import os
-import requests
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
+
+import requests
 
 from .base import (
     CalendarProvider, ProviderError, ConflictError, NotFoundError, AlreadyExistsError, PermissionDeniedError,
-    AuthExpiredError, UnauthorizedError, RateLimitError,
+    AuthExpiredError, UnauthorizedError, RateLimitError, FullSyncRequiredError,
 )
 
-GOOGLE_CLIENT_ID = os.environ["GOOGLE_CLIENT_ID"]
-GOOGLE_CLIENT_SECRET = os.environ["GOOGLE_CLIENT_SECRET"]
+
+def _client():
+    """(client id, client secret) from .env, read when needed so the app still starts without them (Google is
+    then just not offered)."""
+    client_id, secret = os.environ.get("GOOGLE_CLIENT_ID"), os.environ.get("GOOGLE_CLIENT_SECRET")
+    if not (client_id and secret):
+        raise ProviderError("Google Calendar isn't set up on this server: GOOGLE_CLIENT_ID and "
+                            "GOOGLE_CLIENT_SECRET are missing from .env")
+    return client_id, secret
+
 
 AUTH_BASE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -32,6 +42,11 @@ def _events_url(calendar_id: str, event_id: str | None = None) -> str:
 
 # Google answers 403 for these, but they mean "slow down", not "not allowed"
 RATE_LIMIT_REASONS = {"rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "dailyLimitExceeded"}
+# 410 for these means the updatedMin of an incremental pull is too old, not that the calendar is gone
+FULL_SYNC_REASONS = {"updatedMinTooLongAgo", "fullSyncRequired"}
+# An incremental pull asks for changes since its cursor minus this, so a change saved at Google just as the last
+# pull ran, or a clock here that is a little off, isn't missed. Changes seen twice are skipped by their etag.
+CHANGES_OVERLAP = timedelta(minutes=5)
 
 
 def _raise_for(resp):
@@ -49,6 +64,8 @@ def _raise_for(resp):
     if resp.status_code == 429 or (resp.status_code == 403 and reasons & RATE_LIMIT_REASONS):
         retry_after = resp.headers.get("Retry-After")
         raise RateLimitError(message, int(retry_after) if retry_after and retry_after.isdigit() else None)
+    if resp.status_code == 410 and reasons & FULL_SYNC_REASONS:
+        raise FullSyncRequiredError(message)
     exc = {412: ConflictError, 404: NotFoundError, 410: NotFoundError, 409: AlreadyExistsError,
            403: PermissionDeniedError, 401: UnauthorizedError}.get(resp.status_code, ProviderError)
     raise exc(message)
@@ -83,10 +100,16 @@ def _to_google_body(event: dict) -> dict:
 class GoogleCalendarProvider(CalendarProvider):
     key = "google"
     label = "Google Calendar"
+    icon = "google"
+    auth_type = "oauth"
+
+    def is_configured(self) -> bool:
+        return bool(os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET"))
 
     def get_auth_url(self, redirect_uri: str, state: str) -> str:
+        client_id, _ = _client()
         params = {
-            "client_id": GOOGLE_CLIENT_ID,
+            "client_id": client_id,
             "redirect_uri": redirect_uri,
             "response_type": "code",
             "scope": SCOPE,
@@ -98,19 +121,31 @@ class GoogleCalendarProvider(CalendarProvider):
         return f"{AUTH_BASE}?{urlencode(params)}"
 
     def exchange_code(self, code: str, redirect_uri: str) -> dict:
-        resp = requests.post(TOKEN_URL, data={
-            "client_id": GOOGLE_CLIENT_ID,
-            "client_secret": GOOGLE_CLIENT_SECRET,
+        client_id, secret = _client()
+        token_resp = requests.post(TOKEN_URL, data={
+            "client_id": client_id,
+            "client_secret": secret,
             "code": code,
             "grant_type": "authorization_code",
             "redirect_uri": redirect_uri,
-        }, timeout=TIMEOUT).json()
+        }, timeout=TIMEOUT)
+        try:
+            resp = token_resp.json()
+        except ValueError:
+            resp = {}
+        if "access_token" not in resp:
+            raise ProviderError(f"Google didn't accept the sign-in: "
+                                f"{resp.get('error_description') or resp.get('error') or token_resp.status_code}")
 
-        userinfo = requests.get(
+        info_resp = requests.get(
             "https://www.googleapis.com/oauth2/v3/userinfo",
             headers={"Authorization": f"Bearer {resp['access_token']}"},
             timeout=TIMEOUT,
-        ).json()
+        )
+        _raise_for(info_resp)
+        userinfo = info_resp.json()
+        if not userinfo.get("email"):
+            raise ProviderError("Google didn't say which account signed in")
 
         return {
             "access_token": resp["access_token"],
@@ -121,9 +156,10 @@ class GoogleCalendarProvider(CalendarProvider):
         }
 
     def refresh_access_token(self, refresh_token: str) -> dict:
+        client_id, secret = _client()
         resp = requests.post(TOKEN_URL, data={
-            "client_id": GOOGLE_CLIENT_ID,
-            "client_secret": GOOGLE_CLIENT_SECRET,
+            "client_id": client_id,
+            "client_secret": secret,
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",
         }, timeout=TIMEOUT)
@@ -160,14 +196,35 @@ class GoogleCalendarProvider(CalendarProvider):
             params["pageToken"] = data["nextPageToken"]
 
     def list_events(self, access_token: str, calendar_id: str, time_min: str, time_max: str | None = None) -> list[dict]:
-        url = f"https://www.googleapis.com/calendar/v3/calendars/{requests.utils.quote(calendar_id)}/events"
-        params = {"singleEvents": "true", "orderBy": "startTime", "timeMin": time_min, "maxResults": 250}
+        return self._list(access_token, calendar_id, time_min, time_max, {})
+
+    # Incremental pulls use updatedMin rather than Google's sync tokens: a sync token can't be combined with the
+    # time window this app syncs (timeMin/timeMax), and updatedMin can. The cursor is the time the pull started.
+    supports_changes = True
+
+    def list_changes(self, access_token, calendar_id, cursor, time_min, time_max=None):
+        started = datetime.now(timezone.utc)
+        extra = {}
+        if cursor:
+            since = datetime.fromisoformat(cursor.replace("Z", "+00:00")) - CHANGES_OVERLAP
+            # showDeleted: deleted events come back too (status "cancelled"), so they can be removed here
+            extra = {"updatedMin": since.strftime("%Y-%m-%dT%H:%M:%SZ"), "showDeleted": "true"}
+        try:
+            events = self._list(access_token, calendar_id, time_min, time_max, extra)
+        except NotFoundError:
+            if cursor:  # a 410 for a cursor too old to use; a calendar that is gone shows up in the full list
+                raise FullSyncRequiredError("Google can't list changes that far back")
+            raise
+        return events, started.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _list(self, access_token, calendar_id, time_min, time_max, extra):
+        params = {"singleEvents": "true", "orderBy": "startTime", "timeMin": time_min, "maxResults": 250, **extra}
         if time_max:
             params["timeMax"] = time_max
 
         events = []
         while True:
-            resp = requests.get(url, headers={"Authorization": f"Bearer {access_token}"}, params=params,
+            resp = requests.get(_events_url(calendar_id), headers=self._headers(access_token), params=params,
                                 timeout=TIMEOUT)
             _raise_for(resp)  # surface API problems instead of silently syncing nothing
             data = resp.json()
@@ -222,7 +279,7 @@ class GoogleCalendarProvider(CalendarProvider):
             return
         _raise_for(resp)
 
-    def revoke_access(self, refresh_token: str) -> bool:
+    def revoke_access(self, refresh_token) -> bool:
         resp = requests.post(
             "https://oauth2.googleapis.com/revoke",
             params={"token": refresh_token},

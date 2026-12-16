@@ -109,3 +109,44 @@
   color: var(--text-primary);
   cursor: pointer;
 }
+
+/* ── Step 2 for a provider that signs in with a form ───────────────────── */
+
+.provider-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.provider-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.provider-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.provider-form__label {
+  font-weight: 600;
+}
+
+.provider-form__help {
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+.provider-form__error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.calendar-picker__note {
+  margin: -4px 0 4px 30px;
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}

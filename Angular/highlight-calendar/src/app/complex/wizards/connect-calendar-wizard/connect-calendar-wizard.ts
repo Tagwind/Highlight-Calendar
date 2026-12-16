@@ -1,39 +1,47 @@
-import { AfterViewInit, Component, computed, inject, output, signal, viewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Button, Dialog, Checkbox } from '../../../base-components';
+import { Button, Dialog, Checkbox, TextInput } from '../../../base-components';
 import { Wizard } from '../wizard/wizard';
 import { WizardStep } from '../wizard-step/wizard-step';
-import { ApiClient } from '../../../services/api-client';
+import { ApiClient, ApiError } from '../../../services/api-client';
 import { ErrorReporter } from '../../../services/error-reporter.service';
+import { CalendarProviderInfo } from '../../../models';
 
 const STORAGE_KEY = 'hl-connect-wizard-state';
-const PROVIDERS = [
-  { key: 'google', label: 'Google Calendar', icon: 'google' },
-  // { key: 'outlook', label: 'Outlook Calendar', icon: 'outlook' }, // when implemented
-];
 
 interface PickerCalendar {
   id: number;
   name: string;
   enabled: boolean;
+  /** Already synced through this other account, so it can't be picked here. */
+  syncedVia: string | null;
 }
 
 @Component({
   selector: 'hl-connect-calendar-wizard',
-  imports: [Dialog, Wizard, WizardStep, Button, Checkbox],
+  imports: [Dialog, Wizard, WizardStep, Button, Checkbox, TextInput],
   templateUrl: './connect-calendar-wizard.html',
   styleUrl: './connect-calendar-wizard.scss',
 })
 export class ConnectCalendarWizard implements AfterViewInit {
+  /** Reconnecting an account that signs in with a form: starts at its form, with the provider already chosen. */
+  reconnectProvider = input<string | null>(null);
   closed = output<void>();
   finished = output<void>();
 
-  protected providers = PROVIDERS;
+  /** The providers this server can connect (GET /api/calendar-accounts/providers). */
+  protected providers = signal<CalendarProviderInfo[]>([]);
   protected provider = signal<string | null>(null);
+  protected selected = computed(() => this.providers().find((p) => p.key === this.provider()) ?? null);
+  protected fieldValues = signal<Record<string, string>>({});
+  protected formError = signal<string | null>(null);
+  protected connecting = signal(false);
   protected direction = signal<'pull' | 'two_way'>('pull');
   protected shake = signal(false);
   protected calendars = signal<PickerCalendar[]>([]);
-  protected allChecked = computed(() => this.calendars().length > 0 && this.calendars().every((c) => c.enabled));
+  /** The calendars that can be picked: not those already synced through another account. */
+  private pickable = computed(() => this.calendars().filter((c) => !c.syncedVia));
+  protected allChecked = computed(() => this.pickable().length > 0 && this.pickable().every((c) => c.enabled));
 
   private wizard = viewChild.required(Wizard);
   private route = inject(ActivatedRoute);
@@ -42,7 +50,37 @@ export class ConnectCalendarWizard implements AfterViewInit {
   private reporter = inject(ErrorReporter);
   private accountId: string | null = null;
 
-  protected someChecked = computed(() => !this.allChecked() && this.calendars().some((c) => c.enabled));
+  protected someChecked = computed(() => !this.allChecked() && this.pickable().some((c) => c.enabled));
+
+  constructor() {
+    this.loadProviders();
+  }
+
+  private async loadProviders() {
+    try {
+      this.providers.set(await this.api.get<CalendarProviderInfo[]>('/api/calendar-accounts/providers'));
+    } catch (err) {
+      this.reporter.report("Couldn't load the calendar services to connect", err);
+      return;
+    }
+    const again = this.reconnectProvider();
+    if (again && this.providers().some((p) => p.key === again)) {
+      this.provider.set(again);
+      this.wizard().goTo('sync-options');
+    }
+  }
+
+  protected pickProvider(key: string) {
+    this.provider.set(key);
+    this.fieldValues.set({});
+    this.formError.set(null);
+    // A read-only provider can only be synced one way
+    if (!this.providers().find((p) => p.key === key)?.supports_write) this.direction.set('pull');
+  }
+
+  protected setField(name: string, value: string) {
+    this.fieldValues.update((values) => ({ ...values, [name]: value }));
+  }
 
   // Step 1 guard: a provider must be picked
   protected requireProvider = () => {
@@ -52,14 +90,45 @@ export class ConnectCalendarWizard implements AfterViewInit {
     return false;
   };
 
-  // Step 2 guard: never advances; saves the choice and goes to Google instead
-  protected startOAuth = () => {
-    const provider = this.provider();
+  // Step 2 guard: never advances by itself. An OAuth provider: save the choice and go to its sign-in page.
+  // A form provider: send the form, then go on to the calendars when it is accepted.
+  protected signIn = () => {
+    const provider = this.selected();
+    if (!provider) return false;
+    if (provider.auth_type === 'form') {
+      this.connectWithForm(provider);
+      return false;
+    }
     const direction = this.direction();
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ provider, syncDirection: direction }));
-    window.location.href = `/auth/${provider}/login?sync_direction=${direction}`;
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ provider: provider.key, syncDirection: direction }));
+    window.location.href = `/auth/${provider.key}/login?sync_direction=${direction}`;
     return false;
   };
+
+  private async connectWithForm(provider: CalendarProviderInfo) {
+    if (this.connecting()) return;
+    this.connecting.set(true);
+    this.formError.set(null);
+    try {
+      const { account_id } = await this.api.send<{ account_id: number }>(
+        'POST',
+        `/api/calendar-accounts/connect/${provider.key}`,
+        {
+          fields: this.fieldValues(),
+          // Reconnecting (a new password) keeps the account's sync direction as it is
+          ...(this.reconnectProvider() ? {} : { sync_direction: this.direction() }),
+        },
+      );
+      this.accountId = String(account_id);
+      await this.loadCalendarsForPicking(this.accountId);
+      this.wizard().goTo('pick-calendars');
+    } catch (err) {
+      if (err instanceof ApiError && err.reported) return; // already shown (server down)
+      this.formError.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      this.connecting.set(false);
+    }
+  }
 
   // Returning from OAuth: the fragment looks like
   // connect-wizard=pick-calendars&account_id=3
@@ -85,6 +154,7 @@ export class ConnectCalendarWizard implements AfterViewInit {
         summary?: string;
         sync_enabled: boolean | number;
         remote_missing?: boolean | number;
+        synced_via?: string | null;
       }[];
     }[];
     try {
@@ -103,13 +173,14 @@ export class ConnectCalendarWizard implements AfterViewInit {
       available.map((c) => ({
         id: c.id,
         name: c.summary || c.calendar_id,
-        enabled: firstConnect || !!c.sync_enabled,
+        enabled: !c.synced_via && (firstConnect || !!c.sync_enabled),
+        syncedVia: c.synced_via ?? null,
       })),
     );
   }
 
   protected setAll(checked: boolean) {
-    this.calendars.update((list) => list.map((c) => ({ ...c, enabled: checked })));
+    this.calendars.update((list) => list.map((c) => ({ ...c, enabled: checked && !c.syncedVia })));
   }
 
   protected setOne(id: number, checked: boolean) {

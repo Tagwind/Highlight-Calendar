@@ -69,6 +69,8 @@
                   <span class="calendar-note calendar-note--error"
                     >Couldn't fetch its events: {{ cal.last_error }}</span
                   >
+                } @else if (cal.synced_via && !cal.sync_enabled) {
+                  <span class="calendar-note">Synced through {{ cal.synced_via }}</span>
                 }
               </span>
               @if (cal.remote_missing) {
@@ -76,6 +78,7 @@
               } @else {
                 <hl-checkbox
                   [checked]="!!cal.sync_enabled"
+                  [disabled]="!!cal.synced_via && !cal.sync_enabled"
                   [ariaLabel]="cal.summary || cal.calendar_id"
                   (checkedChange)="toggleCalendar(cal, account, $event)"
                 />
@@ -93,11 +96,15 @@
 </div>
 
 @if (wizardOpen()) {
-  <hl-connect-calendar-wizard (closed)="wizardOpen.set(false)" (finished)="onWizardFinished()" />
+  <hl-connect-calendar-wizard
+    [reconnectProvider]="reconnectProvider()"
+    (closed)="wizardOpen.set(false)"
+    (finished)="onWizardFinished()"
+  />
 }
 
 <div class="calendar-actions">
-  <hl-button label="Connect a calendar" (click)="wizardOpen.set(true)" />
+  <hl-button label="Connect a calendar" (click)="openWizard()" />
   <hl-button [label]="syncing() === 'all' ? 'Syncing…' : 'Sync all'" [disabled]="syncing() !== null" (click)="sync()" />
 </div>
 

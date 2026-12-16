@@ -36,7 +36,7 @@ import logging
 import threading
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from cryptography.fernet import InvalidToken
 
@@ -44,7 +44,7 @@ from db import get_db
 from calendar_providers import get_provider
 from calendar_providers.base import (
     ConflictError, NotFoundError, AlreadyExistsError, PermissionDeniedError, ProviderError,
-    AuthExpiredError, RateLimitError, UnauthorizedError,
+    AuthExpiredError, RateLimitError, UnauthorizedError, FullSyncRequiredError,
 )
 from blueprints.notifications import upsert_notification, remove_notification
 from token_crypto import encrypt_token, decrypt_token
@@ -57,6 +57,10 @@ RECONNECT_MESSAGE = "Write access not granted: reconnect this account to allow e
 RATE_LIMIT_MESSAGE = "The calendar service is limiting requests; this will be retried"
 
 CALENDAR_LIST_EVERY = timedelta(hours=1)        # how often to look for calendars added or removed at the provider
+# With a provider that lists changes (list_changes), most pulls fetch only what changed. Every event is still
+# fetched this often, which catches anything incremental pulls can miss (events that move into the synced window
+# as time passes, a provider that drops a change).
+FULL_PULL_EVERY = timedelta(hours=6)
 FAILING_NOTIFY_AFTER = timedelta(minutes=15)    # an account failing this long gets a notification
 PUSH_NOTIFY_AFTER_ATTEMPTS = 5                  # failed pushes before a row is counted as stuck (about an hour)
 MAX_PUSH_BACKOFF = timedelta(hours=6)
@@ -110,6 +114,9 @@ def refresh_calendar_list(db, provider, account, access_token):
     remote = provider.list_calendars(access_token)  # complete, or it raises
     seen = set()
     for cal in remote:
+        if not (isinstance(cal, dict) and isinstance(cal.get("calendar_id"), str) and cal["calendar_id"]):
+            # Without an id it can't be stored, and the list can't be trusted to say which calendars are gone
+            raise ProviderError(f"{provider.key} returned a calendar without an id")
         seen.add(cal["calendar_id"])
         db.execute(
             """INSERT INTO synced_calendars (account_id, calendar_id, summary, color, access_role, sync_enabled)
@@ -117,7 +124,7 @@ def refresh_calendar_list(db, provider, account, access_token):
                ON CONFLICT(account_id, calendar_id)
                DO UPDATE SET summary=excluded.summary, color=excluded.color,
                              access_role=excluded.access_role, remote_missing=0""",
-            (account["id"], cal["calendar_id"], cal["summary"], cal["color"], cal.get("access_role")),
+            (account["id"], cal["calendar_id"], cal.get("summary"), cal.get("color"), cal.get("access_role")),
         )
     for cal in db.execute("SELECT * FROM synced_calendars WHERE account_id=?", (account["id"],)).fetchall():
         if cal["calendar_id"] in seen:
@@ -152,6 +159,19 @@ def _calendar_list_due(db, account):
         "SELECT 1 FROM synced_calendars WHERE account_id=? AND sync_enabled=1 AND access_role IS NULL",
         (account["id"],),
     ).fetchone() is not None
+
+
+def account_auth(db, provider, account_row):
+    """What the provider's calls need for this account (`auth` in calendar_providers/base.py): an access token for
+    an OAuth account (renewed when it has expired), the stored credentials for a form one."""
+    if not provider.is_configured():
+        raise ProviderError(f"{provider.label or provider.key} isn't set up on this server any more")
+    if account_row["auth_type"] == "form":
+        try:
+            return json.loads(decrypt_token(account_row["credentials"]))
+        except (InvalidToken, ValueError):
+            raise AuthExpiredError("The saved sign-in can't be read (was TOKEN_ENCRYPTION_KEY changed?)")
+    return valid_access_token(db, provider, account_row)
 
 
 def valid_access_token(db, provider, account_row):
@@ -563,14 +583,90 @@ def _push_upsert(db, provider, access_token, row, result):
 # Pull: provider -> local
 # ---------------------------------------------------------------------------
 
+def _checked_event(ev):
+    """A provider's event in the normalized shape (see calendar_providers/base.py), or None if it isn't one: it is
+    then skipped, rather than stored half-formed. A deleted one needs only its id."""
+    if not isinstance(ev, dict) or not isinstance(ev.get("event_id"), str) or not ev["event_id"]:
+        return None
+    if ev.get("cancelled"):
+        return {"event_id": ev["event_id"], "cancelled": True}
+    all_day = bool(ev.get("all_day"))
+    for key in ("start", "end"):
+        value = ev.get(key)
+        if not isinstance(value, str):
+            return None
+        if all_day:
+            try:
+                date.fromisoformat(value[:10])
+            except ValueError:
+                return None
+        else:
+            moment = _parse_ts(value)
+            # A time without an offset would be read as UTC, which is wrong anywhere else: refuse it
+            if moment is None or not (value.endswith("Z") or "+" in value[10:] or "-" in value[10:]):
+                return None
+    title = ev.get("title")
+    description = ev.get("description")
+    return {**ev, "title": title if isinstance(title, str) and title else "(no title)",
+            "description": description if isinstance(description, str) else None,
+            "all_day": all_day, "cancelled": False}
+
+
+def _full_pull_due(cal):
+    if not cal["sync_cursor"]:
+        return True
+    last = _parse_ts(cal["full_pull_at"])
+    return last is None or _now() - last >= FULL_PULL_EVERY
+
+
+def _fetch_events(provider, access_token, cal, time_min, time_max):
+    """(events, whether they are every event in the window, the cursor for next time)."""
+    if not provider.supports_changes:
+        return provider.list_events(access_token, cal["calendar_id"], time_min, time_max), True, None
+    full = _full_pull_due(cal)
+    try:
+        events, cursor = provider.list_changes(access_token, cal["calendar_id"], None if full else cal["sync_cursor"],
+                                               time_min, time_max)
+    except FullSyncRequiredError:
+        full = True
+        events, cursor = provider.list_changes(access_token, cal["calendar_id"], None, time_min, time_max)
+    return events, full, cursor
+
+
+def _remove_pulled(db, account, cal, remote_event_id):
+    """An event deleted at the provider: remove its row, unless it has a change of its own waiting (the push then
+    brings it back, as for any edit of an event deleted remotely). Returns how many rows went (0 or 1)."""
+    row = db.execute(
+        """SELECT id, series_id, occurrence FROM events
+           WHERE account_id=? AND remote_calendar_id=? AND remote_event_id=? AND dirty=0""",
+        (account["id"], cal["calendar_id"], remote_event_id),
+    ).fetchone()
+    if not row:
+        return 0
+    db.execute("DELETE FROM events WHERE id=?", (row["id"],))
+    if row["series_id"]:
+        # An occurrence of a repeating event made here was deleted at the provider. Without this, extending
+        # the series would see it missing, make it again and push it straight back.
+        skip_occurrence(db, row["series_id"], row["occurrence"])
+    return 1
+
+
 def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max, shared=None):
+    """Brings one calendar's events in. Returns (events received, rows removed)."""
     if shared is None:
         shared = {"count": 0, "accounts": set()}
-    events = provider.list_events(access_token, cal["calendar_id"], time_min, time_max)
+    events, full, cursor = _fetch_events(provider, access_token, cal, time_min, time_max)
 
-    seen = set()
-    for ev in events:
-        if ev.get("cancelled"):
+    seen, removed, invalid = set(), 0, 0
+    for raw in events:
+        ev = _checked_event(raw)
+        if ev is None:
+            invalid += 1
+            continue
+        if ev["cancelled"]:
+            # A full list leaves out deleted events (they are found missing, below); a list of changes names them
+            if not full:
+                removed += _remove_pulled(db, account, cal, ev["event_id"])
             continue
         seen.add(ev["event_id"])
         before = db.execute(
@@ -592,7 +688,7 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max,
                              all_day=excluded.all_day, remote_etag=excluded.remote_etag,
                              remote_updated=excluded.remote_updated, updated_at=datetime('now')
                WHERE events.dirty = 0 AND events.remote_etag IS NOT excluded.remote_etag""",
-            (ev["title"], ev.get("description"), ev["start"], ev["end"], int(ev.get("all_day", False)),
+            (ev["title"], ev["description"], ev["start"], ev["end"], int(ev["all_day"]),
              account["provider"], account["id"], cal["calendar_id"], ev["event_id"], cal["color"],
              ev.get("etag"), ev.get("updated")),
         )
@@ -600,9 +696,22 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max,
         if before and before["group_id"] and not before["dirty"] and not before["deleted"]:
             was = _content_key(before["title"], before["description"], before["start_time"],
                                before["end_time"], before["all_day"])
-            now = _content_key(ev["title"], ev.get("description"), ev["start"], ev["end"], ev.get("all_day"))
+            now = _content_key(ev["title"], ev["description"], ev["start"], ev["end"], ev["all_day"])
             if was != now:
                 _propagate_to_siblings(db, before["id"], before["group_id"], ev, shared)
+    if invalid:
+        logger.warning("Sync: skipped %s malformed event(s) from %s calendar %s",
+                       invalid, provider.key, cal["calendar_id"])
+
+    db.execute(
+        "UPDATE synced_calendars SET sync_cursor=?, full_pull_at=COALESCE(?, full_pull_at) WHERE id=?",
+        (cursor, _db_time(_now()) if full else None, cal["id"]),
+    )
+    if not full:
+        return len(seen), removed
+    if invalid:
+        # An event that couldn't be read is missing from `seen`; removing what wasn't seen would delete it here
+        return len(seen), removed
 
     # Events deleted remotely just stop appearing. Remove local copies that start well inside
     # the synced window (a day of margin at each edge) and weren't returned. Skip rows with
@@ -620,10 +729,8 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max,
     for r in gone:
         db.execute("DELETE FROM events WHERE id=?", (r["id"],))
         if r["series_id"]:
-            # An occurrence of a repeating event made here was deleted at the provider. Without this, extending
-            # the series would see it missing, make it again and push it straight back.
-            skip_occurrence(db, r["series_id"], r["occurrence"])
-    return len(seen), len(gone)
+            skip_occurrence(db, r["series_id"], r["occurrence"])  # see _remove_pulled
+    return len(seen), removed + len(gone)
 
 
 # ---------------------------------------------------------------------------
@@ -718,7 +825,7 @@ def _sync_accounts(db, provider_key, account_id, push_only):
 def _sync_account(db, provider, account, push_only, requested, time_min, time_max, out, shared, tokens):
     """Pushes and pulls one account. Raises when the account as a whole fails: its sign-in, its calendar list, rate
     limits, or every calendar it syncs. A single calendar or event that fails is recorded on its row instead."""
-    access_token = valid_access_token(db, provider, account)
+    access_token = account_auth(db, provider, account)
     tokens[account["id"]] = access_token
 
     if not push_only and (requested or _calendar_list_due(db, account)):

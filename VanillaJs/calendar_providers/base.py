@@ -1,10 +1,49 @@
 """
-Common interface every calendar provider (Google, Outlook, iCal, ...) implements.
+Common interface every calendar provider (Google, Outlook, CalDAV, a subscription link, ...) implements.
 
-Adding a new provider later means:
-  1. Create calendar_providers/<name>.py implementing CalendarProvider below.
-  2. Register it in calendar_providers/__init__.py's PROVIDERS dict.
-That's it — routes, DB schema, and sync logic are provider-agnostic.
+Adding a provider:
+  1. Create calendar_providers/<name>.py with a subclass of CalendarProvider (below).
+  2. Register an instance in calendar_providers/__init__.py's PROVIDERS dict.
+Routes, the database and the sync engine work only through this interface, and the connect wizard builds itself
+from describe(), so nothing else needs to change.
+
+How an account signs in (auth_type):
+  * "oauth": the person is sent to the provider (get_auth_url) and comes back with a code (exchange_code). The
+    access and refresh tokens are stored encrypted; refresh_access_token renews the access token.
+  * "form": the person fills in form_fields (e.g. server, username, app password) in the wizard; connect() checks
+    them and returns the credentials to keep (stored encrypted).
+
+`auth` in the methods below is what a call to the provider needs: the access token (a str) for an OAuth account,
+the credentials dict that connect() returned for a form one.
+
+The normalized shapes every method takes and returns:
+
+  Calendar (list_calendars):
+    calendar_id  str, required   the provider's id for the calendar, stable over time, and the same for one
+                                 calendar seen through two accounts (one shared with both): calendars with the
+                                 same provider and id are treated as one, synced through one account only
+    summary      str | None      its name
+    color        str | None      "#rrggbb"
+    access_role  str | None      "owner" | "writer" | "reader" | "freeBusyReader"; None = unknown
+
+  Event (list_events, list_changes, get_event, and returned by every write):
+    event_id     str, required   the provider's id, unique within the calendar. One occurrence of a repeating event
+                                 is one event with its own id: providers expand repeats themselves.
+    title        str             "(no title)" when it has none
+    description  str | None
+    start, end   str, required   all-day: "YYYY-MM-DD", end exclusive (a one-day event ends the next day).
+                                 timed: ISO 8601 with an offset ("2026-12-16T09:00:00-06:00" or "...Z").
+    all_day      bool
+    etag         str | None      changes whenever the event does; None if the provider has no such thing
+                                 (each pull then rewrites the row)
+    updated      str | None      ISO 8601 time it was last changed at the provider (for conflicts)
+    cancelled    bool            deleted at the provider (list_changes reports deletions this way)
+
+  Event to write (create_event, update_event): {"title", "description", "start", "end", "all_day"}, in the formats
+  above.
+
+Errors: every method that calls the provider raises the exceptions below rather than a provider's own, so the
+sync engine handles every provider the same way.
 """
 
 from abc import ABC, abstractmethod
@@ -31,8 +70,8 @@ class PermissionDeniedError(ProviderError):
 
 
 class AuthExpiredError(ProviderError):
-    """The account's sign-in is gone for good: the refresh token was revoked or expired. Only reconnecting the
-    account fixes it, so the sync stops trying until then."""
+    """The account's sign-in is gone for good: the refresh token was revoked or expired, or a form account's
+    password was changed. Only reconnecting the account fixes it, so the sync stops trying until then."""
 
 
 class UnauthorizedError(ProviderError):
@@ -48,61 +87,110 @@ class RateLimitError(ProviderError):
         self.retry_after = retry_after
 
 
-class CalendarProvider(ABC):
-    """One instance per provider (e.g. GoogleCalendarProvider()), stateless —
-    account-specific data (tokens etc.) is always passed in / returned, never
-    stored on self, so a single instance can serve every connected account."""
+class FullSyncRequiredError(ProviderError):
+    """list_changes can't use this cursor any more (too old, or reset by the provider): list every event instead."""
 
-    #: short unique key stored in the DB, e.g. "google", "outlook"
+
+class InvalidCredentialsError(ProviderError):
+    """connect() was given details that don't work. The message is shown in the wizard, so it should say what to
+    fix ("Wrong username or app password")."""
+
+
+class CalendarProvider(ABC):
+    """One instance per provider (e.g. GoogleCalendarProvider()), stateless: account-specific data (tokens,
+    credentials) is always passed in or returned, never stored on self, so one instance serves every account."""
+
+    #: short unique key stored in the database, e.g. "google", "outlook"
     key: str
     #: name shown to people, e.g. "Google Calendar"
     label: str = ""
+    #: icon name for the wizard's button (the frontend's icon set); "" = a generic calendar icon
+    icon: str = ""
+    #: "oauth" or "form" (see the module docstring)
+    auth_type: str = "oauth"
+    #: for "form": what the wizard asks for, [{"name", "label", "type": "text" | "password" | "url", "help"?}]
+    form_fields: tuple[dict, ...] = ()
 
-    @abstractmethod
+    def is_configured(self) -> bool:
+        """False when the server lacks what the provider needs (e.g. OAuth client id and secret in .env): it is then
+        left out of the wizard, and accounts already connected with it fail with a clear error."""
+        return True
+
+    def describe(self) -> dict:
+        """What the frontend needs to offer this provider (GET /api/calendar-accounts/providers)."""
+        return {
+            "key": self.key,
+            "label": self.label or self.key,
+            "icon": self.icon,
+            "auth_type": self.auth_type,
+            "supports_write": self.supports_write,
+            "fields": list(self.form_fields) if self.auth_type == "form" else [],
+        }
+
+    # ------------------------------------------------------------------
+    # Signing in: OAuth providers implement these three...
+    # ------------------------------------------------------------------
     def get_auth_url(self, redirect_uri: str, state: str) -> str:
-        """Build the URL to send the user to in order to grant access.
-        `state` must be embedded and later matched against on callback (CSRF protection)."""
-        ...
+        """The URL to send the person to, to grant access. `state` must be passed through to the callback, where it
+        is checked (CSRF protection)."""
+        raise NotImplementedError
 
-    @abstractmethod
     def exchange_code(self, code: str, redirect_uri: str) -> dict:
-        """Exchange an auth code for tokens.
-        Returns {"access_token", "refresh_token", "expires_in", "email"}.
-        """
-        ...
+        """Exchange the callback's code for tokens: {"access_token", "refresh_token" (None if the provider didn't
+        send one), "expires_in" (seconds), "email" (the account's name), "scopes" (granted, space-separated, or
+        None)}. Raises ProviderError when the provider refuses."""
+        raise NotImplementedError
 
-    @abstractmethod
     def refresh_access_token(self, refresh_token: str) -> dict:
         """Returns {"access_token", "expires_in"}, plus "refresh_token" when the provider replaces the refresh token
         on every refresh (Microsoft does): the new one is then saved in place of the old.
         Raises AuthExpiredError when the refresh token is refused for good, ProviderError for anything else."""
-        ...
-
-    @abstractmethod
-    def list_calendars(self, access_token: str) -> list[dict]:
-        """Returns [{"calendar_id", "summary", "color", "access_role"}, ...]: every calendar in the account, hidden ones
-        included. It must be complete or raise: a calendar missing from it is taken as deleted at the provider."""
-        ...
-
-    @abstractmethod
-    def list_events(self, access_token: str, calendar_id: str, time_min: str, time_max: str | None = None) -> list[dict]:
-        """Returns [{"event_id", "title", "description", "start", "end", "all_day",
-        "etag", "updated"}, ...]. Raises NotFoundError when the calendar no longer exists.
-
-        Every method that calls the provider raises the errors above (UnauthorizedError, RateLimitError, ...) rather
-        than a provider's own, so the sync can handle every provider the same way."""
-        ...
-
-    @abstractmethod
-    def revoke_access(self, refresh_token: str) -> bool:
-        """Revoke the grant on the provider's side. Returns True on success."""
-        ...
+        raise NotImplementedError
 
     # ------------------------------------------------------------------
-    # Write support (optional). Providers that can't write leave these as-is
-    # and keep supports_write False; two-way sync then skips them.
-    # An `event` dict is {"title", "description", "start", "end", "all_day"}; every
-    # method returns the remote event in list_events() shape (event_id, etag, updated, ...).
+    # ...form providers implement this one
+    # ------------------------------------------------------------------
+    def connect(self, fields: dict) -> dict:
+        """Check what was filled in (`fields`, keyed by form_fields' names) against the provider. Returns
+        {"account_name", "credentials": dict to store (encrypted) and pass back as `auth`}. Raises
+        InvalidCredentialsError when they don't work."""
+        raise NotImplementedError
+
+    def revoke_access(self, credential) -> bool:
+        """Revoke the grant at the provider, when the account is disconnected: `credential` is the refresh token
+        for OAuth, the credentials dict for a form account. Returns True if it was revoked. Optional."""
+        return False
+
+    # ------------------------------------------------------------------
+    # Reading
+    # ------------------------------------------------------------------
+    @abstractmethod
+    def list_calendars(self, auth) -> list[dict]:
+        """Every calendar in the account, hidden ones included, as normalized calendars. It must be complete or
+        raise: a calendar missing from it is taken as deleted at the provider."""
+        ...
+
+    @abstractmethod
+    def list_events(self, auth, calendar_id: str, time_min: str, time_max: str | None = None) -> list[dict]:
+        """Every event of the calendar that overlaps time_min..time_max (ISO 8601, UTC), as normalized events.
+        It must be complete: an event missing from it is taken as deleted. Raises NotFoundError when the
+        calendar no longer exists."""
+        ...
+
+    #: True when list_changes is implemented. Without it every sync lists every event (list_events).
+    supports_changes: bool = False
+
+    def list_changes(self, auth, calendar_id: str, cursor: str | None, time_min: str,
+                     time_max: str | None = None) -> tuple[list[dict], str]:
+        """Incremental pull. With cursor None: like list_events. With a cursor from an earlier call: only the events
+        in the window that changed since then, deleted ones included with cancelled=True. Either way also returns
+        the cursor for the next call (opaque to the caller: a sync token, a timestamp, ...).
+        Raises FullSyncRequiredError when the cursor can't be used any more."""
+        raise NotImplementedError
+
+    # ------------------------------------------------------------------
+    # Write support (optional). Providers that can't write leave these as-is and keep supports_write False;
+    # two-way sync is then not offered for them.
     # ------------------------------------------------------------------
     supports_write: bool = False
 
@@ -110,23 +198,21 @@ class CalendarProvider(ABC):
         """True/False if the granted `scopes` string allows writing, None if unknown."""
         return None
 
-    def create_event(self, access_token: str, calendar_id: str, event_id: str, event: dict) -> dict:
-        """Create an event using the client-chosen `event_id` (makes retries idempotent).
+    def create_event(self, auth, calendar_id: str, event_id: str, event: dict) -> dict:
+        """Create an event using the client-chosen `event_id` (makes retries idempotent). Returns it normalized.
         Raises AlreadyExistsError if that id is already taken."""
         raise NotImplementedError
 
-    def update_event(self, access_token: str, calendar_id: str, event_id: str, event: dict,
-                     etag: str | None = None) -> dict:
-        """Patch an event. With `etag`, raises ConflictError if the remote copy changed.
-        Raises NotFoundError if it no longer exists."""
+    def update_event(self, auth, calendar_id: str, event_id: str, event: dict, etag: str | None = None) -> dict:
+        """Change an event, leaving fields this app doesn't own (attendees, reminders, ...) alone. With `etag`,
+        raises ConflictError if the remote copy changed. Raises NotFoundError if it no longer exists."""
         raise NotImplementedError
 
-    def get_event(self, access_token: str, calendar_id: str, event_id: str) -> dict:
-        """Fetch one event in the same normalized shape as list_events (including "updated").
-        Used to compare edit times when a push conflicts. Providers that don't implement it
-        keep the old behaviour of the local edit winning."""
+    def get_event(self, auth, calendar_id: str, event_id: str) -> dict:
+        """Fetch one event, normalized (including "updated"). Used to compare edit times when a push conflicts.
+        Providers that don't implement it keep the old behaviour of the local edit winning."""
         raise NotImplementedError
 
-    def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None:
+    def delete_event(self, auth, calendar_id: str, event_id: str) -> None:
         """Delete an event. An already-missing event counts as success."""
         raise NotImplementedError

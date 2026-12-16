@@ -56,6 +56,7 @@ export class CalendarAccountsPanel {
 
   protected onWizardFinished() {
     this.wizardOpen.set(false);
+    this.reconnectProvider.set(null);
     this.accounts.reload();
   }
 
@@ -80,9 +81,22 @@ export class CalendarAccountsPanel {
     return day.format(at) === day.format(new Date()) ? time : `${day.format(at)} ${time}`;
   }
 
+  /** The provider of the account being reconnected through the wizard's form (auth_type 'form'). */
+  protected reconnectProvider = signal<string | null>(null);
+
   /** Signs in to the provider again. The sync direction is left as it is. */
   protected reconnect(account: Account) {
+    if (account.auth_type === 'form') {
+      this.reconnectProvider.set(account.provider);
+      this.wizardOpen.set(true);
+      return;
+    }
     window.location.href = `/auth/${account.provider}/login`;
+  }
+
+  protected openWizard() {
+    this.reconnectProvider.set(null);
+    this.wizardOpen.set(true);
   }
 
   /** Removes a calendar that is gone at the provider, with the events kept for it. */

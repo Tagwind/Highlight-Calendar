@@ -1,61 +1,88 @@
 <hl-dialog [open]="true" (closed)="closed.emit()">
   <hl-wizard (cancelled)="closed.emit()" (completed)="finish()">
-    <hl-wizard-step
-      stepId="provider"
-      heading="Choose a calendar to connect"
-      [beforeAdvance]="requireProvider"
-    >
+    <hl-wizard-step stepId="provider" heading="Choose a calendar to connect" [beforeAdvance]="requireProvider">
       <div class="provider-grid" [class.provider-grid--shake]="shake()">
-        @for (p of providers; track p.key) {
+        @for (p of providers(); track p.key) {
           <hl-button
             [label]="p.label"
             [icon]="p.icon"
             [selected]="provider() === p.key"
-            (click)="provider.set(p.key)"
+            (click)="pickProvider(p.key)"
           />
+        } @empty {
+          <p class="provider-empty">No calendar services are set up on this server.</p>
         }
       </div>
     </hl-wizard-step>
 
-    <hl-wizard-step stepId="sync-options" heading="Sync options" [beforeAdvance]="startOAuth">
-      <div class="sync-options">
-        <label class="sync-option">
-          <input
-            type="radio"
-            name="sync-direction"
-            [checked]="direction() === 'pull'"
-            (change)="direction.set('pull')"
-          />
-          <div>
-            <div class="sync-option__title">One-way sync</div>
-            <div class="sync-option__desc">
-              Import events from this calendar. Changes made here won't be sent back.
+    <hl-wizard-step
+      stepId="sync-options"
+      [heading]="selected()?.auth_type === 'form' ? 'Sign in to ' + selected()?.label : 'Sync options'"
+      [beforeAdvance]="signIn"
+    >
+      @if (selected()?.auth_type === 'form') {
+        <form class="provider-form" (submit)="$event.preventDefault()">
+          @for (field of selected()?.fields; track field.name) {
+            <label class="provider-form__field" [for]="'provider-field-' + field.name">
+              <span class="provider-form__label">{{ field.label }}</span>
+              <hl-text-input
+                [inputId]="'provider-field-' + field.name"
+                [type]="field.type"
+                [autocomplete]="field.type === 'password' ? 'current-password' : 'off'"
+                [value]="fieldValues()[field.name] ?? ''"
+                (valueChange)="setField(field.name, $event)"
+              />
+              @if (field.help) {
+                <span class="provider-form__help">{{ field.help }}</span>
+              }
+            </label>
+          }
+          @if (formError(); as error) {
+            <p class="provider-form__error" role="alert">{{ error }}</p>
+          }
+          @if (connecting()) {
+            <p class="provider-form__help" role="status">Connecting…</p>
+          }
+        </form>
+      }
+      @if (!reconnectProvider()) {
+        <div class="sync-options">
+          <label class="sync-option">
+            <input
+              type="radio"
+              name="sync-direction"
+              [checked]="direction() === 'pull'"
+              (change)="direction.set('pull')"
+            />
+            <div>
+              <div class="sync-option__title">One-way sync</div>
+              <div class="sync-option__desc">
+                Import events from this calendar. Changes made here won't be sent back.
+              </div>
             </div>
-          </div>
-        </label>
-        <label class="sync-option">
-          <input
-            type="radio"
-            name="sync-direction"
-            [checked]="direction() === 'two_way'"
-            (change)="direction.set('two_way')"
-          />
-          <div>
-            <div class="sync-option__title">Two-way sync</div>
-            <div class="sync-option__desc">
-              Import events, and also send changes made here back to this calendar. (Coming soon —
-              selecting this saves your preference now.)
-            </div>
-          </div>
-        </label>
-      </div>
+          </label>
+          @if (selected()?.supports_write) {
+            <label class="sync-option">
+              <input
+                type="radio"
+                name="sync-direction"
+                [checked]="direction() === 'two_way'"
+                (change)="direction.set('two_way')"
+              />
+              <div>
+                <div class="sync-option__title">Two-way sync</div>
+                <div class="sync-option__desc">
+                  Import events, and also send changes made here back to this calendar. (Coming soon — selecting this
+                  saves your preference now.)
+                </div>
+              </div>
+            </label>
+          }
+        </div>
+      }
     </hl-wizard-step>
 
-    <hl-wizard-step
-      stepId="pick-calendars"
-      heading="Which calendars should sync?"
-      finalLabel="Finish"
-    >
+    <hl-wizard-step stepId="pick-calendars" heading="Which calendars should sync?" finalLabel="Finish">
       <div class="calendar-picker">
         <hl-checkbox
           class="calendar-picker__all"
@@ -69,9 +96,13 @@
             <hl-checkbox
               class="calendar-picker__row"
               [checked]="c.enabled"
+              [disabled]="!!c.syncedVia"
               [label]="c.name"
               (checkedChange)="setOne(c.id, $event)"
             />
+            @if (c.syncedVia) {
+              <span class="calendar-picker__note">Already synced through {{ c.syncedVia }}</span>
+            }
           }
         </div>
       </div>

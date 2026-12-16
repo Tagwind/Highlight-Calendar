@@ -1,21 +1,136 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { ConnectCalendarWizard } from './connect-calendar-wizard';
+import { CalendarProviderInfo } from '../../../models';
+
+function answer(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+const PROVIDERS: CalendarProviderInfo[] = [
+  { key: 'google', label: 'Google Calendar', icon: 'google', auth_type: 'oauth', supports_write: true, fields: [] },
+  {
+    key: 'dav',
+    label: 'Test DAV',
+    icon: '',
+    auth_type: 'form',
+    supports_write: false,
+    fields: [
+      { name: 'username', label: 'Username', type: 'text' },
+      { name: 'password', label: 'App password', type: 'password' },
+    ],
+  },
+];
 
 describe('ConnectCalendarWizard', () => {
-  let component: ConnectCalendarWizard;
   let fixture: ComponentFixture<ConnectCalendarWizard>;
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let connectAnswer: Response;
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+    await fixture.whenStable();
+  };
+  const button = (label: string) =>
+    [...el().querySelectorAll<HTMLElement>('hl-button')].find((b) => b.textContent?.trim() === label);
+  const click = async (label: string) => {
+    const target = button(label);
+    expect(target, `button ${label}`).toBeTruthy();
+    target?.click();
+    await settle();
+  };
+  const type = (id: string, value: string) => {
+    const input = el().querySelector<HTMLInputElement>(`#${id}`);
+    expect(input, id).toBeTruthy();
+    if (!input) return;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
 
   beforeEach(async () => {
+    connectAnswer = answer(201, { account_id: 7 });
+    fetchMock = vi.fn((url: string) => {
+      if (url === '/api/calendar-accounts/providers') return Promise.resolve(answer(200, PROVIDERS));
+      if (url === '/api/calendar-accounts/connect/dav') return Promise.resolve(connectAnswer);
+      if (url === '/api/calendar-accounts') {
+        return Promise.resolve(
+          answer(200, [
+            {
+              id: 7,
+              calendars: [
+                { id: 1, calendar_id: 'home', summary: 'Home', sync_enabled: 0, synced_via: null },
+                { id: 2, calendar_id: 'shared', summary: 'Shared', sync_enabled: 0, synced_via: 'kim@x' },
+              ],
+            },
+          ]),
+        );
+      }
+      if (url.startsWith('icons/')) return Promise.resolve(new Response('<svg></svg>'));
+      return Promise.resolve(answer(200, []));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    // jsdom has no modal dialogs
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+    };
     await TestBed.configureTestingModule({
       imports: [ConnectCalendarWizard],
+      providers: [provideRouter([])],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ConnectCalendarWizard);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
+    fixture.detectChanges();
+    await settle();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('offers the providers the server has set up', () => {
+    expect(button('Google Calendar')).toBeTruthy();
+    expect(button('Test DAV')).toBeTruthy();
+  });
+
+  it('asks a form provider for its fields, and offers only one-way sync for a read-only one', async () => {
+    await click('Test DAV');
+    await click('Next');
+    expect(el().querySelector('#provider-field-username')).toBeTruthy();
+    expect(el().querySelector<HTMLInputElement>('#provider-field-password')?.type).toBe('password');
+    expect(el().querySelectorAll('input[name="sync-direction"]').length).toBe(1);
+  });
+
+  it("shows the server's message when the sign-in is refused", async () => {
+    connectAnswer = answer(400, { error: 'Wrong username or app password' });
+    await click('Test DAV');
+    await click('Next');
+    type('provider-field-username', 'kim');
+    type('provider-field-password', 'nope');
+    await click('Next');
+    const sent = fetchMock.mock.calls.find(([url]) => url === '/api/calendar-accounts/connect/dav');
+    expect(JSON.parse((sent?.[1] as RequestInit).body as string)).toEqual({
+      fields: { username: 'kim', password: 'nope' },
+      sync_direction: 'pull',
+    });
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('Wrong username or app password');
+  });
+
+  it('goes on to pick calendars once connected; one synced through another account is left off', async () => {
+    await click('Test DAV');
+    await click('Next');
+    type('provider-field-username', 'kim');
+    type('provider-field-password', 'right');
+    await click('Next');
+    expect(el().textContent).toContain('Already synced through kim@x');
+    const boxes = [...el().querySelectorAll<HTMLInputElement>('.calendar-picker__row input[type="checkbox"]')];
+    expect(boxes.map((b) => [b.checked, b.disabled])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
   });
 });

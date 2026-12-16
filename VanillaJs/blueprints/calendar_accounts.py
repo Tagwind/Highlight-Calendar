@@ -13,14 +13,16 @@ Security notes:
     ever touching SQLite, and decrypted only in memory when needed for an API call.
 """
 
+import json
+import os
 import secrets
 import logging
-import requests
 from datetime import datetime, timedelta, timezone
-from flask import Blueprint, redirect, request, jsonify, session
+from flask import Blueprint, abort, redirect, request, jsonify, session
 
 from db import get_db
-from calendar_providers import get_provider, PROVIDERS
+from calendar_providers import get_provider, available_providers, PROVIDERS
+from calendar_providers.base import InvalidCredentialsError, ProviderError
 from token_crypto import encrypt_token, decrypt_token
 from sync_engine import (
     run_sync, refresh_calendar_list, sync_lock, SyncBusy, mark_account_ok, account_notification_keys,
@@ -36,9 +38,24 @@ def _sync_busy(exc):
     return jsonify({"error": str(exc)}), 409
 
 
+# Where the provider sends the person back after they sign in. It has to be registered with the provider (Google
+# Cloud console > Credentials > the OAuth client's redirect URIs) exactly as built here, so it is fixed rather than
+# taken from the request: set OAUTH_REDIRECT_BASE in .env to the address the app is opened at, e.g.
+# http://localhost:5000 on the Pi itself. (Google accepts plain http only for localhost; anything else needs https.)
+DEFAULT_REDIRECT_BASE = "http://localhost:5000"
+
+
 def _redirect_uri(provider_key: str) -> str:
-    # Adjust to your real domain/port; one callback path per provider.
-    return f"http://localhost:5000/auth/{provider_key}/callback"
+    base = (os.environ.get("OAUTH_REDIRECT_BASE") or DEFAULT_REDIRECT_BASE).rstrip("/")
+    return f"{base}/auth/{provider_key}/callback"
+
+
+def _provider_or_404(provider_key, auth_type=None):
+    """The provider, or a 404 when this server doesn't offer it (unknown, not set up, or signs in another way)."""
+    provider = PROVIDERS.get(provider_key)
+    if not provider or not provider.is_configured() or (auth_type and provider.auth_type != auth_type):
+        abort(404)
+    return provider
 
 
 # ---------------------------------------------------------------------------
@@ -47,7 +64,7 @@ def _redirect_uri(provider_key: str) -> str:
 
 @calendar_bp.route("/auth/<provider_key>/login")
 def login(provider_key):
-    provider = get_provider(provider_key)  # raises ValueError -> 500 if unknown; fine for now
+    provider = _provider_or_404(provider_key, "oauth")
 
     state = secrets.token_urlsafe(32)
     session["oauth_state"] = state
@@ -63,7 +80,7 @@ def login(provider_key):
 
 @calendar_bp.route("/auth/<provider_key>/callback")
 def callback(provider_key):
-    provider = get_provider(provider_key)
+    provider = _provider_or_404(provider_key, "oauth")
 
     # --- CSRF check: state must match what we generated at /login, and must
     # belong to the same provider flow that was started. ---
@@ -81,7 +98,11 @@ def callback(provider_key):
     if not code:
         return "Missing authorization code", 400
 
-    tokens = provider.exchange_code(code, _redirect_uri(provider_key))
+    try:
+        tokens = provider.exchange_code(code, _redirect_uri(provider_key))
+    except ProviderError as exc:
+        logger.warning("Connecting a %s account failed: %s", provider_key, exc)
+        return f"Connecting the account didn't work: {exc}. Close this page and try again.", 502
     expiry = (datetime.now(timezone.utc) + timedelta(seconds=tokens["expires_in"])).isoformat()
 
     encrypted_access = encrypt_token(tokens["access_token"])
@@ -108,8 +129,8 @@ def callback(provider_key):
             return ("No refresh token returned — disconnect this app in the provider's "
                     "account settings and reconnect."), 400
         cur = db.execute(
-            "INSERT INTO calendar_accounts (provider, email, access_token, refresh_token, expiry, sync_direction, scopes) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO calendar_accounts (provider, email, auth_type, access_token, refresh_token, expiry, "
+            "sync_direction, scopes) VALUES (?, ?, 'oauth', ?, ?, ?, ?, ?)",
             (provider_key, tokens["email"], encrypted_access,
              encrypt_token(tokens["refresh_token"]), expiry, sync_direction or "pull", tokens.get("scopes")),
         )
@@ -129,6 +150,63 @@ def callback(provider_key):
     return redirect(f"/#connect-wizard=pick-calendars&account_id={account_id}")
 
 
+@calendar_bp.route("/api/calendar-accounts/connect/<provider_key>", methods=["POST"])
+def connect_with_form(provider_key):
+    """Connect (or reconnect) an account of a provider that signs in with a form (auth_type 'form').
+    Body: {"fields": {name: value, ...} (the provider's form_fields), "sync_direction"?: "pull" | "two_way"}.
+    Returns {"account_id"}; the wizard then shows its calendars to pick, as after an OAuth sign-in."""
+    provider = _provider_or_404(provider_key, "form")
+    data = request.get_json(silent=True) or {}
+    fields = data.get("fields")
+    if not isinstance(fields, dict) or not all(isinstance(v, str) for v in fields.values()):
+        return jsonify({"error": "fields must be an object of text values"}), 400
+    missing = [f["label"] for f in provider.form_fields if not (fields.get(f["name"]) or "").strip()]
+    if missing:
+        return jsonify({"error": f"Fill in {', '.join(missing)}"}), 400
+    direction = data.get("sync_direction")
+    if direction not in (None, "pull", "two_way"):
+        return jsonify({"error": "sync_direction must be 'pull' or 'two_way'"}), 400
+    if direction == "two_way" and not provider.supports_write:
+        return jsonify({"error": f"{provider.label} can only be synced one way"}), 400
+    try:
+        result = provider.connect({f["name"]: fields.get(f["name"], "").strip() for f in provider.form_fields})
+    except InvalidCredentialsError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except ProviderError as exc:
+        logger.warning("Connecting a %s account failed: %s", provider_key, exc)
+        # 400 rather than 502: the wizard shows it next to the form, like a wrong password
+        return jsonify({"error": f"Couldn't connect to {provider.label}: {exc}"}), 400
+
+    credentials = encrypt_token(json.dumps(result["credentials"]))
+    db = get_db()
+    try:
+        with sync_lock():
+            existing = db.execute("SELECT id FROM calendar_accounts WHERE provider=? AND email=?",
+                                  (provider_key, result["account_name"])).fetchone()
+            if existing:
+                account_id = existing["id"]
+                db.execute("UPDATE calendar_accounts SET credentials=?, sync_direction=COALESCE(?, sync_direction) "
+                           "WHERE id=?", (credentials, direction, account_id))
+            else:
+                account_id = db.execute(
+                    "INSERT INTO calendar_accounts (provider, email, auth_type, credentials, sync_direction) "
+                    "VALUES (?, ?, 'form', ?, ?)",
+                    (provider_key, result["account_name"], credentials, direction or "pull"),
+                ).lastrowid
+            db.commit()
+            mark_account_ok(db, account_id, synced=False)
+            account = db.execute("SELECT * FROM calendar_accounts WHERE id=?", (account_id,)).fetchone()
+            try:
+                refresh_calendar_list(db, provider, account, result["credentials"])
+            except ProviderError as exc:
+                db.rollback()
+                # The account is saved; its calendars are fetched again by the next sync
+                logger.warning("Fetching the calendars of %s failed: %s", result["account_name"], exc)
+        return jsonify({"account_id": account_id}), 201
+    finally:
+        db.close()
+
+
 # ---------------------------------------------------------------------------
 # Settings UI endpoints
 # ---------------------------------------------------------------------------
@@ -137,21 +215,29 @@ def callback(provider_key):
 def list_accounts():
     db = get_db()
     accounts = db.execute(
-        "SELECT id, provider, email, sync_direction, scopes, status, last_error, last_sync_at FROM calendar_accounts"
+        "SELECT id, provider, email, auth_type, sync_direction, scopes, status, last_error, last_sync_at "
+        "FROM calendar_accounts"
     ).fetchall()
     result = []
     for acc in accounts:
+        # synced_via: the account this same calendar is already synced through (one shared with both accounts),
+        # so it isn't synced twice; see _synced_elsewhere
         cals = db.execute(
             "SELECT sc.id, sc.calendar_id, sc.summary, sc.color, sc.sync_enabled, sc.access_role, sc.remote_missing, "
-            "sc.last_error, pc.profile_id "
+            "sc.last_error, pc.profile_id, "
+            "  (SELECT a2.email FROM synced_calendars sc2 JOIN calendar_accounts a2 ON a2.id = sc2.account_id "
+            "    WHERE sc2.calendar_id = sc.calendar_id AND a2.provider = ? AND sc2.account_id <> sc.account_id "
+            "      AND sc2.sync_enabled = 1 LIMIT 1) AS synced_via "
             "FROM synced_calendars sc LEFT JOIN profile_calendars pc ON pc.synced_calendar_id = sc.id "
             "WHERE sc.account_id=?",
-            (acc["id"],),
+            (acc["provider"], acc["id"]),
         ).fetchall()
         # status: 'ok' | 'error' | 'needs_reconnect'. last_sync_at: the last full sync that worked, SQLite UTC.
-        info = {k: acc[k] for k in ("id", "provider", "email", "sync_direction", "status", "last_error",
-                                    "last_sync_at")}
-        info["provider_label"] = get_provider(acc["provider"]).label or acc["provider"]
+        info = {k: acc[k] for k in ("id", "provider", "email", "auth_type", "sync_direction", "status",
+                                    "last_error", "last_sync_at")}
+        provider = get_provider(acc["provider"])
+        info["provider_label"] = provider.label or acc["provider"]
+        info["supports_write"] = provider.supports_write
         # Changes made here not sent yet: lost if the account is disconnected
         info["pending_changes"] = db.execute(
             "SELECT COUNT(*) FROM events WHERE account_id=? AND dirty=1", (acc["id"],)
@@ -165,8 +251,9 @@ def list_accounts():
 
 @calendar_bp.route("/api/calendar-accounts/providers")
 def list_providers():
-    """So the frontend can render one 'Connect' button per available provider."""
-    return jsonify(list(PROVIDERS.keys()))
+    """The providers that can be connected here, one 'Connect' button each:
+    [{"key", "label", "icon", "auth_type": "oauth" | "form", "supports_write", "fields": [form fields]}]."""
+    return jsonify(available_providers())
 
 
 def _remove_imported_events(db, account_id, remote_calendar_id):
@@ -186,6 +273,27 @@ def _remove_imported_events(db, account_id, remote_calendar_id):
 MISSING_MESSAGE = "This calendar is no longer in the account, so it can't be synced"
 
 
+def _synced_elsewhere(db, row_id):
+    """The email of another account the same calendar is already synced through, else None. A calendar shared
+    with two connected accounts is listed under both, with the same provider id; syncing it through both would show
+    every event twice."""
+    row = db.execute(
+        """SELECT a2.email FROM synced_calendars sc
+             JOIN calendar_accounts a ON a.id = sc.account_id
+             JOIN synced_calendars sc2 ON sc2.calendar_id = sc.calendar_id AND sc2.account_id <> sc.account_id
+             JOIN calendar_accounts a2 ON a2.id = sc2.account_id AND a2.provider = a.provider
+            WHERE sc.id = ? AND sc2.sync_enabled = 1 LIMIT 1""",
+        (row_id,),
+    ).fetchone()
+    return row["email"] if row else None
+
+
+def _switch(db, row_id, enabled):
+    # Switched back on: the next pull fetches every event, since nothing was pulled while it was off
+    db.execute("UPDATE synced_calendars SET sync_enabled=?, sync_cursor=CASE WHEN ? THEN NULL ELSE sync_cursor END "
+               "WHERE id=?", (int(enabled), int(enabled), row_id))
+
+
 def _set_enabled(row_id, enabled):
     """Switches a calendar on or off (None: the other way round). Returns the response."""
     db = get_db()
@@ -198,7 +306,11 @@ def _set_enabled(row_id, enabled):
             enabled = (not cal["sync_enabled"]) if enabled is None else enabled
             if enabled and cal["remote_missing"]:
                 return jsonify({"error": MISSING_MESSAGE}), 409
-            db.execute("UPDATE synced_calendars SET sync_enabled=? WHERE id=?", (int(enabled), row_id))
+            if enabled and (other := _synced_elsewhere(db, row_id)):
+                return jsonify({"error": f"This calendar is already synced through {other}. "
+                                         "Switch it off there first."}), 409
+            if bool(enabled) != bool(cal["sync_enabled"]):
+                _switch(db, row_id, enabled)
             db.commit()
         return jsonify({"ok": True, "enabled": enabled})
     finally:
@@ -243,14 +355,17 @@ def remove_missing_calendar(row_id):
 def disconnect_account(account_id):
     db = get_db()
     account = db.execute(
-        "SELECT provider, refresh_token FROM calendar_accounts WHERE id=?", (account_id,)
+        "SELECT provider, auth_type, refresh_token, credentials FROM calendar_accounts WHERE id=?", (account_id,)
     ).fetchone()
 
     revoked = False
     if account:
         provider = get_provider(account["provider"])
         try:
-            revoked = provider.revoke_access(decrypt_token(account["refresh_token"]))
+            if account["auth_type"] == "form":
+                revoked = provider.revoke_access(json.loads(decrypt_token(account["credentials"])))
+            else:
+                revoked = provider.revoke_access(decrypt_token(account["refresh_token"]))
         except Exception:
             revoked = False  # local delete still proceeds below either way
 
@@ -291,6 +406,10 @@ def set_sync_direction(account_id):
 
     db = get_db()
     db.execute("UPDATE calendar_accounts SET sync_direction=? WHERE id=?", (direction, account_id))
+    if direction == "pull":
+        # Nothing is pushed any more, so "changes couldn't be sent" no longer applies. What is still queued is
+        # reported in the response (unsynced_changes) and goes out if two-way is switched back on.
+        remove_notification(db, f"push-failing:{account_id}")
     db.commit()
     # Edits and deletes of events already at the provider that could not be pushed: they stay queued
     # and only go out if the account is switched back to two-way
@@ -335,14 +454,19 @@ def select_calendars(account_id):
     try:
         with sync_lock():
             rows = db.execute(
-                "SELECT id, remote_missing FROM synced_calendars WHERE account_id=?", (account_id,)
+                "SELECT id, remote_missing, sync_enabled FROM synced_calendars WHERE account_id=?", (account_id,)
             ).fetchall()
-            kept = 0
+            kept = duplicates = 0
             for row in rows:
                 enabled = row["id"] in keep_ids and not row["remote_missing"]
-                db.execute("UPDATE synced_calendars SET sync_enabled=? WHERE id=?", (int(enabled), row["id"]))
+                if enabled and _synced_elsewhere(db, row["id"]):
+                    enabled = False  # already synced through another account
+                    duplicates += 1
+                if bool(enabled) != bool(row["sync_enabled"]):
+                    _switch(db, row["id"], enabled)
                 kept += enabled
             db.commit()
-        return jsonify({"ok": True, "kept": kept, "switched_off": len(rows) - kept})
+        # duplicates: chosen, but left off because another account already syncs them
+        return jsonify({"ok": True, "kept": kept, "switched_off": len(rows) - kept, "duplicates": duplicates})
     finally:
         db.close()

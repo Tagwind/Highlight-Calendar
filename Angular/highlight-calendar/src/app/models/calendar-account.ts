@@ -13,6 +13,8 @@ export interface SyncedCalendar {
   remote_missing?: boolean | number;
   /** Why its events couldn't be fetched last time; null when they could. */
   last_error?: string | null;
+  /** The other account this same calendar is synced through (it is shared with both); null if none. */
+  synced_via?: string | null;
 }
 
 /**
@@ -21,10 +23,35 @@ export interface SyncedCalendar {
  */
 export type AccountStatus = 'ok' | 'error' | 'needs_reconnect';
 
+/** A form field a provider asks for when connecting (auth_type 'form'). */
+export interface ProviderField {
+  name: string;
+  label: string;
+  type: 'text' | 'password' | 'url';
+  help?: string;
+}
+
+/** A calendar service that can be connected here. Mirrors GET /api/calendar-accounts/providers. */
+export interface CalendarProviderInfo {
+  key: string;
+  label: string;
+  /** Icon name; '' for none. */
+  icon: string;
+  /** 'oauth': signs in at the provider's own page. 'form': the wizard asks for `fields`. */
+  auth_type: 'oauth' | 'form';
+  /** False for read-only providers: only one-way sync is offered. */
+  supports_write: boolean;
+  fields: ProviderField[];
+}
+
 export interface CalendarAccount {
   id: number;
   provider: string;
+  /** The account's name: an email address for most providers. */
   email: string;
+  auth_type?: 'oauth' | 'form';
+  /** False when the provider is read-only, so two-way sync isn't possible. */
+  supports_write?: boolean;
   sync_direction: 'pull' | 'two_way';
   /** False when the account was connected without edit permission; null when not known yet. */
   can_write: boolean | null;

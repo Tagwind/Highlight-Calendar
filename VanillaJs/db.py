@@ -507,6 +507,45 @@ def _v5_checks(db):
     db.execute("CREATE INDEX idx_tasks_profile ON tasks(profile_id)")
 
 
+def _v6_provider_auth(db):
+    """Accounts that don't sign in with OAuth (a CalDAV server with a username and app password, a calendar
+    subscription link): auth_type says which kind an account is, and `credentials` holds what a form-based one
+    signed in with (encrypted JSON, like the tokens). The OAuth columns become optional, required only for OAuth.
+    `email` stays the account's name as shown, which for a non-OAuth account need not be an email address.
+
+    Calendars get what incremental pulls need: sync_cursor, the provider's marker for "changes since the last
+    pull" (see CalendarProvider.list_changes), and full_pull_at, when every event was last fetched."""
+    db.execute(
+        """CREATE TABLE calendar_accounts_new (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               provider TEXT NOT NULL,
+               email TEXT NOT NULL,
+               auth_type TEXT NOT NULL DEFAULT 'oauth' CHECK (auth_type IN ('oauth', 'form')),
+               access_token TEXT,
+               refresh_token TEXT,
+               expiry TEXT,
+               credentials TEXT,
+               sync_direction TEXT NOT NULL DEFAULT 'pull' CHECK (sync_direction IN ('pull', 'two_way')),
+               scopes TEXT,
+               status TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'error', 'needs_reconnect')),
+               last_error TEXT,
+               failing_since TEXT,
+               last_sync_at TEXT,
+               calendars_checked_at TEXT,
+               UNIQUE(provider, email),
+               CHECK (auth_type <> 'oauth'
+                      OR (access_token IS NOT NULL AND refresh_token IS NOT NULL AND expiry IS NOT NULL)),
+               CHECK (auth_type <> 'form' OR credentials IS NOT NULL)
+           )"""
+    )
+    columns = ", ".join(name for name in _columns(db, "calendar_accounts"))
+    db.execute(f"INSERT INTO calendar_accounts_new ({columns}) SELECT {columns} FROM calendar_accounts")
+    db.execute("DROP TABLE calendar_accounts")
+    db.execute("ALTER TABLE calendar_accounts_new RENAME TO calendar_accounts")
+    _add_column(db, "synced_calendars", "sync_cursor", "TEXT")
+    _add_column(db, "synced_calendars", "full_pull_at", "TEXT")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -524,6 +563,7 @@ MIGRATIONS = (
     (_v3_series_links, False),
     (_v4_utc_times, False),
     (_v5_checks, True),
+    (_v6_provider_auth, True),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).
