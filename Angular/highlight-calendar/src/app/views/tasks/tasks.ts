@@ -10,9 +10,20 @@ import {
   viewChild,
 } from '@angular/core';
 import { FloatingActionButton } from '../../base-components';
-import { TaskCard, TaskFormDialog } from '../../complex';
+import { TaskCard, TaskCardOwner, TaskFormDialog } from '../../complex';
 import { TaskItem } from '../../models';
 import { AppSettingsService, ProfileService, TaskProfileFilter, TaskService } from '../../services';
+
+/** The up for grabs list's place in the saved order of lists. No profile has this id. */
+const GRABS_ID = 0;
+
+/** One list on the screen: a profile's, or the shared up for grabs list. */
+interface BoardItem {
+  /** The profile's id, or GRABS_ID. Also what is saved in the order. */
+  id: number;
+  owner: TaskCardOwner;
+  grabs: boolean;
+}
 
 /** How long the name is pressed before the lists can be moved. */
 const LONG_PRESS_MS = 550;
@@ -50,29 +61,38 @@ export class Tasks {
 
   private readonly boardById = computed(() => new Map(this.boards.value().map((b) => [b.profile_id, b])));
 
-  /** Every profile in the saved order. Ones not in it yet (new profiles) go after, in their usual order. */
-  private readonly everyone = computed(() => {
-    const rank = new Map(this.appSettings.taskBoardOrder().map((id, index) => [id, index]));
-    return [...this.profiles()].sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
-  });
-
-  /** The profiles that have a list: all of them in order, except the ones turned off in the header's Filter. */
-  protected readonly ordered = computed(() =>
-    this.appSettings.taskSettingsLoaded() ? this.everyone().filter((p) => this.filter.isVisible(p.id)) : [],
-  );
-  /** The saved order and hidden profiles are known, so the lists can be drawn. */
-  protected readonly ready = this.appSettings.taskSettingsLoaded;
-
-  /** The shared up for grabs list is turned on in Settings. */
-  protected readonly grabsOn = this.appSettings.upForGrabs;
-
-  /** The up for grabs list drawn as a card: no profile, so it has a name and a neutral color. */
-  protected readonly grabsOwner = computed(() => ({
-    id: -1,
+  /** The shared up for grabs list drawn as a card: no profile, so it has a name and a neutral color. */
+  private readonly grabsOwner = computed<TaskCardOwner>(() => ({
+    id: GRABS_ID,
     name: this.appSettings.upForGrabsName(),
     color: 'var(--accent)',
     icon: null,
   }));
+
+  /**
+   * Every list in the saved order: the profiles' and the up for grabs list. Ones not in the order yet (new profiles,
+   * or up for grabs before it was ever moved) go after, profiles first.
+   */
+  private readonly everyone = computed<BoardItem[]>(() => {
+    const items: BoardItem[] = [
+      ...this.profiles().map((p) => ({ id: p.id, owner: p, grabs: false })),
+      { id: GRABS_ID, owner: this.grabsOwner(), grabs: true },
+    ];
+    const rank = new Map(this.appSettings.taskBoardOrder().map((id, index) => [id, index]));
+    return items.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
+  });
+
+  /** A list is on the screen unless it is a profile turned off in the header's Filter, or up for grabs while off. */
+  private isShown(item: BoardItem): boolean {
+    return item.grabs ? this.appSettings.upForGrabs() : this.filter.isVisible(item.id);
+  }
+
+  /** The lists on the screen, in order. */
+  protected readonly ordered = computed(() =>
+    this.appSettings.taskSettingsLoaded() ? this.everyone().filter((item) => this.isShown(item)) : [],
+  );
+  /** The saved order and hidden profiles are known, so the lists can be drawn. */
+  protected readonly ready = this.appSettings.taskSettingsLoaded;
 
   protected boardFor(profileId: number | null) {
     return this.boardById().get(profileId) ?? null;
@@ -217,7 +237,7 @@ export class Tasks {
     const board = this.boardEl().nativeElement;
     const gap = parseFloat(getComputedStyle(board).columnGap) || 0;
     this.slotWidth.set(card.getBoundingClientRect().width + gap);
-    this.dragFrom.set(this.ordered().findIndex((p) => p.id === id));
+    this.dragFrom.set(this.ordered().findIndex((item) => item.id === id));
     this.dragX.set(0);
     this.settling.set(false);
     this.dragId.set(id);
@@ -274,12 +294,13 @@ export class Tasks {
     // Switch the slide animations off while the lists change places, or they would slide a second time
     this.instant.set(true);
     if (to !== from) {
-      const shown = this.ordered().map((p) => p.id);
+      const shown = this.ordered().map((item) => item.id);
       const [moved] = shown.splice(from, 1);
       shown.splice(to, 0, moved);
-      // Hidden profiles keep their own places in the saved order; the shown ones fill the rest in the new order
-      const ids = this.everyone().map((p) => p.id);
-      const slots = ids.flatMap((id, index) => (this.filter.isVisible(id) ? [index] : []));
+      // Lists that are not on the screen keep their own places in the saved order; the shown ones fill the rest
+      const all = this.everyone();
+      const ids = all.map((item) => item.id);
+      const slots = all.flatMap((item, index) => (this.isShown(item) ? [index] : []));
       slots.forEach((slot, k) => (ids[slot] = shown[k]));
       this.appSettings.setTaskBoardOrder(ids);
     }

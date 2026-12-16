@@ -12,15 +12,16 @@
   [class.board--reordering]="reordering()"
   [class.board--instant]="instant()"
 >
-  @for (p of ordered(); track p.id; let i = $index) {
+  @for (item of ordered(); track item.id; let i = $index) {
     <hl-task-card
       class="board__card"
-      [class.board__card--dragging]="dragId() === p.id"
-      [class.board__card--settling]="settling() && dragId() === p.id"
-      [attr.data-profile-id]="p.id"
-      [style.transform]="shift(i, p.id)"
-      [profile]="p"
-      [board]="boardFor(p.id)"
+      [class.board__card--dragging]="dragId() === item.id"
+      [class.board__card--settling]="settling() && dragId() === item.id"
+      [attr.data-profile-id]="item.id"
+      [style.transform]="shift(i, item.id)"
+      [profile]="item.owner"
+      [board]="boardFor(item.grabs ? null : item.id)"
+      [grabs]="item.grabs"
       [reordering]="reordering()"
       (edit)="editTask($event)"
     />
@@ -34,16 +35,6 @@
         }
       </p>
     }
-  }
-  @if (grabsOn() && ready()) {
-    <hl-task-card
-      class="board__card board__card--fixed"
-      [profile]="grabsOwner()"
-      [board]="boardFor(null)"
-      [grabs]="true"
-      [reordering]="reordering()"
-      (edit)="editTask($event)"
-    />
   }
 </section>
 
