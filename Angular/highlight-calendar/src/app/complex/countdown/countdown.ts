@@ -1,15 +1,11 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { CountdownService } from '../../services/countdown.service';
 import { CountdownItem, countdownItems, remainingText } from '../../utils/countdown';
-import { sameDay } from '../../utils/date-utils';
-
-const SEEN_KEY = 'hl-countdown-seen';
 
 /**
  * The countdown in the header: counts down to events that have a countdown and cycles through them when there are
- * several. When the day of an event arrives it shows the <hl-today-popup> (once per event) and leaves a notification
- * that opens it again until the day ends. An event drops out of the header as soon as it ends.
+ * several. An event drops out of the header as soon as it ends. (The "Today is the day!" pop-up is CountdownService's.)
  *   <hl-countdown />
  */
 @Component({
@@ -59,39 +55,5 @@ export class Countdown {
       const timer = setInterval(() => this.position.update((p) => p + 1), seconds * 1000);
       onCleanup(() => clearInterval(timer));
     });
-
-    // The day of an event: say so, once. Checked on every tick, so it also fires when midnight passes.
-    effect(() => {
-      const now = this.now();
-      const items = this.items();
-      untracked(() => {
-        if (this.service.todayOpen()) return;
-        const seen = this.readSeen();
-        const today = items.filter((i) => sameDay(i.start, now) && !seen[i.key]);
-        if (!today.length) return;
-        today.forEach((i) => (seen[i.key] = now.toDateString()));
-        this.writeSeen(seen, now);
-        this.service.announceToday(today, now);
-      });
-    });
-  }
-
-  private readSeen(): Record<string, string> {
-    try {
-      return JSON.parse(localStorage.getItem(SEEN_KEY) ?? '{}');
-    } catch {
-      return {}; // storage blocked or damaged: at worst the pop-up shows again
-    }
-  }
-
-  /** Remembers which events were announced, dropping the ones announced more than a week ago. */
-  private writeSeen(seen: Record<string, string>, now: Date) {
-    const weekAgo = now.getTime() - 7 * 86_400_000;
-    const kept = Object.fromEntries(Object.entries(seen).filter(([, day]) => new Date(day).getTime() > weekAgo));
-    try {
-      localStorage.setItem(SEEN_KEY, JSON.stringify(kept));
-    } catch {
-      /* private mode or full: not worth failing over */
-    }
   }
 }

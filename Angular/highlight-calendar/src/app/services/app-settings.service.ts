@@ -16,8 +16,13 @@ interface TimeSettings {
 export type CountdownCycleSeconds = 0 | 5 | 10 | 30 | 60;
 export const COUNTDOWN_CYCLE_SECONDS: readonly CountdownCycleSeconds[] = [0, 5, 10, 30, 60];
 
+/** The earliest time of day the "Today is the day!" pop-up appears, as HH:MM. */
+export const DEFAULT_POPUP_TIME = '06:30';
+const POPUP_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 interface CountdownSettings {
   cycle_seconds: CountdownCycleSeconds;
+  popup_time: string;
 }
 
 /** What happens to a task on the task screen once it is completed. */
@@ -74,6 +79,10 @@ export class AppSettingsService {
   readonly weatherSaveError = signal<string | null>(null);
 
   readonly countdownCycleSeconds = signal<CountdownCycleSeconds>(10);
+  /** The earliest time of day (HH:MM) the "Today is the day!" pop-up appears, so it doesn't go off overnight. */
+  readonly countdownPopupTime = signal(DEFAULT_POPUP_TIME);
+  /** The countdown settings have come back from the server (or it couldn't be reached). */
+  readonly countdownSettingsLoaded = signal(false);
   readonly countdownSaveError = signal<string | null>(null);
 
   /** hide: a completed task goes. keep: it stays in the list, shown as done. list: it moves to a completed list. */
@@ -160,6 +169,15 @@ export class AppSettingsService {
     this.edited.add('countdown_cycle_seconds');
     this.countdownCycleSeconds.set(seconds);
     this.pendingCountdown.cycle_seconds = seconds;
+    this.debounce('countdown', () => this.saveCountdown());
+  }
+
+  /** Pass HH:MM. */
+  setCountdownPopupTime(time: string) {
+    if (!POPUP_TIME.test(time)) return;
+    this.edited.add('countdown_popup_time');
+    this.countdownPopupTime.set(time);
+    this.pendingCountdown.popup_time = time;
     this.debounce('countdown', () => this.saveCountdown());
   }
 
@@ -325,8 +343,13 @@ export class AppSettingsService {
       if (!this.edited.has('countdown_cycle_seconds') && COUNTDOWN_CYCLE_SECONDS.includes(saved.cycle_seconds)) {
         this.countdownCycleSeconds.set(saved.cycle_seconds);
       }
+      if (!this.edited.has('countdown_popup_time') && POPUP_TIME.test(saved.popup_time ?? '')) {
+        this.countdownPopupTime.set(saved.popup_time);
+      }
     } catch {
-      // Backend unreachable: keep the default
+      // Backend unreachable: keep the defaults
+    } finally {
+      this.countdownSettingsLoaded.set(true);
     }
   }
 

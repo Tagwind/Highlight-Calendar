@@ -7,7 +7,8 @@ const POPUP_MS = 30_000; // the popup closes itself, so a wall-mounted display i
 
 /**
  * The "Today is the day!" pop-up. It sits at the app level so it can be opened from any screen, e.g. from its
- * notification. Opened with CountdownService.showToday().
+ * notification. Opened with CountdownService.showToday(). If nobody closes it, it closes itself after POPUP_MS and
+ * leaves a notification behind.
  *   <hl-today-popup />
  */
 @Component({
@@ -24,7 +25,7 @@ export class TodayPopup {
   constructor() {
     effect((onCleanup) => {
       if (!this.service.todayOpen()) return;
-      const timer = setTimeout(() => this.service.todayOpen.set(false), POPUP_MS);
+      const timer = setTimeout(() => this.service.closedUnseen(), POPUP_MS);
       onCleanup(() => clearTimeout(timer));
     });
   }

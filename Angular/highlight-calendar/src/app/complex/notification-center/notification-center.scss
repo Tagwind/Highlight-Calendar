@@ -9,7 +9,7 @@
 
 .item {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch; /* the dismiss button runs the full height of the notification */
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -62,10 +62,16 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* The whole strip on the right is the button, with the × in its middle */
   &__dismiss {
     flex: none;
-    padding: 0.4rem 0.65rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    padding: 0;
     border: 0;
+    border-left: 1px solid var(--border-subtle);
     background: none;
     color: var(--text-secondary);
     font-size: 1.35rem;
@@ -74,6 +80,7 @@
 
     &:hover {
       color: var(--text-primary);
+      background: color-mix(in srgb, var(--text-primary) 6%, transparent);
     }
     &:focus-visible {
       outline: 2px solid var(--accent);

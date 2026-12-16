@@ -3,7 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Theme, ThemeService } from '../../services/theme.service';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { Profiles } from './profiles/profiles';
-import { DropDown, DropDownOption, TextInput, Toggle } from '../../base-components';
+import { DatePicker, DatePickerValue, DropDown, DropDownOption, TextInput, Toggle } from '../../base-components';
 import { deviceTimeZone, TIME_ZONE_SEARCH_NAMES, timeZoneList } from '../../utils/time-utils';
 import { locationKey, locationLabel, WeatherLocation } from '../../models/weather';
 import { WeatherService } from '../../services/weather.service';
@@ -43,7 +43,7 @@ function toCityOption(city: WeatherLocation): DropDownOption {
 
 @Component({
   selector: 'hl-settings',
-  imports: [CalendarAccountsPanel, DropDown, Profiles, TextInput, Toggle],
+  imports: [CalendarAccountsPanel, DatePicker, DropDown, Profiles, TextInput, Toggle],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })
@@ -199,6 +199,18 @@ export class Settings {
     const seconds = typeof value === 'string' ? Number(value) : NaN;
     const match = COUNTDOWN_CYCLE_SECONDS.find((n) => n === seconds);
     if (match !== undefined) this.appSettings.setCountdownCycleSeconds(match);
+  }
+
+  /** The pop-up time as the time picker wants it: a Date on any day, at that time. */
+  protected readonly popupTimePicked = computed(() => {
+    const [hours, minutes] = this.appSettings.countdownPopupTime().split(':').map(Number);
+    return new Date(2000, 0, 1, hours, minutes);
+  });
+
+  protected onPopupTime(value: DatePickerValue) {
+    if (!(value instanceof Date)) return; // cleared: keep the time it had
+    const pad = (n: number) => String(n).padStart(2, '0');
+    this.appSettings.setCountdownPopupTime(`${pad(value.getHours())}:${pad(value.getMinutes())}`);
   }
 
   protected onCompletedTasks(value: string | string[] | null) {

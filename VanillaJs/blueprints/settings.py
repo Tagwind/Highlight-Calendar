@@ -1,4 +1,5 @@
 import json
+import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import Blueprint, jsonify, request
@@ -235,19 +236,28 @@ def update_weather_settings():
 # event up is shown.
 COUNTDOWN_CYCLE_SECONDS = (0, 5, 10, 30, 60)
 DEFAULT_COUNTDOWN_CYCLE_SECONDS = 10
+# The earliest time of day the "Today is the day!" pop-up appears, as HH:MM, so it doesn't go off overnight.
+DEFAULT_POPUP_TIME = "06:30"
+POPUP_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 def _read_countdown_settings(db):
-    row = db.execute(
-        "SELECT value FROM app_settings WHERE key='countdown_cycle_seconds'"
-    ).fetchone()
+    rows = {
+        r["key"]: r["value"]
+        for r in db.execute(
+            "SELECT key, value FROM app_settings WHERE key IN ('countdown_cycle_seconds', 'countdown_popup_time')"
+        )
+    }
     try:
-        seconds = int(row["value"]) if row else DEFAULT_COUNTDOWN_CYCLE_SECONDS
+        seconds = int(rows.get("countdown_cycle_seconds", DEFAULT_COUNTDOWN_CYCLE_SECONDS))
     except (TypeError, ValueError):
         seconds = DEFAULT_COUNTDOWN_CYCLE_SECONDS
     if seconds not in COUNTDOWN_CYCLE_SECONDS:
         seconds = DEFAULT_COUNTDOWN_CYCLE_SECONDS
-    return {"cycle_seconds": seconds}
+    popup_time = rows.get("countdown_popup_time", DEFAULT_POPUP_TIME)
+    if not POPUP_TIME.match(popup_time):
+        popup_time = DEFAULT_POPUP_TIME
+    return {"cycle_seconds": seconds, "popup_time": popup_time}
 
 
 @settings_bp.route("/api/settings/countdown")
@@ -269,6 +279,12 @@ def update_countdown_settings():
             options = ", ".join(str(n) for n in COUNTDOWN_CYCLE_SECONDS)
             return jsonify({"error": f"cycle_seconds must be one of {options}"}), 400
         changes["countdown_cycle_seconds"] = str(seconds)
+
+    if "popup_time" in data:
+        popup_time = data["popup_time"]
+        if not isinstance(popup_time, str) or not POPUP_TIME.match(popup_time):
+            return jsonify({"error": "popup_time must be a time of day as HH:MM"}), 400
+        changes["countdown_popup_time"] = popup_time
 
     db = get_db()
     for key, value in changes.items():
