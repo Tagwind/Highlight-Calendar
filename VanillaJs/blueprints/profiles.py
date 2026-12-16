@@ -266,15 +266,9 @@ def update_profile(profile_id):
 def delete_profile(profile_id):
     """Removes the profile, its calendar links and its settings (all via ON DELETE CASCADE).
     Events keep their calendar's own color again, because the profile color is applied at read time.
-    Repeating events list their profiles as JSON, which no foreign key reaches, so the profile is taken off them
-    here; their future occurrences are then made for whoever is left."""
+    It is taken off repeating events the same way, so their future occurrences are made for whoever is left."""
     db = get_db()
     try:
-        for series in db.execute("SELECT id, profile_ids FROM event_series").fetchall():
-            ids = json.loads(series["profile_ids"])
-            if profile_id in ids:
-                db.execute("UPDATE event_series SET profile_ids=? WHERE id=?",
-                           (json.dumps([i for i in ids if i != profile_id]), series["id"]))
         deleted = db.execute("DELETE FROM profiles WHERE id=?", (profile_id,)).rowcount
         db.commit()
         return jsonify({"ok": True}) if deleted else _error("Profile not found", 404)

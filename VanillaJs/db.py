@@ -2,8 +2,11 @@
 Shared SQLite connection helper and schema.
 """
 
+import json
+import logging
 import os
 import sqlite3
+from datetime import datetime
 
 # Next to this file unless CALENDAR_DB_PATH says otherwise, so starting the app from another folder (a systemd unit,
 # a different shell) never makes a new, empty database.
@@ -11,6 +14,11 @@ DB_PATH = os.environ.get("CALENDAR_DB_PATH") or os.path.join(os.path.dirname(os.
 # How long a connection waits for another one to finish writing before giving up with "database is locked".
 # The scheduler, background pushes and requests all write, so this has to be more than a moment.
 BUSY_TIMEOUT_SECONDS = 15
+
+logger = logging.getLogger(__name__)
+
+# The schema as it stood when versioned migrations began: migration 1 (_v1_baseline) creates it. Don't change it;
+# add a migration at the end of MIGRATIONS instead.
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS calendar_accounts (
@@ -217,35 +225,65 @@ def get_db():
     return conn
 
 
+def schema_version(db):
+    """The number of the last migration this database has had (0 = none: new, or from before migrations)."""
+    return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def _columns(db, table):
+    # table_xinfo, not table_info: it also lists generated columns
+    return {row["name"]: row for row in db.execute(f"PRAGMA table_xinfo({table})")}
+
+
 def _add_column(db, table, column, ddl):
-    cols = [row["name"] for row in db.execute(f"PRAGMA table_info({table})")]
-    if column not in cols:
+    if column not in _columns(db, table):
         db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
+def _statements(script):
+    """The SQL statements in a script, one by one."""
+    statement = ""
+    for line in script.splitlines(keepends=True):
+        statement += line
+        if sqlite3.complete_statement(statement):
+            yield statement.strip()
+            statement = ""
+
+
+def _json_list(text):
+    try:
+        value = json.loads(text or "[]")
+    except ValueError:
+        return []
+    return value if isinstance(value, list) else []
+
+
+# ---------------------------------------------------------------------------
+# Migrations
+#
+# Each one moves the database up one version (PRAGMA user_version), inside a transaction, so it is done fully or
+# not at all. To change the schema, add a function at the end of MIGRATIONS; never edit one that has been released,
+# since databases out there have already had it. SCHEMA above is the starting point (version 1) and stays frozen.
+# ---------------------------------------------------------------------------
+
 def _drop_shared_tasks(db):
     """Tasks used to be one row shared by several profiles (task_profiles). They are one row per profile now, and
-    the few test tasks made that way are simply wiped, along with their stars."""
-    cols = [row["name"] for row in db.execute("PRAGMA table_info(tasks)")]
+    the few test tasks made that way are wiped, along with their stars (the backup taken first still has them)."""
+    cols = _columns(db, "tasks")
     if cols and "group_id" not in cols:
         for table in ("star_ledger", "task_completions", "task_profiles", "tasks"):
             db.execute(f"DROP TABLE IF EXISTS {table}")
-        db.commit()
 
 
 def _migrate_tasks(db):
     """Tasks made before the up for grabs list: a task could not be without a profile, and a completion did not
     record who did it. Existing tasks and completions are kept."""
-    task_cols = {row["name"]: row for row in db.execute("PRAGMA table_info(tasks)")}
+    task_cols = _columns(db, "tasks")
     if task_cols and task_cols["profile_id"]["notnull"]:
-        # SQLite can't loosen a column, so the table is rebuilt. Foreign keys are switched off meanwhile, or
-        # dropping the old table would delete every completion that points at it.
-        db.commit()
-        db.execute("PRAGMA foreign_keys=OFF")
-        db.executescript(
-            """
-            BEGIN;
-            CREATE TABLE tasks_new (
+        # SQLite can't loosen a column, so the table is rebuilt (foreign keys are off during this migration, or
+        # dropping the old table would delete every completion that points at it)
+        db.execute(
+            """CREATE TABLE tasks_new (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 group_id TEXT NOT NULL,
                 profile_id INTEGER REFERENCES profiles(id) ON DELETE CASCADE,
@@ -258,37 +296,31 @@ def _migrate_tasks(db):
                 stars INTEGER NOT NULL DEFAULT 0,
                 recurrence TEXT,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
-            INSERT INTO tasks_new
-                SELECT id, group_id, profile_id, title, emoji, kind, bucket, start_date, start_time, stars,
-                       recurrence, created_at
-                FROM tasks;
-            DROP TABLE tasks;
-            ALTER TABLE tasks_new RENAME TO tasks;
-            COMMIT;
-            """
+            )"""
         )
-        db.execute("PRAGMA foreign_keys=ON")
-    completion_cols = [row["name"] for row in db.execute("PRAGMA table_info(task_completions)")]
+        db.execute(
+            """INSERT INTO tasks_new
+               SELECT id, group_id, profile_id, title, emoji, kind, bucket, start_date, start_time, stars,
+                      recurrence, created_at
+               FROM tasks"""
+        )
+        db.execute("DROP TABLE tasks")
+        db.execute("ALTER TABLE tasks_new RENAME TO tasks")
+    completion_cols = _columns(db, "task_completions")
     if completion_cols and "completed_by" not in completion_cols:
         db.execute(
             "ALTER TABLE task_completions ADD COLUMN completed_by INTEGER REFERENCES profiles(id) ON DELETE SET NULL"
         )
-        db.commit()
 
 
-def init_db():
-    db = get_db()
-    # Write-ahead logging: readers never wait for a writer and a writer never waits for readers, so the background
-    # sync doesn't stall page loads. It is saved in the file, so this only changes something the first time.
-    # Back up with sqlite3's .backup (or copy calendar.db together with its -wal file), not calendar.db alone.
-    db.execute("PRAGMA journal_mode = WAL")
+def _v1_baseline(db):
+    """Brings a database of any shape from before versioned migrations (or an empty one) to SCHEMA."""
     _drop_shared_tasks(db)
     _migrate_tasks(db)
-    db.executescript(SCHEMA)
-
-    # Migrations: CREATE TABLE IF NOT EXISTS won't add columns to tables that
-    # already exist, so add anything newer than the oldest install explicitly.
+    for statement in _statements(SCHEMA):  # not executescript: it would commit the migration's transaction
+        db.execute(statement)
+    # CREATE TABLE IF NOT EXISTS won't add columns to tables that already exist, so add anything newer than the
+    # oldest install explicitly
     _add_column(db, "profiles", "is_multiple", "INTEGER NOT NULL DEFAULT 0")
     _add_column(db, "calendar_accounts", "sync_direction", "TEXT NOT NULL DEFAULT 'pull'")
     _add_column(db, "calendar_accounts", "scopes", "TEXT")
@@ -309,18 +341,276 @@ def init_db():
     _add_column(db, "events", "sync_error", "TEXT")
     _add_column(db, "events", "group_id", "TEXT")
     _add_column(db, "events", "series_id", "TEXT")
-    _add_column(db, "events", "occurrence", "TEXT")
+    _add_column(db, "events", "occurrence", "TEXT")  # the occurrence's original local start, kept if it is moved
     _add_column(db, "events", "countdown", "INTEGER NOT NULL DEFAULT 0")  # shown in the header's countdown
     _add_column(db, "tasks", "list", "TEXT")  # 'honey_do' for the honey do list
     _add_column(db, "tasks", "season", "TEXT")  # the season a honey do chore comes back in
-    _add_column(db, "event_series", "countdown", "INTEGER NOT NULL DEFAULT 0")  # the occurrence's original local start, kept if it is moved
-    # Created after the migration so it works on old databases too.
+    _add_column(db, "event_series", "countdown", "INTEGER NOT NULL DEFAULT 0")
     db.execute("CREATE INDEX IF NOT EXISTS idx_events_group ON events(group_id) WHERE group_id IS NOT NULL")
     db.execute("CREATE INDEX IF NOT EXISTS idx_events_dirty ON events(account_id) WHERE dirty = 1")
     db.execute("CREATE INDEX IF NOT EXISTS idx_events_series ON events(series_id) WHERE series_id IS NOT NULL")
+    db.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES ('auto_sync_enabled', '1')")
 
+
+def _v2_event_calendar_link(db):
+    """events.synced_calendar_id: the calendar a synced event is on, as a real foreign key. Removing a calendar
+    then removes its events with it, and queries join on one indexed id instead of (account, provider's id).
+
+    Triggers keep it filled in from (account_id, remote_calendar_id), which the code sets as before, so no
+    insert or update can forget it. A calendar added later picks up events already stored for it."""
+    _add_column(db, "events", "synced_calendar_id", "INTEGER REFERENCES synced_calendars(id) ON DELETE CASCADE")
     db.execute(
-        "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('auto_sync_enabled', '1')"
+        """UPDATE events SET synced_calendar_id =
+               (SELECT sc.id FROM synced_calendars sc
+                 WHERE sc.account_id = events.account_id AND sc.calendar_id = events.remote_calendar_id)
+           WHERE account_id IS NOT NULL"""
     )
+    db.execute("CREATE INDEX idx_events_calendar ON events(synced_calendar_id) WHERE synced_calendar_id IS NOT NULL")
+    link = """UPDATE events SET synced_calendar_id =
+                  (SELECT sc.id FROM synced_calendars sc
+                    WHERE sc.account_id = NEW.account_id AND sc.calendar_id = NEW.remote_calendar_id)
+              WHERE id = NEW.id;"""
+    db.execute(f"CREATE TRIGGER events_calendar_on_insert AFTER INSERT ON events BEGIN {link} END")
+    db.execute(
+        f"CREATE TRIGGER events_calendar_on_move AFTER UPDATE OF account_id, remote_calendar_id ON events "
+        f"BEGIN {link} END"
+    )
+    db.execute(
+        """CREATE TRIGGER synced_calendars_link_events AFTER INSERT ON synced_calendars BEGIN
+               UPDATE events SET synced_calendar_id = NEW.id
+                WHERE account_id = NEW.account_id AND remote_calendar_id = NEW.calendar_id;
+           END"""
+    )
+
+
+def _v3_series_links(db):
+    """A repeating event's calendars and profiles move from JSON lists to tables with foreign keys, so deleting a
+    calendar or a profile takes it off every series by itself."""
+    db.execute(
+        """CREATE TABLE event_series_calendars (
+               series_id TEXT NOT NULL REFERENCES event_series(id) ON DELETE CASCADE,
+               synced_calendar_id INTEGER NOT NULL REFERENCES synced_calendars(id) ON DELETE CASCADE,
+               position INTEGER NOT NULL DEFAULT 0,
+               PRIMARY KEY (series_id, synced_calendar_id)
+           )"""
+    )
+    db.execute("CREATE INDEX idx_series_calendars_calendar ON event_series_calendars(synced_calendar_id)")
+    db.execute(
+        """CREATE TABLE event_series_profiles (
+               series_id TEXT NOT NULL REFERENCES event_series(id) ON DELETE CASCADE,
+               profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+               position INTEGER NOT NULL DEFAULT 0,
+               PRIMARY KEY (series_id, profile_id)
+           )"""
+    )
+    db.execute("CREATE INDEX idx_series_profiles_profile ON event_series_profiles(profile_id)")
+    # Whether the series was made for calendars. It stays 1 when they have all been removed since, so the series
+    # stops instead of quietly carrying on as local events.
+    _add_column(db, "event_series", "uses_calendars", "INTEGER NOT NULL DEFAULT 0")
+
+    for series in db.execute("SELECT id, calendar_ids, profile_ids FROM event_series").fetchall():
+        calendars = _json_list(series["calendar_ids"])
+        db.execute("UPDATE event_series SET uses_calendars=? WHERE id=?", (int(bool(calendars)), series["id"]))
+        for position, cid in enumerate(calendars):
+            db.execute(
+                """INSERT OR IGNORE INTO event_series_calendars (series_id, synced_calendar_id, position)
+                   SELECT ?, id, ? FROM synced_calendars WHERE id=?""",
+                (series["id"], position, cid),
+            )
+        for position, pid in enumerate(_json_list(series["profile_ids"])):
+            db.execute(
+                """INSERT OR IGNORE INTO event_series_profiles (series_id, profile_id, position)
+                   SELECT ?, id, ? FROM profiles WHERE id=?""",
+                (series["id"], position, pid),
+            )
+    # Older SQLite (before 3.35, e.g. Raspberry Pi OS Bullseye) can't drop a column. The JSON columns are then just
+    # left behind: nothing reads them, and they have defaults, so inserts don't need them.
+    if sqlite3.sqlite_version_info >= (3, 35, 0):
+        db.execute("ALTER TABLE event_series DROP COLUMN calendar_ids")
+        db.execute("ALTER TABLE event_series DROP COLUMN profile_ids")
+
+
+def _v4_utc_times(db):
+    """start_utc / end_utc: an event's times as UTC text that sorts and compares correctly, whatever form they were
+    stored in ("Z", "-06:00" offsets, plain dates). Worked out by SQLite (not stored), and indexed, so a month's
+    events are found without converting every row's times on each query."""
+    db.execute("ALTER TABLE events ADD COLUMN start_utc TEXT GENERATED ALWAYS AS (datetime(start_time)) VIRTUAL")
+    db.execute("ALTER TABLE events ADD COLUMN end_utc TEXT GENERATED ALWAYS AS (datetime(end_time)) VIRTUAL")
+    db.execute("DROP INDEX IF EXISTS idx_events_start_time")  # on the raw text, which nothing sorts by any more
+    db.execute("CREATE INDEX idx_events_start_utc ON events(start_utc)")
+    db.execute("CREATE INDEX idx_events_countdown ON events(end_utc) WHERE countdown = 1")
+
+
+def _v5_checks(db):
+    """CHECK constraints on the columns that only take a few values, so a bug can't store one that the code would
+    then trip over. SQLite can only add them by rebuilding the table. Any value that wouldn't pass is first set to
+    the nearest one that does (the app has never written such values, so this should change nothing)."""
+    db.execute("UPDATE calendar_accounts SET sync_direction='pull' WHERE sync_direction NOT IN ('pull', 'two_way')")
+    db.execute("UPDATE calendar_accounts SET status='error' WHERE status NOT IN ('ok', 'error', 'needs_reconnect')")
+    db.execute(
+        """CREATE TABLE calendar_accounts_new (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               provider TEXT NOT NULL,
+               email TEXT NOT NULL,
+               access_token TEXT NOT NULL,
+               refresh_token TEXT NOT NULL,
+               expiry TEXT NOT NULL,
+               sync_direction TEXT NOT NULL DEFAULT 'pull' CHECK (sync_direction IN ('pull', 'two_way')),
+               scopes TEXT,
+               status TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'error', 'needs_reconnect')),
+               last_error TEXT,
+               failing_since TEXT,
+               last_sync_at TEXT,
+               calendars_checked_at TEXT,
+               UNIQUE(provider, email)
+           )"""
+    )
+    _copy_table(db, "calendar_accounts")
+
+    db.execute("UPDATE tasks SET kind='chore' WHERE kind NOT IN ('chore', 'routine')")
+    db.execute("UPDATE tasks SET list=NULL WHERE list <> 'honey_do'")
+    db.execute("UPDATE tasks SET kind='chore' WHERE list = 'honey_do'")
+    db.execute("UPDATE tasks SET bucket=NULL WHERE kind = 'chore'")
+    db.execute(
+        "UPDATE tasks SET bucket='morning' WHERE kind = 'routine' AND bucket NOT IN ('morning', 'afternoon', 'evening')"
+    )
+    db.execute("UPDATE tasks SET bucket='morning' WHERE kind = 'routine' AND bucket IS NULL")
+    db.execute(
+        """UPDATE tasks SET season=NULL
+           WHERE list IS NOT 'honey_do' OR season NOT IN ('spring', 'summer', 'fall', 'winter')"""
+    )
+    db.execute("UPDATE tasks SET stars=0 WHERE stars < 0")
+    db.execute(
+        """CREATE TABLE tasks_new (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               group_id TEXT NOT NULL,
+               profile_id INTEGER REFERENCES profiles(id) ON DELETE CASCADE,
+               title TEXT NOT NULL,
+               emoji TEXT,
+               kind TEXT NOT NULL CHECK (kind IN ('chore', 'routine')),
+               bucket TEXT CHECK (CASE kind WHEN 'routine' THEN bucket IN ('morning', 'afternoon', 'evening')
+                                            ELSE bucket IS NULL END),
+               start_date TEXT NOT NULL,
+               start_time TEXT,
+               stars INTEGER NOT NULL DEFAULT 0 CHECK (stars >= 0),
+               recurrence TEXT,
+               -- not also "and no profile": moving a group to the honey do list updates its rows before it
+               -- removes the profile copies (blueprints/tasks.py update_task)
+               list TEXT CHECK (list IS NULL OR (list = 'honey_do' AND kind = 'chore')),
+               season TEXT CHECK (season IS NULL
+                                  OR (list = 'honey_do' AND season IN ('spring', 'summer', 'fall', 'winter'))),
+               created_at TEXT NOT NULL DEFAULT (datetime('now'))
+           )"""
+    )
+    _copy_table(db, "tasks")
+    db.execute("CREATE INDEX idx_tasks_group ON tasks(group_id)")
+    db.execute("CREATE INDEX idx_tasks_profile ON tasks(profile_id)")
+
+
+def _copy_table(db, table):
+    """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
+    sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
+    columns = ", ".join(name for name in _columns(db, f"{table}_new"))
+    db.execute(f"INSERT INTO {table}_new ({columns}) SELECT {columns} FROM {table}")
+    db.execute(f"DROP TABLE {table}")
+    db.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
+
+
+# (migration, whether it rebuilds tables and so needs foreign keys off). The version a database is at after a
+# migration is its position here, counted from 1.
+MIGRATIONS = (
+    (_v1_baseline, True),
+    (_v2_event_calendar_link, False),
+    (_v3_series_links, False),
+    (_v4_utc_times, False),
+    (_v5_checks, True),
+)
+
+# Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).
+MIN_SQLITE = (3, 31, 0)
+
+
+def _backup(db, version):
+    """A copy of the whole database (WAL included) next to it, before migrations change it."""
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = f"{DB_PATH}.v{version}-{stamp}.bak"
+    target = sqlite3.connect(path)
+    try:
+        db.backup(target)
+    finally:
+        target.close()
+    return path
+
+
+def _foreign_key_problems(db):
+    return {tuple(row) for row in db.execute("PRAGMA foreign_key_check")}
+
+
+def _run_migration(db, number, migration, rebuilds):
+    if rebuilds:
+        db.execute("PRAGMA foreign_keys = OFF")  # has no effect inside a transaction, so it is set first
+    try:
+        # IMMEDIATE: takes the write lock now, so a second process starting at the same moment waits here and
+        # then sees the migration already done
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            if schema_version(db) >= number:
+                db.execute("ROLLBACK")
+                return
+            before = _foreign_key_problems(db) if rebuilds else set()
+            migration(db)
+            if rebuilds and (new := _foreign_key_problems(db) - before):
+                raise RuntimeError(f"Migration {number} would break foreign keys: {sorted(new)[:5]}")
+            db.execute(f"PRAGMA user_version = {number}")
+            db.execute("COMMIT")
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+    finally:
+        if rebuilds:
+            db.execute("PRAGMA foreign_keys = ON")
+
+
+def migrate(db):
+    """Runs the migrations this database hasn't had yet, after backing it up. Returns the backup's path (None when
+    nothing needed doing, or the database was new)."""
+    target = len(MIGRATIONS)
+    version = schema_version(db)
+    if version > target:
+        raise RuntimeError(
+            f"{DB_PATH} is at schema version {version}, but this code only knows up to {target}: "
+            "it was used by a newer version of the app. Update the app, or restore a backup."
+        )
+    if version == target:
+        return None
+    has_data = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").fetchone()
+    backup = _backup(db, version) if has_data else None
+    if backup:
+        logger.info("Backed up %s to %s before migrating it from version %s to %s", DB_PATH, backup, version, target)
     db.commit()
-    db.close()
+    previous, db.isolation_level = db.isolation_level, None  # transactions are begun and ended by hand here
+    try:
+        for number, (migration, rebuilds) in enumerate(MIGRATIONS, start=1):
+            if number > version:
+                _run_migration(db, number, migration, rebuilds)
+                logger.info("Database migrated to version %s (%s)", number, migration.__name__)
+    finally:
+        db.isolation_level = previous
+    return backup
+
+
+def init_db():
+    if sqlite3.sqlite_version_info < MIN_SQLITE:
+        raise RuntimeError(
+            f"SQLite {sqlite3.sqlite_version} is too old: this app needs {'.'.join(map(str, MIN_SQLITE))} or newer."
+        )
+    db = get_db()
+    try:
+        # Write-ahead logging: readers never wait for a writer and a writer never waits for readers, so the
+        # background sync doesn't stall page loads. It is saved in the file, so this only changes something the
+        # first time. Back up with sqlite3's .backup (or copy calendar.db together with its -wal file), not
+        # calendar.db alone.
+        db.execute("PRAGMA journal_mode = WAL")
+        migrate(db)
+    finally:
+        db.close()

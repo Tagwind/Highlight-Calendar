@@ -31,3 +31,6 @@ build.sh
 # SQLite write-ahead log files (journal_mode=WAL)
 *.db-wal
 *.db-shm
+
+# Backups made before a database migration (db.py)
+*.bak

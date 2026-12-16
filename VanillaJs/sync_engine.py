@@ -385,7 +385,7 @@ def _propagate_to_siblings(db, source_id, group_id, remote, shared):
                   e.end_time, e.all_day, a.sync_direction
            FROM events e
            JOIN calendar_accounts a ON a.id = e.account_id
-           LEFT JOIN synced_calendars sc ON sc.account_id = e.account_id AND sc.calendar_id = e.remote_calendar_id
+           LEFT JOIN synced_calendars sc ON sc.id = e.synced_calendar_id
            WHERE e.group_id=? AND e.id!=? AND e.deleted=0
                  AND (a.sync_direction='two_way' OR (e.dirty=1 AND e.remote_etag IS NULL))
                  AND (sc.access_role IS NULL OR sc.access_role IN ('owner', 'writer'))""",
@@ -457,7 +457,7 @@ def push_pending(db, provider, access_token, account, shared=None):
 
     rows = db.execute(
         """SELECT e.* FROM events e
-           JOIN synced_calendars sc ON sc.account_id = e.account_id AND sc.calendar_id = e.remote_calendar_id
+           JOIN synced_calendars sc ON sc.id = e.synced_calendar_id
            WHERE e.account_id=? AND e.dirty=1 AND sc.sync_enabled=1
                  AND sc.access_role IN ('owner', 'writer')
            ORDER BY e.id""",
@@ -612,7 +612,7 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max,
     stale = db.execute(
         """SELECT id, remote_event_id, series_id, occurrence FROM events
            WHERE account_id=? AND remote_calendar_id=? AND remote_event_id IS NOT NULL
-                 AND dirty=0 AND datetime(start_time) BETWEEN datetime(?) AND datetime(?)
+                 AND dirty=0 AND start_utc BETWEEN datetime(?) AND datetime(?)
                  AND datetime(updated_at) < datetime('now', '-2 minutes')""",
         (account["id"], cal["calendar_id"], lo, hi),
     ).fetchall()

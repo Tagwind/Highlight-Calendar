@@ -106,19 +106,19 @@ EVENT_SELECT = """
                   WHERE ep5.event_id = e.id ORDER BY ep5.position)),
              (SELECT group_concat(gc) FROM
                 (SELECT p4.color AS gc FROM events e4
-                   JOIN synced_calendars sc4 ON sc4.account_id = e4.account_id AND sc4.calendar_id = e4.remote_calendar_id
+                   JOIN synced_calendars sc4 ON sc4.id = e4.synced_calendar_id
                    JOIN profile_calendars pc4 ON pc4.synced_calendar_id = sc4.id
                    JOIN profiles p4 ON p4.id = pc4.profile_id
                   WHERE e4.group_id = e.group_id AND e4.deleted = 0 AND sc4.sync_enabled = 1 ORDER BY e4.id))
            ) AS profile_colors,
            s.rule AS series_rule, s.tz AS series_tz,
-           sc.id AS synced_calendar_id, sc.access_role, sc.sync_enabled AS calendar_enabled, a.sync_direction,
+           sc.access_role, sc.sync_enabled AS calendar_enabled, a.sync_direction,
            -- only calendars that are switched on: copies on one that is off are kept, but not shown (see _paused)
            (SELECT group_concat(sc2.id) FROM events e2
-              JOIN synced_calendars sc2 ON sc2.account_id = e2.account_id AND sc2.calendar_id = e2.remote_calendar_id
+              JOIN synced_calendars sc2 ON sc2.id = e2.synced_calendar_id
               WHERE e2.group_id = e.group_id AND e2.deleted = 0 AND sc2.sync_enabled = 1) AS group_calendar_ids
     FROM events e
-    LEFT JOIN synced_calendars sc ON sc.account_id = e.account_id AND sc.calendar_id = e.remote_calendar_id
+    LEFT JOIN synced_calendars sc ON sc.id = e.synced_calendar_id
     LEFT JOIN calendar_accounts a ON a.id = e.account_id
     LEFT JOIN profile_calendars pc ON pc.synced_calendar_id = sc.id
     LEFT JOIN profiles p ON p.id = pc.profile_id
@@ -227,9 +227,9 @@ def _set_event_profiles(db, event_id, ids):
         )
 
 
-def _resolve_calendars(db, ids):
-    """Checks that every calendar exists and can be written to.
-    Returns ({id: row}, None) or (None, (message, http_status))."""
+def _resolve_calendars(db, ids, paused_ok=False):
+    """Checks that every calendar exists and can be written to. paused_ok also accepts one that is switched off
+    (see writable_calendar). Returns ({id: row}, None) or (None, (message, http_status))."""
     found = {}
     for cid in ids:
         cal = db.execute(
@@ -241,7 +241,7 @@ def _resolve_calendars(db, ids):
         if not cal:
             return None, (f"Unknown calendar {cid}", 404)
         # queue_ok: a pull-only account accepts new events, held back until two-way sync is switched on
-        ok, reason = writable_calendar(db, cal["account_id"], cal["calendar_id"], queue_ok=True)
+        ok, reason = writable_calendar(db, cal["account_id"], cal["calendar_id"], queue_ok=True, paused_ok=paused_ok)
         if not ok:
             return None, (f"{cal['summary'] or cal['calendar_id']}: {reason}", 403)
         found[cid] = cal
@@ -338,7 +338,7 @@ def _push_now(db, account_ids, event_ids):
     waiting = db.execute(
         f"""SELECT e.dirty, e.sync_error, sc.summary, a.sync_direction FROM events e
             JOIN calendar_accounts a ON a.id = e.account_id
-            LEFT JOIN synced_calendars sc ON sc.account_id = e.account_id AND sc.calendar_id = e.remote_calendar_id
+            LEFT JOIN synced_calendars sc ON sc.id = e.synced_calendar_id
             WHERE e.id IN ({marks}) AND e.dirty = 1""",
         event_ids,
     ).fetchall()
@@ -363,7 +363,7 @@ def _push_now(db, account_ids, event_ids):
 _LISTED = """ WHERE e.deleted = 0 AND (e.account_id IS NULL OR sc.sync_enabled = 1)
               AND (e.group_id IS NULL OR e.id =
               (SELECT MIN(e6.id) FROM events e6
-                 LEFT JOIN synced_calendars sc6 ON sc6.account_id = e6.account_id AND sc6.calendar_id = e6.remote_calendar_id
+                 LEFT JOIN synced_calendars sc6 ON sc6.id = e6.synced_calendar_id
                WHERE e6.group_id = e.group_id AND e6.deleted = 0 AND (e6.account_id IS NULL OR sc6.sync_enabled = 1)))"""
 
 
@@ -384,11 +384,11 @@ def list_events():
     query = EVENT_SELECT + _LISTED
     params = []
     if start and end:
-        # datetime() converts mixed formats ("-06:00" offsets, "Z", plain dates) to UTC
-        # before comparing; comparing the raw strings breaks for locally-offset events
-        query += " AND datetime(e.start_time) < datetime(?) AND datetime(e.end_time) > datetime(?)"
+        # start_utc / end_utc are the stored times in UTC (db.py _v4_utc_times): comparing the raw strings
+        # breaks for mixed formats ("-06:00" offsets, "Z", plain dates)
+        query += " AND e.start_utc < datetime(?) AND e.end_utc > datetime(?)"
         params = [end, start]
-    query += " ORDER BY datetime(e.start_time) ASC"
+    query += " ORDER BY e.start_utc ASC"
 
     db = get_db()
     rows = db.execute(query, params).fetchall()
@@ -406,8 +406,8 @@ def list_countdowns():
     db = get_db()
     rows = db.execute(
         EVENT_SELECT + _LISTED
-        + " AND e.countdown = 1 AND datetime(e.end_time) > datetime('now', '-1 day')"
-        + " ORDER BY datetime(e.start_time) ASC, e.id LIMIT 500"
+        + " AND e.countdown = 1 AND e.end_utc > datetime('now', '-1 day')"
+        + " ORDER BY e.start_utc ASC, e.id LIMIT 500"
     ).fetchall()
     db.close()
     per_series, events = {}, []
@@ -524,11 +524,50 @@ def _background_push(account_ids):
             logger.exception("Background push for account %s failed", account_id)
 
 
+def _series_calendar_ids(db, series_id):
+    return [r[0] for r in db.execute(
+        "SELECT synced_calendar_id FROM event_series_calendars WHERE series_id=? ORDER BY position", (series_id,))]
+
+
+def _series_profile_ids(db, series_id):
+    return [r[0] for r in db.execute(
+        "SELECT profile_id FROM event_series_profiles WHERE series_id=? ORDER BY position", (series_id,))]
+
+
+def _set_series_calendars(db, series_id, calendar_ids):
+    """The calendars a series puts its occurrences on. A calendar that is switched off stays on the series even
+    when it isn't listed (the event form doesn't show it), as its copies of the event do (see _apply_update)."""
+    paused = [r[0] for r in db.execute(
+        """SELECT esc.synced_calendar_id FROM event_series_calendars esc
+             JOIN synced_calendars sc ON sc.id = esc.synced_calendar_id
+            WHERE esc.series_id=? AND sc.sync_enabled=0 ORDER BY esc.position""", (series_id,))]
+    ids = list(dict.fromkeys([*calendar_ids, *paused]))
+    db.execute("DELETE FROM event_series_calendars WHERE series_id=?", (series_id,))
+    db.executemany(
+        "INSERT INTO event_series_calendars (series_id, synced_calendar_id, position) VALUES (?, ?, ?)",
+        [(series_id, cid, position) for position, cid in enumerate(ids)],
+    )
+    db.execute("UPDATE event_series SET uses_calendars=? WHERE id=?", (int(bool(ids)), series_id))
+
+
+def _set_series_profiles(db, series_id, profile_ids):
+    db.execute("DELETE FROM event_series_profiles WHERE series_id=?", (series_id,))
+    db.executemany(
+        "INSERT INTO event_series_profiles (series_id, profile_id, position) VALUES (?, ?, ?)",
+        [(series_id, pid, position) for position, pid in enumerate(dict.fromkeys(profile_ids))],
+    )
+
+
 def _series_calendars(db, series):
-    """The calendars a series puts its occurrences on, leaving out any that can't take them any more."""
+    """The calendars a series puts its occurrences on, leaving out any that can't take them any more. One that is
+    switched off still gets its copies (kept hidden, sent once it is switched back on), so the series stays
+    whole on it; one that is gone from its provider doesn't."""
     found = {}
-    for cid in json.loads(series["calendar_ids"]):
-        cal, error = _resolve_calendars(db, [cid])
+    for cid in _series_calendar_ids(db, series["id"]):
+        missing = db.execute("SELECT remote_missing FROM synced_calendars WHERE id=?", (cid,)).fetchone()
+        if missing and missing[0]:
+            continue
+        cal, error = _resolve_calendars(db, [cid], paused_ok=True)
         if error:
             logger.warning("Series %s: skipping calendar %s (%s)", series["id"], cid, error[0])
             continue
@@ -547,16 +586,14 @@ def _materialize(db, series, cals=None):
     start_day = first if all_day else first.date()
     limit = max(today_in(tz), start_day) + timedelta(days=SERIES_HORIZON_DAYS)
 
-    wants_calendars = bool(json.loads(series["calendar_ids"]))
+    wants_calendars = bool(series["uses_calendars"])
     if cals is None:
         cals = _series_calendars(db, series) if wants_calendars else {}
     if wants_calendars and not cals:
         return [], set()  # every calendar is gone: don't quietly turn the series into local events
     have = {r[0] for r in db.execute("SELECT DISTINCT occurrence FROM events WHERE series_id=?", (series["id"],))}
     skipped = set(json.loads(series["skipped"]))
-    # A profile deleted since is left out (delete_profile also takes it off the series)
-    profiles = [pid for pid in json.loads(series["profile_ids"])
-                if db.execute("SELECT 1 FROM profiles WHERE id=?", (pid,)).fetchone()]
+    profiles = _series_profile_ids(db, series["id"])  # a profile deleted since is gone from these by itself
 
     created = []
     for occ in occurrences(series["rule"], first, all_day, limit):
@@ -603,11 +640,13 @@ def _create_series(db, data, ids, cals, profiles, fields):
     series_id = uuid.uuid4().hex
     db.execute(
         """INSERT INTO event_series (id, rule, tz, all_day, first_start, duration, title, description, color,
-                                     calendar_ids, profile_ids, countdown)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     countdown)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (series_id, rule, spec["timezone"], all_day, first_text, duration, title, description,
-         data.get("color"), json.dumps(ids), json.dumps(profiles), int(bool(data.get("countdown")))),
+         data.get("color"), int(bool(data.get("countdown")))),
     )
+    _set_series_calendars(db, series_id, ids)
+    _set_series_profiles(db, series_id, profiles)
     series = db.execute("SELECT * FROM event_series WHERE id=?", (series_id,)).fetchone()
     created, accounts = _materialize(db, series, cals if ids else {})
     if not created:
@@ -884,12 +923,13 @@ def _update_series(db, event_id, data, batch):
             shown = result
 
     db.execute(
-        """UPDATE event_series SET title=?, description=?, first_start=?, duration=?, calendar_ids=?, profile_ids=?
-           WHERE id=?""",
-        (title, description, first_start, duration,
-         json.dumps(wanted) if wanted is not None else series["calendar_ids"],
-         json.dumps(profiles) if profiles is not None else series["profile_ids"], series["id"]),
+        "UPDATE event_series SET title=?, description=?, first_start=?, duration=? WHERE id=?",
+        (title, description, first_start, duration, series["id"]),
     )
+    if wanted is not None:
+        _set_series_calendars(db, series["id"], wanted)
+    if profiles is not None:
+        _set_series_profiles(db, series["id"], profiles)
     if "countdown" in data:
         db.execute("UPDATE event_series SET countdown=? WHERE id=?", (int(bool(data["countdown"])), series["id"]))
     return shown
