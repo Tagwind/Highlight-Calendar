@@ -127,6 +127,26 @@ def _insert(db, fields):
     return db.execute("SELECT * FROM notifications WHERE id=?", (cur.lastrowid,)).fetchone()
 
 
+def upsert_notification(db, title, description=None, drop_off_minutes=DEFAULT_DROP_OFF_MINUTES, action_type=None,
+                        action_data=None, key=None):
+    """Adds a notification on an open connection, without committing: for code in the middle of its own transaction
+    (the sync), which would otherwise wait on itself for the database. Over-long text is cut to fit."""
+    if description and len(description) > MAX_DESCRIPTION:
+        description = description[: MAX_DESCRIPTION - 1] + "…"
+    data = {"title": title[:MAX_TITLE], "description": description, "drop_off_minutes": drop_off_minutes, "key": key}
+    if action_type:
+        data["action"] = {"type": action_type, "data": action_data}
+    fields, err = _validate(data)
+    if err:
+        raise ValueError(err)
+    return _to_dict(_insert(db, fields))
+
+
+def remove_notification(db, key):
+    """Takes back the notification sent with `key` (the problem it was about is solved). Doesn't commit."""
+    db.execute("DELETE FROM notifications WHERE key=?", (key,))
+
+
 def send_notification(title, description=None, drop_off_minutes=DEFAULT_DROP_OFF_MINUTES, action_type=None,
                       action_data=None, key=None):
     """Adds a notification from the backend, e.g. a failed sync. Returns it as the API would, or raises ValueError.

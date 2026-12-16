@@ -1,4 +1,4 @@
-import { Component, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, resource, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Button, Checkbox } from '../../../base-components';
 import { Icon } from '../../../icon';
@@ -6,22 +6,9 @@ import { ConnectCalendarWizard } from '../../../complex/wizards/connect-calendar
 import { ApiClient } from '../../../services/api-client';
 import { ConfirmService } from '../../../services/confirm.service';
 import { ErrorReporter } from '../../../services/error-reporter.service';
-
-interface SyncedCalendar {
-  id: number;
-  calendar_id: string;
-  summary?: string;
-  color?: string;
-  sync_enabled: boolean | number;
-}
-interface Account {
-  id: number;
-  provider: string;
-  email: string;
-  calendars: SyncedCalendar[];
-}
-
-const PROVIDER_LABELS: Record<string, string> = { google: 'Google Calendar' };
+import { AppSettingsService } from '../../../services/app-settings.service';
+import { CalendarAccount as Account, SyncedCalendar } from '../../../models';
+import { timeFormatter } from '../../../utils/time-utils';
 
 @Component({
   selector: 'hl-calendar-accounts-panel',
@@ -33,6 +20,8 @@ export class CalendarAccountsPanel {
   protected confirmService = inject(ConfirmService);
   private api = inject(ApiClient);
   private reporter = inject(ErrorReporter);
+  private settings = inject(AppSettingsService);
+  private clock = computed(() => timeFormatter(this.settings.effectiveTimeZone(), this.settings.timeFormat()));
   protected syncing = signal<number | 'all' | null>(null); // account id, 'all', or null when idle
   protected syncResult = signal<string | null>(null);
 
@@ -52,6 +41,7 @@ export class CalendarAccountsPanel {
       this.syncResult.set(`Couldn't sync ${what}: ${err instanceof Error ? err.message : err}`);
     } finally {
       this.syncing.set(null);
+      this.accounts.reload(); // status, last synced and calendars found since
     }
   }
 
@@ -73,8 +63,44 @@ export class CalendarAccountsPanel {
     this.loadAutoSync();
   }
 
-  protected providerLabel(provider: string) {
-    return PROVIDER_LABELS[provider] ?? provider;
+  protected providerLabel(account: Account) {
+    return account.provider_label || account.provider;
+  }
+
+  /** "Last synced 3:05 PM", with the date when it wasn't today; null before the first sync. */
+  protected lastSynced(account: Account): string | null {
+    if (!account.last_sync_at) return null;
+    const at = new Date(account.last_sync_at.replace(' ', 'T') + 'Z');
+    if (Number.isNaN(at.getTime())) return null;
+    const time = this.clock().format(at);
+    const day = new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeZone: this.settings.effectiveTimeZone(),
+    });
+    return day.format(at) === day.format(new Date()) ? time : `${day.format(at)} ${time}`;
+  }
+
+  /** Signs in to the provider again. The sync direction is left as it is. */
+  protected reconnect(account: Account) {
+    window.location.href = `/auth/${account.provider}/login`;
+  }
+
+  /** Removes a calendar that is gone at the provider, with the events kept for it. */
+  protected async removeMissing(cal: SyncedCalendar) {
+    const name = cal.summary || cal.calendar_id;
+    const confirmed = await this.confirmService.ask({
+      title: 'Remove calendar?',
+      message: `${name} is no longer in the account. Remove it and its events from this calendar?`,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await this.api.send('DELETE', `/api/synced-calendars/${cal.id}`);
+    } catch (err) {
+      this.reporter.report(`Couldn't remove ${name}`, err);
+    }
+    this.accounts.reload();
   }
 
   private async loadAutoSync() {
@@ -111,11 +137,15 @@ export class CalendarAccountsPanel {
   }
 
   protected async disconnect(account: Account) {
+    const pending = account.pending_changes ?? 0;
     const confirmed = await this.confirmService.ask({
       title: 'Disconnect account?',
       message:
         `Disconnect ${account.email}? Its events will be removed from this calendar (they stay in ` +
-        `${this.providerLabel(account.provider)}). Changes not sent yet are lost.`,
+        `${this.providerLabel(account)}).` +
+        (pending
+          ? `\n\n${pending === 1 ? '1 change' : `${pending} changes`} made here haven't been sent yet and will be lost.`
+          : ''),
       confirmLabel: 'Disconnect',
       danger: true,
     });

@@ -84,6 +84,7 @@ export class ConnectCalendarWizard implements AfterViewInit {
         calendar_id: string;
         summary?: string;
         sync_enabled: boolean | number;
+        remote_missing?: boolean | number;
       }[];
     }[];
     try {
@@ -94,11 +95,15 @@ export class ConnectCalendarWizard implements AfterViewInit {
     }
     const account = accounts.find((a) => String(a.id) === accountId);
     if (!account) return;
+    // Calendars come in switched off. On a first connect (none synced yet) every one starts ticked, as before;
+    // on a reconnect the ticks show what is synced now
+    const available = account.calendars.filter((c) => !c.remote_missing);
+    const firstConnect = !available.some((c) => c.sync_enabled);
     this.calendars.set(
-      account.calendars.map((c) => ({
+      available.map((c) => ({
         id: c.id,
         name: c.summary || c.calendar_id,
-        enabled: !!c.sync_enabled,
+        enabled: firstConnect || !!c.sync_enabled,
       })),
     );
   }

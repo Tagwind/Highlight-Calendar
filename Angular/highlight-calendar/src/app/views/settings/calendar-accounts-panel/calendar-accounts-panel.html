@@ -15,9 +15,7 @@
     @for (account of accounts.value(); track account.id) {
       <div class="calendar-account-card">
         <div class="calendar-account-header">
-          <span class="calendar-account-email"
-            >{{ providerLabel(account.provider) }} — {{ account.email }}</span
-          >
+          <span class="calendar-account-email">{{ providerLabel(account) }} — {{ account.email }}</span>
           <div class="calendar-account-actions">
             <hl-button
               [label]="syncing() === account.id ? 'Syncing…' : 'Sync'"
@@ -34,18 +32,54 @@
             </button>
           </div>
         </div>
+        @switch (account.status) {
+          @case ('needs_reconnect') {
+            <div class="account-status account-status--error" role="alert">
+              <span>{{ providerLabel(account) }} stopped accepting this account's sign-in, so it isn't syncing.</span>
+              <hl-button label="Reconnect" (click)="reconnect(account)" />
+            </div>
+          }
+          @case ('error') {
+            <p class="account-status account-status--warning">
+              Syncing isn't working right now: {{ account.last_error }}. It keeps trying by itself.
+            </p>
+          }
+          @default {
+            @if (lastSynced(account); as when) {
+              <p class="account-status">Last synced {{ when }}</p>
+            }
+          }
+        }
+        @if (account.pending_changes) {
+          <p class="account-status">
+            {{ account.pending_changes === 1 ? '1 change' : account.pending_changes + ' changes' }} waiting to be sent
+          </p>
+        }
         <ul class="calendar-toggle-list">
           @for (cal of account.calendars; track cal.id) {
             <li class="calendar-toggle-row">
               @if (cal.color) {
                 <span class="calendar-color-swatch" [style.background-color]="cal.color"></span>
               }
-              <span class="calendar-toggle-name">{{ cal.summary || cal.calendar_id }}</span>
-              <hl-checkbox
-                [checked]="!!cal.sync_enabled"
-                [ariaLabel]="cal.summary || cal.calendar_id"
-                (checkedChange)="toggleCalendar(cal, account, $event)"
-              />
+              <span class="calendar-toggle-name">
+                {{ cal.summary || cal.calendar_id }}
+                @if (cal.remote_missing) {
+                  <span class="calendar-note calendar-note--error">No longer in {{ providerLabel(account) }}</span>
+                } @else if (cal.last_error && cal.sync_enabled) {
+                  <span class="calendar-note calendar-note--error"
+                    >Couldn't fetch its events: {{ cal.last_error }}</span
+                  >
+                }
+              </span>
+              @if (cal.remote_missing) {
+                <hl-button label="Remove" danger (click)="removeMissing(cal)" />
+              } @else {
+                <hl-checkbox
+                  [checked]="!!cal.sync_enabled"
+                  [ariaLabel]="cal.summary || cal.calendar_id"
+                  (checkedChange)="toggleCalendar(cal, account, $event)"
+                />
+              }
             </li>
           }
         </ul>
@@ -64,11 +98,7 @@
 
 <div class="calendar-actions">
   <hl-button label="Connect a calendar" (click)="wizardOpen.set(true)" />
-  <hl-button
-    [label]="syncing() === 'all' ? 'Syncing…' : 'Sync all'"
-    [disabled]="syncing() !== null"
-    (click)="sync()"
-  />
+  <hl-button [label]="syncing() === 'all' ? 'Syncing…' : 'Sync all'" [disabled]="syncing() !== null" (click)="sync()" />
 </div>
 
 @if (syncResult(); as msg) {

@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS calendar_accounts (
     expiry TEXT NOT NULL,             -- ISO8601 UTC
     sync_direction TEXT NOT NULL DEFAULT 'pull',  -- 'pull' | 'two_way'
     scopes TEXT,                      -- space-separated scopes the provider granted (NULL = unknown)
+    status TEXT NOT NULL DEFAULT 'ok',-- 'ok' | 'error' (syncing fails, retried) | 'needs_reconnect' (sign-in refused)
+    last_error TEXT,                  -- why the last sync of the account failed, cleared when one works
+    failing_since TEXT,               -- when it started failing (SQLite UTC), to notify only once it lasts
+    last_sync_at TEXT,                -- the last full sync that worked (SQLite UTC)
+    calendars_checked_at TEXT,        -- the calendar list was last fetched from the provider (SQLite UTC)
     UNIQUE(provider, email)
 );
 
@@ -33,6 +38,8 @@ CREATE TABLE IF NOT EXISTS synced_calendars (
     color TEXT,
     sync_enabled INTEGER DEFAULT 1,
     access_role TEXT,                 -- 'owner' | 'writer' | 'reader' | ... (NULL = not yet known)
+    remote_missing INTEGER NOT NULL DEFAULT 0, -- 1 = no longer in the account at the provider (deleted, unshared)
+    last_error TEXT,                  -- why its events couldn't be fetched last time, cleared when they can
     UNIQUE(account_id, calendar_id)
 );
 
@@ -53,6 +60,8 @@ CREATE TABLE IF NOT EXISTS events (
     dirty INTEGER NOT NULL DEFAULT 0,  -- 1 = local change waiting to be pushed to the provider
     deleted INTEGER NOT NULL DEFAULT 0,-- 1 = tombstone: deleted locally, delete still to be pushed
     sync_error TEXT,                   -- last push failure for this row, cleared on success
+    sync_attempts INTEGER NOT NULL DEFAULT 0, -- pushes that failed in a row; each waits longer before the next
+    last_attempt_at TEXT,              -- when the last failed push was (SQLite UTC)
     group_id TEXT,                     -- rows that are copies of one event on different calendars share this
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -284,6 +293,15 @@ def init_db():
     _add_column(db, "calendar_accounts", "sync_direction", "TEXT NOT NULL DEFAULT 'pull'")
     _add_column(db, "calendar_accounts", "scopes", "TEXT")
     _add_column(db, "synced_calendars", "access_role", "TEXT")
+    _add_column(db, "synced_calendars", "remote_missing", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(db, "synced_calendars", "last_error", "TEXT")
+    _add_column(db, "calendar_accounts", "status", "TEXT NOT NULL DEFAULT 'ok'")
+    _add_column(db, "calendar_accounts", "last_error", "TEXT")
+    _add_column(db, "calendar_accounts", "failing_since", "TEXT")
+    _add_column(db, "calendar_accounts", "last_sync_at", "TEXT")
+    _add_column(db, "calendar_accounts", "calendars_checked_at", "TEXT")
+    _add_column(db, "events", "sync_attempts", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(db, "events", "last_attempt_at", "TEXT")
     _add_column(db, "events", "remote_etag", "TEXT")
     _add_column(db, "events", "remote_updated", "TEXT")
     _add_column(db, "events", "dirty", "INTEGER NOT NULL DEFAULT 0")

@@ -3,8 +3,8 @@ import requests
 from urllib.parse import urlencode
 
 from .base import (
-    CalendarProvider, ProviderError, ConflictError, NotFoundError,
-    AlreadyExistsError, PermissionDeniedError,
+    CalendarProvider, ProviderError, ConflictError, NotFoundError, AlreadyExistsError, PermissionDeniedError,
+    AuthExpiredError, UnauthorizedError, RateLimitError,
 )
 
 GOOGLE_CLIENT_ID = os.environ["GOOGLE_CLIENT_ID"]
@@ -30,17 +30,27 @@ def _events_url(calendar_id: str, event_id: str | None = None) -> str:
     return f"{url}/{requests.utils.quote(event_id, safe='')}" if event_id else url
 
 
+# Google answers 403 for these, but they mean "slow down", not "not allowed"
+RATE_LIMIT_REASONS = {"rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "dailyLimitExceeded"}
+
+
 def _raise_for(resp):
     """Map Google error responses onto the provider-agnostic exceptions."""
     if resp.status_code < 400:
         return
     try:
-        message = resp.json().get("error", {}).get("message", "")
+        body = resp.json()
     except ValueError:
-        message = ""
-    message = message or f"HTTP {resp.status_code}"
-    exc = {412: ConflictError, 404: NotFoundError, 410: NotFoundError,
-           409: AlreadyExistsError, 403: PermissionDeniedError}.get(resp.status_code, ProviderError)
+        body = None
+    error = body.get("error") if isinstance(body, dict) else None
+    error = error if isinstance(error, dict) else {}
+    message = error.get("message") or f"HTTP {resp.status_code}"
+    reasons = {e.get("reason") for e in error.get("errors", []) if isinstance(e, dict)}
+    if resp.status_code == 429 or (resp.status_code == 403 and reasons & RATE_LIMIT_REASONS):
+        retry_after = resp.headers.get("Retry-After")
+        raise RateLimitError(message, int(retry_after) if retry_after and retry_after.isdigit() else None)
+    exc = {412: ConflictError, 404: NotFoundError, 410: NotFoundError, 409: AlreadyExistsError,
+           403: PermissionDeniedError, 401: UnauthorizedError}.get(resp.status_code, ProviderError)
     raise exc(message)
 
 
@@ -72,6 +82,7 @@ def _to_google_body(event: dict) -> dict:
 
 class GoogleCalendarProvider(CalendarProvider):
     key = "google"
+    label = "Google Calendar"
 
     def get_auth_url(self, redirect_uri: str, state: str) -> str:
         params = {
@@ -115,22 +126,38 @@ class GoogleCalendarProvider(CalendarProvider):
             "client_secret": GOOGLE_CLIENT_SECRET,
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",
-        }, timeout=TIMEOUT).json()
-        if "access_token" not in resp:
-            raise RuntimeError(f"Google token refresh failed: {resp}")
-        return {"access_token": resp["access_token"], "expires_in": resp["expires_in"]}
+        }, timeout=TIMEOUT)
+        try:
+            body = resp.json()
+        except ValueError:
+            raise ProviderError(f"Google token refresh failed: HTTP {resp.status_code}")
+        if "access_token" not in body:
+            # invalid_grant: revoked, expired (7 days for an app still in "testing"), or the password changed
+            if body.get("error") == "invalid_grant":
+                raise AuthExpiredError("Google no longer accepts this account's sign-in")
+            raise ProviderError(f"Google token refresh failed: {body.get('error_description') or body.get('error')}")
+        refreshed = {"access_token": body["access_token"], "expires_in": body["expires_in"]}
+        if body.get("refresh_token"):
+            refreshed["refresh_token"] = body["refresh_token"]
+        return refreshed
 
     def list_calendars(self, access_token: str) -> list[dict]:
-        resp = requests.get(
-            "https://www.googleapis.com/calendar/v3/users/me/calendarList",
-            headers={"Authorization": f"Bearer {access_token}"},
-            timeout=TIMEOUT,
-        ).json()
-        return [
-            {"calendar_id": c["id"], "summary": c.get("summary"), "color": c.get("backgroundColor"),
-             "access_role": c.get("accessRole")}
-            for c in resp.get("items", [])
-        ]
+        # Every page, and hidden calendars too: one left out would be taken as deleted
+        params = {"showHidden": "true", "maxResults": 250}
+        calendars = []
+        while True:
+            resp = requests.get(f"{API}/users/me/calendarList", headers=self._headers(access_token),
+                                params=params, timeout=TIMEOUT)
+            _raise_for(resp)
+            data = resp.json()
+            calendars += [
+                {"calendar_id": c["id"], "summary": c.get("summary"), "color": c.get("backgroundColor"),
+                 "access_role": c.get("accessRole")}
+                for c in data.get("items", [])
+            ]
+            if not data.get("nextPageToken"):
+                return calendars
+            params["pageToken"] = data["nextPageToken"]
 
     def list_events(self, access_token: str, calendar_id: str, time_min: str, time_max: str | None = None) -> list[dict]:
         url = f"https://www.googleapis.com/calendar/v3/calendars/{requests.utils.quote(calendar_id)}/events"
@@ -142,10 +169,8 @@ class GoogleCalendarProvider(CalendarProvider):
         while True:
             resp = requests.get(url, headers={"Authorization": f"Bearer {access_token}"}, params=params,
                                 timeout=TIMEOUT)
+            _raise_for(resp)  # surface API problems instead of silently syncing nothing
             data = resp.json()
-            if resp.status_code != 200:
-                # surface API problems instead of silently syncing nothing
-                raise RuntimeError(data.get("error", {}).get("message", f"HTTP {resp.status_code}"))
             events.extend(_normalize(ev) for ev in data.get("items", []))
             page = data.get("nextPageToken")
             if not page:

@@ -19,19 +19,34 @@ so every calendar on the event ends up the same. If a sibling was also changed, 
 wins. Only rows and the normalized event dict are used, so this works for any provider.
 Only the fields we own (title, description, start, end) are overwritten remotely.
 If an event was deleted remotely but edited locally, the edit recreates it.
+
+Failures:
+  * A whole account (sign-in, calendar list, every calendar's events) is recorded on calendar_accounts.status.
+    A refused sign-in (AuthExpiredError) makes it 'needs_reconnect': the scheduled sync stops trying it and a
+    notification asks for a reconnect. Anything else makes it 'error'; a notification follows only once it has
+    lasted FAILING_NOTIFY_AFTER, so a short outage stays quiet. Both are cleared by the next sync that works.
+  * A row that fails to push is retried with a growing wait (_push_due); once it has failed
+    PUSH_NOTIFY_AFTER_ATTEMPTS times a notification says so.
+  * A calendar that disappears from the provider is marked remote_missing and switched off (its events are kept,
+    hidden), with a notification. Calendars new at the provider are added switched off.
 """
 
 import json
 import logging
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+
+from cryptography.fernet import InvalidToken
 
 from db import get_db
 from calendar_providers import get_provider
 from calendar_providers.base import (
     ConflictError, NotFoundError, AlreadyExistsError, PermissionDeniedError, ProviderError,
+    AuthExpiredError, RateLimitError, UnauthorizedError,
 )
+from blueprints.notifications import upsert_notification, remove_notification
 from token_crypto import encrypt_token, decrypt_token
 
 logger = logging.getLogger(__name__)
@@ -39,8 +54,42 @@ logger = logging.getLogger(__name__)
 SYNC_LOOKBACK_DAYS = 90  # how far back to import past events
 WRITABLE_ROLES = ("owner", "writer")
 RECONNECT_MESSAGE = "Write access not granted: reconnect this account to allow editing"
+RATE_LIMIT_MESSAGE = "The calendar service is limiting requests; this will be retried"
 
-_sync_lock = threading.Lock()
+CALENDAR_LIST_EVERY = timedelta(hours=1)        # how often to look for calendars added or removed at the provider
+FAILING_NOTIFY_AFTER = timedelta(minutes=15)    # an account failing this long gets a notification
+PUSH_NOTIFY_AFTER_ATTEMPTS = 5                  # failed pushes before a row is counted as stuck (about an hour)
+MAX_PUSH_BACKOFF = timedelta(hours=6)
+# The notification center opens Settings > Calendars for these (registered in the frontend's App)
+SETTINGS_ACTION = "open-calendar-accounts"
+
+# Reentrant, so a route holding it (sync_lock) can still run a sync itself
+_sync_lock = threading.RLock()
+
+
+class SyncBusy(Exception):
+    """sync_lock() couldn't get the lock in time: a long sync is running."""
+
+
+@contextmanager
+def sync_lock(timeout=30):
+    """Hold the sync lock while changing accounts or calendars, so a sync running at the same moment can't write
+    events for a calendar that is being changed under it. Raises SyncBusy after `timeout` seconds."""
+    if not _sync_lock.acquire(timeout=timeout):
+        raise SyncBusy("A sync is running. Try again in a moment.")
+    try:
+        yield
+    finally:
+        _sync_lock.release()
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _db_time(moment):
+    """A time in the form SQLite's datetime('now') writes, which the other timestamps here use."""
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def new_remote_event_id() -> str:
@@ -53,46 +102,156 @@ def new_remote_event_id() -> str:
 # Accounts / calendars
 # ---------------------------------------------------------------------------
 
-def sync_calendar_list(db, provider, account_id, access_token):
-    for cal in provider.list_calendars(access_token):
+def refresh_calendar_list(db, provider, account, access_token):
+    """Brings the account's calendars in line with the provider's list. Calendars new there are added switched off,
+    so nothing syncs until someone picks them (the connect wizard, or Settings). One that has gone is marked
+    remote_missing and switched off; its events are kept, hidden. One that comes back is unmarked but stays off.
+    Commits."""
+    remote = provider.list_calendars(access_token)  # complete, or it raises
+    seen = set()
+    for cal in remote:
+        seen.add(cal["calendar_id"])
         db.execute(
-            """INSERT INTO synced_calendars (account_id, calendar_id, summary, color, access_role)
-               VALUES (?, ?, ?, ?, ?)
+            """INSERT INTO synced_calendars (account_id, calendar_id, summary, color, access_role, sync_enabled)
+               VALUES (?, ?, ?, ?, ?, 0)
                ON CONFLICT(account_id, calendar_id)
                DO UPDATE SET summary=excluded.summary, color=excluded.color,
-                             access_role=excluded.access_role""",
-            (account_id, cal["calendar_id"], cal["summary"], cal["color"], cal.get("access_role")),
+                             access_role=excluded.access_role, remote_missing=0""",
+            (account["id"], cal["calendar_id"], cal["summary"], cal["color"], cal.get("access_role")),
         )
+    for cal in db.execute("SELECT * FROM synced_calendars WHERE account_id=?", (account["id"],)).fetchall():
+        if cal["calendar_id"] in seen:
+            remove_notification(db, f"calendar-missing:{cal['id']}")
+        elif not cal["remote_missing"]:
+            _calendar_missing(db, provider, account, cal)
+    db.execute("UPDATE calendar_accounts SET calendars_checked_at=? WHERE id=?", (_db_time(_now()), account["id"]))
     db.commit()
 
 
-def _refresh_roles(db, provider, account_id, access_token):
-    """Fill in access_role for calendars imported before roles were tracked. Only updates
-    existing rows, so calendars the user removed in the wizard don't come back."""
-    for cal in provider.list_calendars(access_token):
-        db.execute(
-            "UPDATE synced_calendars SET access_role=? WHERE account_id=? AND calendar_id=?",
-            (cal.get("access_role"), account_id, cal["calendar_id"]),
+def _calendar_missing(db, provider, account, cal):
+    """The calendar is no longer in the account at the provider (deleted there, or no longer shared with it)."""
+    db.execute("UPDATE synced_calendars SET remote_missing=1, sync_enabled=0 WHERE id=?", (cal["id"],))
+    logger.info("Calendar %s of %s is gone at the provider", cal["calendar_id"], account["email"])
+    if cal["sync_enabled"]:  # one nobody synced isn't worth a notification
+        upsert_notification(
+            db,
+            f"{cal['summary'] or 'A calendar'} is no longer in {account['email']}",
+            f"It was deleted or unshared in {provider.label or provider.key}. Its events are hidden here and changes "
+            "to them can't be sent. Remove it in Settings > Calendars.",
+            drop_off_minutes=0, action_type=SETTINGS_ACTION, key=f"calendar-missing:{cal['id']}",
         )
-    db.commit()
+
+
+def _calendar_list_due(db, account):
+    """The calendar list is fetched every CALENDAR_LIST_EVERY, and straight away while a synced calendar's access
+    role is unknown (calendars imported before roles were tracked)."""
+    checked = _parse_ts(account["calendars_checked_at"])
+    if checked is None or _now() - checked >= CALENDAR_LIST_EVERY:
+        return True
+    return db.execute(
+        "SELECT 1 FROM synced_calendars WHERE account_id=? AND sync_enabled=1 AND access_role IS NULL",
+        (account["id"],),
+    ).fetchone() is not None
 
 
 def valid_access_token(db, provider, account_row):
     """Returns a decrypted, usable access token — refreshing (and re-encrypting
     the new one into the DB) if the stored one has expired."""
-    expiry = datetime.fromisoformat(account_row["expiry"])
-    if expiry > datetime.now(timezone.utc) + timedelta(seconds=60):
-        return decrypt_token(account_row["access_token"])
+    try:
+        expiry = datetime.fromisoformat(account_row["expiry"])
+        if expiry > _now() + timedelta(seconds=60):
+            return decrypt_token(account_row["access_token"])
+        refresh_token = decrypt_token(account_row["refresh_token"])
+    except InvalidToken:
+        raise AuthExpiredError("The saved sign-in can't be read (was TOKEN_ENCRYPTION_KEY changed?)")
 
-    refresh_token = decrypt_token(account_row["refresh_token"])
     refreshed = provider.refresh_access_token(refresh_token)
-    new_expiry = (datetime.now(timezone.utc) + timedelta(seconds=refreshed["expires_in"])).isoformat()
+    new_expiry = (_now() + timedelta(seconds=refreshed["expires_in"])).isoformat()
     db.execute(
         "UPDATE calendar_accounts SET access_token=?, expiry=? WHERE id=?",
         (encrypt_token(refreshed["access_token"]), new_expiry, account_row["id"]),
     )
+    if refreshed.get("refresh_token"):  # providers that replace it on every refresh: the old one is now dead
+        db.execute("UPDATE calendar_accounts SET refresh_token=? WHERE id=?",
+                   (encrypt_token(refreshed["refresh_token"]), account_row["id"]))
     db.commit()
     return refreshed["access_token"]
+
+
+# ---------------------------------------------------------------------------
+# Account status
+# ---------------------------------------------------------------------------
+
+def account_notification_keys(db, account_id):
+    """Every notification key the sync may have sent about this account and its calendars."""
+    keys = [f"account-reconnect:{account_id}", f"account-failing:{account_id}", f"push-failing:{account_id}"]
+    keys += [f"calendar-missing:{r[0]}"
+             for r in db.execute("SELECT id FROM synced_calendars WHERE account_id=?", (account_id,))]
+    return keys
+
+
+def mark_account_ok(db, account_id, synced=True):
+    """The account's sign-in works again (synced=True: a full sync just worked). Clears its failure and the
+    notifications about it. Commits."""
+    db.execute(
+        "UPDATE calendar_accounts SET status='ok', last_error=NULL, failing_since=NULL"
+        + (", last_sync_at=?" if synced else "") + " WHERE id=?",
+        (_db_time(_now()), account_id) if synced else (account_id,),
+    )
+    remove_notification(db, f"account-reconnect:{account_id}")
+    remove_notification(db, f"account-failing:{account_id}")
+    db.commit()
+
+
+def _account_needs_reconnect(db, provider, account, error):
+    logger.warning("Sync: %s needs to be reconnected: %s", account["email"], error)
+    db.execute("UPDATE calendar_accounts SET status='needs_reconnect', last_error=? WHERE id=?",
+               (str(error), account["id"]))
+    remove_notification(db, f"account-failing:{account['id']}")
+    upsert_notification(
+        db,
+        f"Reconnect {account['email']}",
+        f"{provider.label or provider.key} stopped accepting this account's sign-in, so its calendars aren't "
+        "syncing. Open Settings > Calendars and reconnect it.",
+        drop_off_minutes=0, action_type=SETTINGS_ACTION, key=f"account-reconnect:{account['id']}",
+    )
+    db.commit()
+
+
+def _account_failed(db, provider, account, error):
+    """A sync of the account failed for a reason that may pass (offline, the provider is down, rate limits)."""
+    logger.warning("Sync: %s failed: %s", account["email"], error)
+    since = account["failing_since"] or _db_time(_now())
+    db.execute("UPDATE calendar_accounts SET status='error', last_error=?, failing_since=? WHERE id=?",
+               (str(error), since, account["id"]))
+    if _now() - _parse_ts(since) >= FAILING_NOTIFY_AFTER:
+        upsert_notification(
+            db,
+            f"Can't sync {account['email']}",
+            f"{provider.label or provider.key} has failed since {since} UTC: {error}. It keeps trying by itself.",
+            drop_off_minutes=0, action_type=SETTINGS_ACTION, key=f"account-failing:{account['id']}",
+        )
+    db.commit()
+
+
+def _report_stuck_pushes(db, provider, account):
+    """A notification while any of the account's changes has failed to send PUSH_NOTIFY_AFTER_ATTEMPTS times."""
+    stuck = db.execute(
+        "SELECT COUNT(*) FROM events WHERE account_id=? AND dirty=1 AND sync_attempts>=?",
+        (account["id"], PUSH_NOTIFY_AFTER_ATTEMPTS),
+    ).fetchone()[0]
+    key = f"push-failing:{account['id']}"
+    if not stuck:
+        remove_notification(db, key)
+    else:
+        changes = "1 change" if stuck == 1 else f"{stuck} changes"
+        upsert_notification(
+            db,
+            f"{changes} couldn't be sent to {account['email']}",
+            "They are kept here and retried less and less often. Open the event to see what went wrong.",
+            drop_off_minutes=0, action_type=SETTINGS_ACTION, key=key,
+        )
+    db.commit()
 
 
 def writable_calendar(db, account_id, remote_calendar_id, queue_ok=False, paused_ok=False):
@@ -189,8 +348,8 @@ def _apply_remote(db, row_id, remote):
     """Replace the local copy with the remote one and clear the pending change (a pending delete too)."""
     db.execute(
         """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
-                  remote_etag=?, remote_updated=?, dirty=0, deleted=0, sync_error=NULL,
-                  updated_at=datetime('now') WHERE id=?""",
+                  remote_etag=?, remote_updated=?, dirty=0, deleted=0, sync_error=NULL, sync_attempts=0,
+                  last_attempt_at=NULL, updated_at=datetime('now') WHERE id=?""",
         (remote["title"], remote.get("description"), remote["start"], remote["end"],
          int(remote.get("all_day", False)), remote.get("etag"), remote.get("updated"), row_id),
     )
@@ -257,9 +416,35 @@ def _payload(row):
 
 def _mark_synced(db, row_id, remote):
     db.execute(
-        """UPDATE events SET remote_etag=?, remote_updated=?, dirty=0, sync_error=NULL,
-                  updated_at=datetime('now') WHERE id=?""",
+        """UPDATE events SET remote_etag=?, remote_updated=?, dirty=0, sync_error=NULL, sync_attempts=0,
+                  last_attempt_at=NULL, updated_at=datetime('now') WHERE id=?""",
         (remote.get("etag"), remote.get("updated"), row_id),
+    )
+
+
+def _push_backoff(attempts):
+    """How long to wait after `attempts` failed pushes in a row: 2, 4, 8 ... minutes, at most MAX_PUSH_BACKOFF."""
+    return min(timedelta(minutes=2 ** min(attempts, 20)), MAX_PUSH_BACKOFF)
+
+
+def _push_due(row, now):
+    """Whether a row that is waiting to be pushed should be tried in this run. An edit made since its last failure
+    is tried straight away: it may be what fixes it."""
+    last = _parse_ts(row["last_attempt_at"])
+    if not row["sync_attempts"] or last is None:
+        return True
+    edited = _parse_ts(row["updated_at"])
+    # >=: both are kept to the second, so an edit in the same second as the failure still counts as newer (at
+    # worst that is one extra try)
+    if edited and edited >= last:
+        return True
+    return now >= last + _push_backoff(row["sync_attempts"])
+
+
+def _push_failed(db, row_id, message):
+    db.execute(
+        "UPDATE events SET sync_error=?, sync_attempts=sync_attempts+1, last_attempt_at=? WHERE id=?",
+        (message, _db_time(_now()), row_id),
     )
 
 
@@ -278,6 +463,8 @@ def push_pending(db, provider, access_token, account, shared=None):
            ORDER BY e.id""",
         (account["id"],),
     ).fetchall()
+    now = _now()
+    rows = [r for r in rows if _push_due(r, now)]
 
     # Only complain about missing write access when there is something to push.
     if rows and provider.has_write_scope(account["scopes"]) is False:
@@ -308,16 +495,24 @@ def push_pending(db, provider, access_token, account, shared=None):
                     _apply_remote(db, row["id"], won.remote)
                     if row["group_id"]:
                         _propagate_to_siblings(db, row["id"], row["group_id"], won.remote, shared)
+        except UnauthorizedError:
+            raise  # the token, not this row: the account fails as a whole (see _sync_accounts)
+        except RateLimitError:
+            # Not this row's fault: stop for this run without counting it as a failed attempt
+            db.execute("UPDATE events SET sync_error=? WHERE id=?", (RATE_LIMIT_MESSAGE, row["id"]))
+            result["errors"].append(f"{account['email']}: {RATE_LIMIT_MESSAGE}")
+            db.commit()
+            break
         except PermissionDeniedError as e:
             # Every remaining row would fail the same way — stop and tell the user why.
             msg = RECONNECT_MESSAGE if "insufficient" in str(e).lower() else str(e)
-            db.execute("UPDATE events SET sync_error=? WHERE id=?", (msg, row["id"]))
+            _push_failed(db, row["id"], msg)
             result["errors"].append(f"{account['email']}: {msg}")
             db.commit()
             break
-        except Exception as e:  # leave dirty=1 so the next run retries
+        except Exception as e:  # leave dirty=1 so a later run retries, after a wait (_push_due)
             logger.warning("Push failed for event %s: %s", row["id"], e)
-            db.execute("UPDATE events SET sync_error=? WHERE id=?", (str(e), row["id"]))
+            _push_failed(db, row["id"], str(e))
             result["errors"].append(f"event {row['id']}: {e}")
         db.commit()  # per row, so one failure never undoes earlier successes
     return result
@@ -384,6 +579,8 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max,
             (account["id"], cal["calendar_id"], ev["event_id"]),
         ).fetchone()
         # WHERE events.dirty = 0: never clobber a local edit that hasn't been pushed yet.
+        # remote_etag IS NOT: leave a row that hasn't changed alone, rather than rewriting every event every run
+        # (the provider gives a new etag to every change).
         db.execute(
             """INSERT INTO events
                    (title, description, start_time, end_time, all_day, source, account_id,
@@ -394,7 +591,7 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max,
                              start_time=excluded.start_time, end_time=excluded.end_time,
                              all_day=excluded.all_day, remote_etag=excluded.remote_etag,
                              remote_updated=excluded.remote_updated, updated_at=datetime('now')
-               WHERE events.dirty = 0""",
+               WHERE events.dirty = 0 AND events.remote_etag IS NOT excluded.remote_etag""",
             (ev["title"], ev.get("description"), ev["start"], ev["end"], int(ev.get("all_day", False)),
              account["provider"], account["id"], cal["calendar_id"], ev["event_id"], cal["color"],
              ev.get("etag"), ev.get("updated")),
@@ -463,50 +660,39 @@ def _sync_accounts(db, provider_key, account_id, push_only):
     tokens = {}
     # Look back rather than using the exact current instant — otherwise an event that
     # already ended earlier today gets excluded by the provider's timeMin filter.
-    time_min = (datetime.now(timezone.utc) - timedelta(days=SYNC_LOOKBACK_DAYS)).isoformat()
-    time_max = (datetime.now(timezone.utc) + timedelta(days=366)).isoformat()
+    time_min = (_now() - timedelta(days=SYNC_LOOKBACK_DAYS)).isoformat()
+    time_max = (_now() + timedelta(days=366)).isoformat()
+    # A sync someone asked for (Sync button, the connect wizard) as opposed to the scheduled one or a push after an edit
+    requested = account_id is not None and not push_only
 
     for account in accounts:
         provider = get_provider(account["provider"])
+        if account["status"] == "needs_reconnect" and not requested:
+            # Its sign-in was refused; trying every 2 minutes changes nothing until it is reconnected
+            out["errors"].append(f"{account['email']}: needs to be reconnected")
+            continue
         try:
-            access_token = valid_access_token(db, provider, account)
-        except Exception as e:  # refused, timed out, offline, unreadable answer: skip this account only
-            logger.warning("Sync: token refresh failed for %s: %s", account["email"], e)
-            out["errors"].append(str(e))
+            _sync_account(db, provider, account, push_only, requested, time_min, time_max, out, shared, tokens)
+        except AuthExpiredError as e:
+            db.rollback()
+            _account_needs_reconnect(db, provider, account, e)
+            out["errors"].append(f"{account['email']}: {e}")
             continue
-        tokens[account["id"]] = access_token
-
-        if account["sync_direction"] == "two_way" and provider.supports_write:
-            try:
-                unknown_role = db.execute(
-                    "SELECT 1 FROM synced_calendars WHERE account_id=? AND sync_enabled=1 "
-                    "AND access_role IS NULL", (account["id"],)).fetchone()
-                if unknown_role:
-                    _refresh_roles(db, provider, account["id"], access_token)
-                pushed = push_pending(db, provider, access_token, account, shared)
-                out["pushed"] += pushed["pushed"]
-                out["conflicts"] += pushed["conflicts"]
-                out["errors"] += pushed["errors"]
-            except Exception as e:
-                logger.warning("Sync: push failed for %s: %s", account["email"], e)
-                out["errors"].append(f"{account['email']}: {e}")
-
+        except Exception as e:  # anything else may pass: record it, notify if it lasts
+            db.rollback()
+            if isinstance(e, UnauthorizedError):
+                # The access token was refused before it expired (revoked): get a new one next run, and if that
+                # is refused too, the account needs reconnecting
+                db.execute("UPDATE calendar_accounts SET expiry=? WHERE id=?",
+                           (datetime(2000, 1, 1, tzinfo=timezone.utc).isoformat(), account["id"]))
+            _account_failed(db, provider, account, e)
+            out["errors"].append(f"{account['email']}: {e}")
+            continue
         if push_only:
-            continue
-
-        calendars = db.execute(
-            "SELECT * FROM synced_calendars WHERE account_id=? AND sync_enabled=1", (account["id"],)
-        ).fetchall()
-        for cal in calendars:
-            try:
-                n, removed = _pull_calendar(db, provider, access_token, account, cal, time_min, time_max, shared)
-                out["imported"] += n
-                out["removed"] += removed
-                db.commit()
-            except Exception as e:
-                db.rollback()
-                logger.warning("Sync: fetching events failed for calendar %s: %s", cal["calendar_id"], e)
-                out["errors"].append(f"{cal['calendar_id']}: {e}")
+            if account["status"] == "needs_reconnect":
+                mark_account_ok(db, account["id"], synced=False)  # its sign-in works after all
+        else:
+            mark_account_ok(db, account["id"])
 
     # Changes shared onto sibling copies are pushed now rather than waiting for the next run
     for account in accounts:
@@ -519,6 +705,7 @@ def _sync_accounts(db, provider_key, account_id, push_only):
             out["conflicts"] += pushed["conflicts"]
             out["errors"] += pushed["errors"]
         except Exception as e:
+            db.rollback()
             logger.warning("Sync: pushing shared changes failed for %s: %s", account["email"], e)
             out["errors"].append(f"{account['email']}: {e}")
     out["shared"] = shared["count"]
@@ -528,9 +715,59 @@ def _sync_accounts(db, provider_key, account_id, push_only):
     return out
 
 
+def _sync_account(db, provider, account, push_only, requested, time_min, time_max, out, shared, tokens):
+    """Pushes and pulls one account. Raises when the account as a whole fails: its sign-in, its calendar list, rate
+    limits, or every calendar it syncs. A single calendar or event that fails is recorded on its row instead."""
+    access_token = valid_access_token(db, provider, account)
+    tokens[account["id"]] = access_token
+
+    if not push_only and (requested or _calendar_list_due(db, account)):
+        refresh_calendar_list(db, provider, account, access_token)
+
+    if account["sync_direction"] == "two_way" and provider.supports_write:
+        pushed = push_pending(db, provider, access_token, account, shared)
+        out["pushed"] += pushed["pushed"]
+        out["conflicts"] += pushed["conflicts"]
+        out["errors"] += pushed["errors"]
+        _report_stuck_pushes(db, provider, account)
+
+    if push_only:
+        return
+
+    calendars = db.execute(
+        "SELECT * FROM synced_calendars WHERE account_id=? AND sync_enabled=1", (account["id"],)
+    ).fetchall()
+    failed = 0
+    for cal in calendars:
+        try:
+            n, removed = _pull_calendar(db, provider, access_token, account, cal, time_min, time_max, shared)
+            out["imported"] += n
+            out["removed"] += removed
+            db.execute("UPDATE synced_calendars SET last_error=NULL WHERE id=? AND last_error IS NOT NULL",
+                       (cal["id"],))
+            db.commit()
+        except NotFoundError:  # the calendar itself is gone at the provider
+            db.rollback()
+            _calendar_missing(db, provider, account, cal)
+            db.commit()
+        except (RateLimitError, UnauthorizedError):
+            db.rollback()
+            raise  # the rest of the account would be refused too
+        except Exception as e:
+            db.rollback()
+            failed += 1
+            logger.warning("Sync: fetching events failed for calendar %s: %s", cal["calendar_id"], e)
+            db.execute("UPDATE synced_calendars SET last_error=? WHERE id=?", (str(e), cal["id"]))
+            db.commit()
+            out["errors"].append(f"{cal['summary'] or cal['calendar_id']}: {e}")
+    if calendars and failed == len(calendars):
+        raise ProviderError(f"None of its calendars could be fetched ({out['errors'][-1]})")
+
+
 def run_sync(provider_key=None, account_id=None, push_only=False, wait=False):
     """Serialised by a lock so the scheduler and a manual/edit-triggered sync never overlap
-    (an overlap could push the same new event twice). `wait=True` blocks up to 20s for the lock."""
+    (an overlap could push the same new event twice). `wait=True` blocks up to 20s for the lock.
+    Accounts that need reconnecting are skipped, unless this sync is for that account (account_id, not push_only)."""
     if not _sync_lock.acquire(blocking=wait, timeout=20 if wait else -1):
         return {"imported": 0, "pushed": 0, "removed": 0, "conflicts": [],
                 "errors": ["A sync is already running"], "busy": True}

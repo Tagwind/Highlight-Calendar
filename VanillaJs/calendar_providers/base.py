@@ -30,6 +30,24 @@ class PermissionDeniedError(ProviderError):
     """Not allowed to write: missing scope or read-only calendar (403)."""
 
 
+class AuthExpiredError(ProviderError):
+    """The account's sign-in is gone for good: the refresh token was revoked or expired. Only reconnecting the
+    account fixes it, so the sync stops trying until then."""
+
+
+class UnauthorizedError(ProviderError):
+    """An API call was refused for its access token (401). Usually the token was revoked; the next sync gets a new
+    one, and if that is refused too the provider raises AuthExpiredError."""
+
+
+class RateLimitError(ProviderError):
+    """Too many requests (429, or a quota error). `retry_after` is the seconds to wait, when the provider says."""
+
+    def __init__(self, message, retry_after=None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 class CalendarProvider(ABC):
     """One instance per provider (e.g. GoogleCalendarProvider()), stateless —
     account-specific data (tokens etc.) is always passed in / returned, never
@@ -37,6 +55,8 @@ class CalendarProvider(ABC):
 
     #: short unique key stored in the DB, e.g. "google", "outlook"
     key: str
+    #: name shown to people, e.g. "Google Calendar"
+    label: str = ""
 
     @abstractmethod
     def get_auth_url(self, redirect_uri: str, state: str) -> str:
@@ -53,18 +73,24 @@ class CalendarProvider(ABC):
 
     @abstractmethod
     def refresh_access_token(self, refresh_token: str) -> dict:
-        """Returns {"access_token", "expires_in"}."""
+        """Returns {"access_token", "expires_in"}, plus "refresh_token" when the provider replaces the refresh token
+        on every refresh (Microsoft does): the new one is then saved in place of the old.
+        Raises AuthExpiredError when the refresh token is refused for good, ProviderError for anything else."""
         ...
 
     @abstractmethod
     def list_calendars(self, access_token: str) -> list[dict]:
-        """Returns [{"calendar_id", "summary", "color", "access_role"}, ...]."""
+        """Returns [{"calendar_id", "summary", "color", "access_role"}, ...]: every calendar in the account, hidden ones
+        included. It must be complete or raise: a calendar missing from it is taken as deleted at the provider."""
         ...
 
     @abstractmethod
     def list_events(self, access_token: str, calendar_id: str, time_min: str, time_max: str | None = None) -> list[dict]:
         """Returns [{"event_id", "title", "description", "start", "end", "all_day",
-        "etag", "updated"}, ...]."""
+        "etag", "updated"}, ...]. Raises NotFoundError when the calendar no longer exists.
+
+        Every method that calls the provider raises the errors above (UnauthorizedError, RateLimitError, ...) rather
+        than a provider's own, so the sync can handle every provider the same way."""
         ...
 
     @abstractmethod

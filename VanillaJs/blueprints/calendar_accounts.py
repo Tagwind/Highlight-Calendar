@@ -22,10 +22,18 @@ from flask import Blueprint, redirect, request, jsonify, session
 from db import get_db
 from calendar_providers import get_provider, PROVIDERS
 from token_crypto import encrypt_token, decrypt_token
-from sync_engine import run_sync, sync_calendar_list as _sync_calendar_list
+from sync_engine import (
+    run_sync, refresh_calendar_list, sync_lock, SyncBusy, mark_account_ok, account_notification_keys,
+)
+from blueprints.notifications import remove_notification
 
 logger = logging.getLogger(__name__)
 calendar_bp = Blueprint("calendar_accounts", __name__)
+
+
+@calendar_bp.errorhandler(SyncBusy)
+def _sync_busy(exc):
+    return jsonify({"error": str(exc)}), 409
 
 
 def _redirect_uri(provider_key: str) -> str:
@@ -108,7 +116,12 @@ def callback(provider_key):
         account_id = cur.lastrowid
 
     db.commit()
-    _sync_calendar_list(db, provider, account_id, tokens["access_token"])  # plaintext token for this immediate call
+    with sync_lock():
+        # Reconnecting is how a refused sign-in is fixed: clear that, and the notifications about it
+        mark_account_ok(db, account_id, synced=False)
+        account = db.execute("SELECT * FROM calendar_accounts WHERE id=?", (account_id,)).fetchone()
+        # New calendars come in switched off; the wizard's next step picks which to sync
+        refresh_calendar_list(db, provider, account, tokens["access_token"])  # plaintext token for this call
     db.close()
 
     # Resume the connect wizard at its "pick calendars" step, with the new
@@ -123,16 +136,26 @@ def callback(provider_key):
 @calendar_bp.route("/api/calendar-accounts")
 def list_accounts():
     db = get_db()
-    accounts = db.execute("SELECT id, provider, email, sync_direction, scopes FROM calendar_accounts").fetchall()
+    accounts = db.execute(
+        "SELECT id, provider, email, sync_direction, scopes, status, last_error, last_sync_at FROM calendar_accounts"
+    ).fetchall()
     result = []
     for acc in accounts:
         cals = db.execute(
-            "SELECT sc.id, sc.calendar_id, sc.summary, sc.color, sc.sync_enabled, sc.access_role, pc.profile_id "
+            "SELECT sc.id, sc.calendar_id, sc.summary, sc.color, sc.sync_enabled, sc.access_role, sc.remote_missing, "
+            "sc.last_error, pc.profile_id "
             "FROM synced_calendars sc LEFT JOIN profile_calendars pc ON pc.synced_calendar_id = sc.id "
             "WHERE sc.account_id=?",
             (acc["id"],),
         ).fetchall()
-        info = {k: acc[k] for k in ("id", "provider", "email", "sync_direction")}
+        # status: 'ok' | 'error' | 'needs_reconnect'. last_sync_at: the last full sync that worked, SQLite UTC.
+        info = {k: acc[k] for k in ("id", "provider", "email", "sync_direction", "status", "last_error",
+                                    "last_sync_at")}
+        info["provider_label"] = get_provider(acc["provider"]).label or acc["provider"]
+        # Changes made here not sent yet: lost if the account is disconnected
+        info["pending_changes"] = db.execute(
+            "SELECT COUNT(*) FROM events WHERE account_id=? AND dirty=1", (acc["id"],)
+        ).fetchone()[0]
         # True/False once the granted scopes are known, None for accounts connected before they were stored
         info["can_write"] = get_provider(acc["provider"]).has_write_scope(acc["scopes"])
         result.append({**info, "calendars": [dict(c) for c in cals]})
@@ -160,29 +183,60 @@ def _remove_imported_events(db, account_id, remote_calendar_id):
 # are for, their repeat and their other copies. Deleting them instead would lose all that, and the next pull
 # would bring them back as plain, unlinked copies.
 
+MISSING_MESSAGE = "This calendar is no longer in the account, so it can't be synced"
+
+
+def _set_enabled(row_id, enabled):
+    """Switches a calendar on or off (None: the other way round). Returns the response."""
+    db = get_db()
+    try:
+        with sync_lock():
+            cal = db.execute("SELECT sync_enabled, remote_missing FROM synced_calendars WHERE id=?",
+                             (row_id,)).fetchone()
+            if not cal:
+                return jsonify({"error": "Unknown calendar"}), 404
+            enabled = (not cal["sync_enabled"]) if enabled is None else enabled
+            if enabled and cal["remote_missing"]:
+                return jsonify({"error": MISSING_MESSAGE}), 409
+            db.execute("UPDATE synced_calendars SET sync_enabled=? WHERE id=?", (int(enabled), row_id))
+            db.commit()
+        return jsonify({"ok": True, "enabled": enabled})
+    finally:
+        db.close()
+
+
 @calendar_bp.route("/api/synced-calendars/<int:row_id>/toggle", methods=["POST"])
 def toggle_calendar(row_id):
-    db = get_db()
-    db.execute("UPDATE synced_calendars SET sync_enabled = 1 - sync_enabled WHERE id=?", (row_id,))
-    cal = db.execute("SELECT sync_enabled FROM synced_calendars WHERE id=?", (row_id,)).fetchone()
-    db.commit()
-    db.close()
-    if not cal:
-        return jsonify({"error": "Unknown calendar"}), 404
-    return jsonify({"ok": True, "enabled": bool(cal["sync_enabled"])})
+    """Prefer /set: flipping whatever the server has goes wrong from a screen that is out of date."""
+    return _set_enabled(row_id, None)
 
 
 @calendar_bp.route("/api/synced-calendars/<int:row_id>/set", methods=["POST"])
 def set_calendar_sync(row_id):
     data = request.get_json(force=True)
-    enabled = bool(data.get("enabled", True))
+    return _set_enabled(row_id, bool(data.get("enabled", True)))
+
+
+@calendar_bp.route("/api/synced-calendars/<int:row_id>", methods=["DELETE"])
+def remove_missing_calendar(row_id):
+    """Removes a calendar that is gone at the provider (remote_missing), with its events. One still there is
+    switched off instead: it would only come back with the next check of the calendar list."""
     db = get_db()
-    changed = db.execute("UPDATE synced_calendars SET sync_enabled=? WHERE id=?", (int(enabled), row_id)).rowcount
-    db.commit()
-    db.close()
-    if not changed:
-        return jsonify({"error": "Unknown calendar"}), 404
-    return jsonify({"ok": True, "enabled": enabled})
+    try:
+        with sync_lock():
+            cal = db.execute("SELECT * FROM synced_calendars WHERE id=?", (row_id,)).fetchone()
+            if not cal:
+                return jsonify({"ok": True})
+            if not cal["remote_missing"]:
+                return jsonify({"error": "Only a calendar that is no longer in the account can be removed. "
+                                         "Switch it off instead."}), 409
+            removed = _remove_imported_events(db, cal["account_id"], cal["calendar_id"])
+            db.execute("DELETE FROM synced_calendars WHERE id=?", (row_id,))
+            remove_notification(db, f"calendar-missing:{row_id}")
+            db.commit()
+        return jsonify({"ok": True, "removed": removed})
+    finally:
+        db.close()
 
 
 @calendar_bp.route("/api/calendar-accounts/<int:account_id>", methods=["DELETE"])
@@ -200,9 +254,14 @@ def disconnect_account(account_id):
         except Exception:
             revoked = False  # local delete still proceeds below either way
 
-    db.execute("DELETE FROM calendar_accounts WHERE id=?", (account_id,))  # cascades
-    db.commit()
-    db.close()
+    try:
+        with sync_lock():  # a sync mid-way would otherwise write events for an account that is gone
+            for key in account_notification_keys(db, account_id):
+                remove_notification(db, key)
+            db.execute("DELETE FROM calendar_accounts WHERE id=?", (account_id,))  # cascades
+            db.commit()
+    finally:
+        db.close()
     return jsonify({"ok": True, "revoked": revoked})
 
 
@@ -268,23 +327,22 @@ def sync_all_events():
 
 @calendar_bp.route("/api/calendar-accounts/<int:account_id>/calendars/select", methods=["POST"])
 def select_calendars(account_id):
-    """Wizard 'Finish': keep only the chosen calendars for this account.
-    Unchosen ones are removed entirely, along with events already imported from them."""
+    """Wizard 'Finish': sync the chosen calendars of this account and switch the others off. Switched-off ones stay
+    listed in Settings, to switch on later; their events, if any were imported, are kept hidden (paused)."""
     data = request.get_json(force=True)
     keep_ids = {int(i) for i in data.get("keep", [])}
     db = get_db()
-    rows = db.execute(
-        "SELECT id, calendar_id FROM synced_calendars WHERE account_id=?", (account_id,)
-    ).fetchall()
-    kept = removed = 0
-    for row in rows:
-        if row["id"] in keep_ids:
-            db.execute("UPDATE synced_calendars SET sync_enabled=1 WHERE id=?", (row["id"],))
-            kept += 1
-        else:
-            _remove_imported_events(db, account_id, row["calendar_id"])
-            db.execute("DELETE FROM synced_calendars WHERE id=?", (row["id"],))
-            removed += 1
-    db.commit()
-    db.close()
-    return jsonify({"ok": True, "kept": kept, "removed": removed})
+    try:
+        with sync_lock():
+            rows = db.execute(
+                "SELECT id, remote_missing FROM synced_calendars WHERE account_id=?", (account_id,)
+            ).fetchall()
+            kept = 0
+            for row in rows:
+                enabled = row["id"] in keep_ids and not row["remote_missing"]
+                db.execute("UPDATE synced_calendars SET sync_enabled=? WHERE id=?", (int(enabled), row["id"]))
+                kept += enabled
+            db.commit()
+        return jsonify({"ok": True, "kept": kept, "switched_off": len(rows) - kept})
+    finally:
+        db.close()

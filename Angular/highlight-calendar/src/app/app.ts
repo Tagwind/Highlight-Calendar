@@ -57,6 +57,13 @@ export class App {
   private theme = inject(ThemeService);
   private router = inject(Router);
 
+  constructor() {
+    // The backend's sync sends this with problems about a calendar account (sync_engine.SETTINGS_ACTION)
+    this.notifications.registerAction('open-calendar-accounts', () =>
+      this.router.navigate(['/settings'], { fragment: 'calendar-accounts' }),
+    );
+  }
+
   /** True when the current route asks to fill the screen (route data `fullScreen`): hides the header bar. */
   protected fullScreen = toSignal(
     this.router.events.pipe(

@@ -1,0 +1,1 @@
+import{Kt as oc,en as rI,in as tE,tn as rc}from"./main-T6BDTDHS.js";var l=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=tE({type:t,selectors:[[`hl-meals`]],decls:2,vars:0,template:function(e,i){e&1&&(rc(0,`p`),rI(1,`meals works!`),oc())},encapsulation:2})};export{l as Meals};

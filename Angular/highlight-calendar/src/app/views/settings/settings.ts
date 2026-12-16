@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, resource, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { Theme, ThemeService } from '../../services/theme.service';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
@@ -130,6 +131,10 @@ export class Settings {
 
   // Landing from the Google OAuth redirect opens the Calendars section
   protected section = signal<SectionId>(this.initialSection());
+  // ... and so does a link to #calendar-accounts while Settings is already open (from the notification center)
+  private readonly followFragment = this.route.fragment.pipe(takeUntilDestroyed()).subscribe((f) => {
+    if (f === 'calendar-accounts') this.section.set('calendar');
+  });
 
   protected onZone(value: string | string[] | null) {
     if (typeof value === 'string') this.appSettings.setTimeZone(value);
