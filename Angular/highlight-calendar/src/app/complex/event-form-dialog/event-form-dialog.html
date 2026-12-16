@@ -223,6 +223,9 @@
           <span class="label">Reminder</span>
           <div class="control">
             <hl-toggle ariaLabel="Reminder" [checked]="reminder()" (checkedChange)="reminder.set($event)" />
+            @if (!reminder() && !isEdit() && calendarIds().length) {
+              <p class="hint">Its calendars’ default reminder, if they have one, is added once it syncs.</p>
+            }
             @if (reminder()) {
               <div class="pair">
                 <input

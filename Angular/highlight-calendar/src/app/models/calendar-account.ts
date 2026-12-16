@@ -1,4 +1,7 @@
-/** One calendar of a connected account. Mirrors GET /api/calendar-accounts. */
+/**
+ * One calendar of a connected account. Mirrors GET /api/calendar-accounts, which lists only the calendars picked in
+ * the connect wizard (?all=1 lists every one).
+ */
 export interface SyncedCalendar {
   /** Row id: what profiles link to and what POST /api/events takes as synced_calendar_id. */
   id: number;
@@ -15,6 +18,8 @@ export interface SyncedCalendar {
   last_error?: string | null;
   /** The other account this same calendar is synced through (it is shared with both); null if none. */
   synced_via?: string | null;
+  /** Picked in the connect wizard. Only these are listed, unless every calendar is asked for. */
+  chosen?: boolean | number;
 }
 
 /**

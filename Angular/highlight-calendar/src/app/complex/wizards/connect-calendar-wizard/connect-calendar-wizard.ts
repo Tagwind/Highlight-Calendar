@@ -179,7 +179,8 @@ export class ConnectCalendarWizard implements AfterViewInit {
       }[];
     }[];
     try {
-      accounts = await this.api.get('/api/calendar-accounts');
+      // all=1: every calendar in the account, not only the ones picked before
+      accounts = await this.api.get('/api/calendar-accounts?all=1');
     } catch (err) {
       this.reporter.report("Couldn't load the account's calendars", err);
       return;

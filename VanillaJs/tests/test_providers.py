@@ -219,7 +219,7 @@ assert home()["sync_cursor"] is None
 dav.cursors.clear()
 run_sync(wait=True)
 assert dav.cursors == [None]
-print("4 ok: full pulls when the cursor is refused, every 6 hours, and after a calendar is switched back on")
+print("4 ok: full pulls when the cursor is refused, every hour, and after a calendar is switched back on")
 
 # --- malformed events are skipped ----------------------------------------------------------------------------
 db.execute("UPDATE synced_calendars SET full_pull_at=datetime('now', '-7 hours') WHERE id=?", (cals["home"]["id"],))
@@ -256,12 +256,43 @@ assert "kim@dav.example" in err["error"], err
 picked = ok(c.post(f"/api/calendar-accounts/{acc2}/calendars/select", json={"keep": [shared2]}))
 assert picked["duplicates"] == 1 and picked["kept"] == 0, picked
 listed = {a["id"]: a for a in ok(c.get("/api/calendar-accounts"))}
+assert [cal["calendar_id"] for cal in listed[acc2]["calendars"]] == ["shared"], "only the picked one is listed"
+listed = {a["id"]: a for a in ok(c.get("/api/calendar-accounts?all=1"))}
 via = {cal["calendar_id"]: cal["synced_via"] for cal in listed[acc2]["calendars"]}
 assert via == {"shared": "kim@dav.example", "home": "kim@dav.example"}, via  # the fake's ids are global
 # Switched off in the first account, it can be synced through the second
 ok(c.post(f"/api/synced-calendars/{shared1}/set", json={"enabled": False}))
 ok(c.post(f"/api/synced-calendars/{shared2}/set", json={"enabled": True}))
 print("4 ok: a calendar shared with two accounts is synced through only one of them")
+
+# A picked calendar switched off in Settings stays listed there, to switch back on; unpicked ones stay hidden
+listed = {a["id"]: a for a in ok(c.get("/api/calendar-accounts"))}
+assert [cal["calendar_id"] for cal in listed[acc_id]["calendars"] if cal["id"] == shared1] == ["shared"],     "switched on in Settings once (so chosen), then off: still listed"
+db.execute("INSERT INTO synced_calendars (account_id, calendar_id, summary) VALUES (?, 'later', 'Added later')",
+           (acc2,))
+db.commit()
+listed = {a["id"]: a for a in ok(c.get("/api/calendar-accounts"))}
+assert "later" not in [cal["calendar_id"] for cal in listed[acc2]["calendars"]], "new at the provider: hidden"
+print("4 ok: only calendars picked in the wizard are listed, switched on or off")
+
+# --- a change an incremental pull can't see: the Sync button still brings it in ------------------------------
+# Like Google, where changing only an event's reminder gives it a new etag but not a new `updated` time, so a list
+# of changes since the last pull leaves it out
+home_id = cals["home"]["id"]
+db.execute("UPDATE synced_calendars SET full_pull_at=datetime('now', '-7 hours') WHERE id=?", (home_id,))
+db.commit()
+dav.put("home", "remind", "Reminder later", NOW + timedelta(days=3))
+run_sync(wait=True)  # a full pull (due): the event comes in, no reminder
+reminder = lambda: db.execute(  # noqa: E731
+    "SELECT reminder_minutes FROM events WHERE remote_event_id='remind'").fetchone()[0]
+assert reminder() is None
+dav.events["home"]["remind"].update(reminder_minutes=60, etag="remind-new")  # "changed" stays: not listed as changed
+run_sync(wait=True)  # scheduled: incremental, and the full pull isn't due for an hour
+assert reminder() is None, "an incremental pull can't see it"
+ok(c.post(f"/api/calendar/sync?account_id={acc_id}"))
+assert reminder() == 60, "the Sync button does a full pull"
+assert dav.cursors[-1] is None
+print("4 ok: the Sync button does a full pull, so changes an incremental pull misses come in")
 
 # --- disconnect revokes with the stored credentials ----------------------------------------------------------
 ok(c.delete(f"/api/calendar-accounts/{acc2}"))

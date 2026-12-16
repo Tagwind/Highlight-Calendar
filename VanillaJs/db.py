@@ -561,6 +561,21 @@ def _v7_event_reminders(db):
     db.execute("CREATE INDEX idx_events_reminder ON events(start_utc) WHERE reminder_minutes IS NOT NULL")
 
 
+def _v8_chosen_calendars(db):
+    """synced_calendars.chosen: the calendar was picked in the connect wizard. Only chosen calendars are listed in
+    Settings (and anywhere else calendars are picked from); the others in the account are kept out of sight, and
+    ones the provider adds later come in unchosen. A calendar that is syncing, or has events here, counts as chosen.
+
+    Also starts every calendar over with a full pull, so events pulled before their calendar's default reminders
+    were read pick them up on the next sync."""
+    db.execute("ALTER TABLE synced_calendars ADD COLUMN chosen INTEGER NOT NULL DEFAULT 0")
+    db.execute(
+        """UPDATE synced_calendars SET chosen = 1
+           WHERE sync_enabled = 1 OR EXISTS (SELECT 1 FROM events e WHERE e.synced_calendar_id = synced_calendars.id)"""
+    )
+    db.execute("UPDATE synced_calendars SET sync_cursor = NULL")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -580,6 +595,7 @@ MIGRATIONS = (
     (_v5_checks, True),
     (_v6_provider_auth, True),
     (_v7_event_reminders, False),
+    (_v8_chosen_calendars, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

@@ -60,7 +60,10 @@ CALENDAR_LIST_EVERY = timedelta(hours=1)        # how often to look for calendar
 # With a provider that lists changes (list_changes), most pulls fetch only what changed. Every event is still
 # fetched this often, which catches anything incremental pulls can miss (events that move into the synced window
 # as time passes, a provider that drops a change).
-FULL_PULL_EVERY = timedelta(hours=6)
+# Also how long a change only an incremental pull can't see takes to show up: Google doesn't move an event's
+# `updated` time when only its reminders change, so those come in with a full pull (or the Sync button, which always
+# does one)
+FULL_PULL_EVERY = timedelta(hours=1)
 # The longest reminder an event can have here (db.py _v7_event_reminders)
 MAX_REMINDER_MINUTES = 40320
 FAILING_NOTIFY_AFTER = timedelta(minutes=15)    # an account failing this long gets a notification
@@ -447,8 +450,8 @@ def _payload(row):
     return {"title": row["title"], "description": row["description"],
             "start": row["start_time"], "end": row["end_time"], "all_day": bool(row["all_day"]),
             "reminder_minutes": row["reminder_minutes"],
-            # The reminder was taken off here after the provider got it: back to the calendar's default reminders
-            "reset_reminders": row["reminder_minutes"] is None and bool(row["reminder_pushed"])}
+            # The reminder was turned off here, and the provider still has one: take it off there too
+            "clear_reminders": row["reminder_minutes"] is None and bool(row["reminder_pushed"])}
 
 
 def _mark_synced(db, row_id, remote):
@@ -642,11 +645,12 @@ def _full_pull_due(cal):
     return last is None or _now() - last >= FULL_PULL_EVERY
 
 
-def _fetch_events(provider, access_token, cal, time_min, time_max):
-    """(events, whether they are every event in the window, the cursor for next time)."""
+def _fetch_events(provider, access_token, cal, time_min, time_max, force_full=False):
+    """(events, whether they are every event in the window, the cursor for next time). force_full lists every event
+    even when an incremental pull would do."""
     if not provider.supports_changes:
         return provider.list_events(access_token, cal["calendar_id"], time_min, time_max), True, None
-    full = _full_pull_due(cal)
+    full = force_full or _full_pull_due(cal)
     try:
         events, cursor = provider.list_changes(access_token, cal["calendar_id"], None if full else cal["sync_cursor"],
                                                time_min, time_max)
@@ -674,11 +678,11 @@ def _remove_pulled(db, account, cal, remote_event_id):
     return 1
 
 
-def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max, shared=None):
+def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max, shared=None, force_full=False):
     """Brings one calendar's events in. Returns (events received, rows removed)."""
     if shared is None:
         shared = {"count": 0, "accounts": set()}
-    events, full, cursor = _fetch_events(provider, access_token, cal, time_min, time_max)
+    events, full, cursor = _fetch_events(provider, access_token, cal, time_min, time_max, force_full)
 
     seen, removed, invalid = set(), 0, 0
     for raw in events:
@@ -777,19 +781,19 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max,
 # Entry points
 # ---------------------------------------------------------------------------
 
-def _run_sync(provider_key=None, account_id=None, push_only=False):
+def _run_sync(provider_key=None, account_id=None, push_only=False, full=False):
     """
     Core sync logic, usable from a Flask route or the scheduler (no request context).
     Returns {"imported", "pushed", "removed", "conflicts", "errors"}.
     """
     db = get_db()
     try:
-        return _sync_accounts(db, provider_key, account_id, push_only)
+        return _sync_accounts(db, provider_key, account_id, push_only, full)
     finally:
         db.close()
 
 
-def _sync_accounts(db, provider_key, account_id, push_only):
+def _sync_accounts(db, provider_key, account_id, push_only, full=False):
     query = "SELECT * FROM calendar_accounts"
     conditions, args = [], []
     if provider_key:
@@ -819,7 +823,8 @@ def _sync_accounts(db, provider_key, account_id, push_only):
             out["errors"].append(f"{account['email']}: needs to be reconnected")
             continue
         try:
-            _sync_account(db, provider, account, push_only, requested, time_min, time_max, out, shared, tokens)
+            _sync_account(db, provider, account, push_only, requested, time_min, time_max, out, shared, tokens,
+                          full)
         except AuthExpiredError as e:
             db.rollback()
             _account_needs_reconnect(db, provider, account, e)
@@ -862,7 +867,8 @@ def _sync_accounts(db, provider_key, account_id, push_only):
     return out
 
 
-def _sync_account(db, provider, account, push_only, requested, time_min, time_max, out, shared, tokens):
+def _sync_account(db, provider, account, push_only, requested, time_min, time_max, out, shared, tokens,
+                  full=False):
     """Pushes and pulls one account. Raises when the account as a whole fails: its sign-in, its calendar list, rate
     limits, or every calendar it syncs. A single calendar or event that fails is recorded on its row instead."""
     access_token = account_auth(db, provider, account)
@@ -887,7 +893,8 @@ def _sync_account(db, provider, account, push_only, requested, time_min, time_ma
     failed = 0
     for cal in calendars:
         try:
-            n, removed = _pull_calendar(db, provider, access_token, account, cal, time_min, time_max, shared)
+            n, removed = _pull_calendar(db, provider, access_token, account, cal, time_min, time_max, shared,
+                                        force_full=full)
             out["imported"] += n
             out["removed"] += removed
             db.execute("UPDATE synced_calendars SET last_error=NULL WHERE id=? AND last_error IS NOT NULL",
@@ -911,14 +918,16 @@ def _sync_account(db, provider, account, push_only, requested, time_min, time_ma
         raise ProviderError(f"None of its calendars could be fetched ({out['errors'][-1]})")
 
 
-def run_sync(provider_key=None, account_id=None, push_only=False, wait=False):
+def run_sync(provider_key=None, account_id=None, push_only=False, wait=False, full=False):
     """Serialised by a lock so the scheduler and a manual/edit-triggered sync never overlap
     (an overlap could push the same new event twice). `wait=True` blocks up to 20s for the lock.
-    Accounts that need reconnecting are skipped, unless this sync is for that account (account_id, not push_only)."""
+    Accounts that need reconnecting are skipped, unless this sync is for that account (account_id, not push_only).
+    `full=True` (the Sync button) lists every event of every calendar instead of only the ones changed since the
+    last pull, so changes an incremental pull misses (a reminder changed at Google) come in too."""
     if not _sync_lock.acquire(blocking=wait, timeout=20 if wait else -1):
         return {"imported": 0, "pushed": 0, "removed": 0, "conflicts": [],
                 "errors": ["A sync is already running"], "busy": True}
     try:
-        return _run_sync(provider_key, account_id, push_only)
+        return _run_sync(provider_key, account_id, push_only, full)
     finally:
         _sync_lock.release()

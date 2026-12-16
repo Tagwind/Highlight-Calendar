@@ -71,20 +71,35 @@ def _raise_for(resp):
     raise exc(message)
 
 
-def _reminder_of(ev: dict) -> int | None:
-    """The event's own popup reminder: the earliest, as this app keeps one per event. None when it follows the
-    calendar's default reminders, or has only email ones: those don't become reminders here."""
-    reminders = ev.get("reminders") or {}
-    if reminders.get("useDefault", True):
-        return None
-    popups = [r.get("minutes") for r in reminders.get("overrides") or []
+def _earliest_popup(reminders) -> int | None:
+    """The popup reminder that goes off first (this app keeps one per event). Email ones don't count."""
+    popups = [r.get("minutes") for r in reminders or []
               if isinstance(r, dict) and r.get("method") == "popup" and isinstance(r.get("minutes"), int)]
     return max(popups) if popups else None
 
 
-def _normalize(ev: dict) -> dict:
+_UNKNOWN = object()
+
+
+def _reminder_of(ev: dict, default_reminders):
+    """The event's reminder, in minutes: its own, or for one that follows its calendar's defaults (as events made
+    in Google do unless their reminder is changed), the calendar's default. _UNKNOWN when it follows the defaults
+    but they weren't given (a single event fetched on its own). An all-day event on the defaults has none here:
+    Google keeps separate defaults for all-day events ("the day before at 5pm") and its API doesn't give them;
+    defaultReminders are the timed events' ones."""
+    reminders = ev.get("reminders") or {}
+    if reminders.get("useDefault", True):
+        if "date" in (ev.get("start") or {}):
+            return None
+        return _UNKNOWN if default_reminders is None else _earliest_popup(default_reminders)
+    return _earliest_popup(reminders.get("overrides"))
+
+
+def _normalize(ev: dict, default_reminders=None) -> dict:
+    """`default_reminders`: the calendar's, as an event list gives them. Without them an event on the defaults
+    reports no reminder_minutes at all, so the one kept here is left as it is."""
     start, end = ev.get("start", {}), ev.get("end", {})
-    return {
+    normalized = {
         "event_id": ev["id"],
         "title": ev.get("summary", "(no title)"),
         "description": ev.get("description"),
@@ -94,8 +109,11 @@ def _normalize(ev: dict) -> dict:
         "etag": ev.get("etag"),
         "updated": ev.get("updated"),
         "cancelled": ev.get("status") == "cancelled",
-        "reminder_minutes": _reminder_of(ev),
     }
+    reminder = _reminder_of(ev, default_reminders)
+    if reminder is not _UNKNOWN:
+        normalized["reminder_minutes"] = reminder
+    return normalized
 
 
 def _to_google_body(event: dict) -> dict:
@@ -106,13 +124,13 @@ def _to_google_body(event: dict) -> dict:
     else:
         start, end = {"dateTime": event["start"]}, {"dateTime": event["end"]}
     body = {"summary": event["title"], "description": event.get("description") or "", "start": start, "end": end}
-    # Only when this app manages the event's reminder: otherwise Google's (the calendar's defaults, or ones set in
-    # Google) are left as they are
+    # Only when the event has had a reminder here: otherwise Google's are left as they are (a new event then gets
+    # its calendar's default reminder, which the next pull brings in)
     if event.get("reminder_minutes") is not None:
         body["reminders"] = {"useDefault": False,
                              "overrides": [{"method": "popup", "minutes": int(event["reminder_minutes"])}]}
-    elif event.get("reset_reminders"):
-        body["reminders"] = {"useDefault": True}
+    elif event.get("clear_reminders"):
+        body["reminders"] = {"useDefault": False, "overrides": []}
     return body
 
 
@@ -247,7 +265,9 @@ class GoogleCalendarProvider(CalendarProvider):
                                 timeout=TIMEOUT)
             _raise_for(resp)  # surface API problems instead of silently syncing nothing
             data = resp.json()
-            events.extend(_normalize(ev) for ev in data.get("items", []))
+            # The calendar's default reminders, for the events that follow them. Left out when it has none.
+            defaults = data.get("defaultReminders") or []
+            events.extend(_normalize(ev, defaults) for ev in data.get("items", []))
             page = data.get("nextPageToken")
             if not page:
                 break

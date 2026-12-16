@@ -243,6 +243,9 @@ def connect_with_form(provider_key):
 
 @calendar_bp.route("/api/calendar-accounts")
 def list_accounts():
+    """Every connected account with its calendars: only the ones picked in the connect wizard, or with ?all=1
+    every calendar in the account (for the wizard, to pick from)."""
+    every = request.args.get("all") == "1"
     db = get_db()
     accounts = db.execute(
         "SELECT id, provider, email, auth_type, sync_direction, scopes, status, last_error, last_sync_at "
@@ -254,12 +257,12 @@ def list_accounts():
         # so it isn't synced twice; see _synced_elsewhere
         cals = db.execute(
             "SELECT sc.id, sc.calendar_id, sc.summary, sc.color, sc.sync_enabled, sc.access_role, sc.remote_missing, "
-            "sc.last_error, pc.profile_id, "
+            "sc.last_error, sc.chosen, pc.profile_id, "
             "  (SELECT a2.email FROM synced_calendars sc2 JOIN calendar_accounts a2 ON a2.id = sc2.account_id "
             "    WHERE sc2.calendar_id = sc.calendar_id AND a2.provider = ? AND sc2.account_id <> sc.account_id "
             "      AND sc2.sync_enabled = 1 LIMIT 1) AS synced_via "
             "FROM synced_calendars sc LEFT JOIN profile_calendars pc ON pc.synced_calendar_id = sc.id "
-            "WHERE sc.account_id=?",
+            "WHERE sc.account_id=?" + ("" if every else " AND sc.chosen = 1"),
             (acc["provider"], acc["id"]),
         ).fetchall()
         # status: 'ok' | 'error' | 'needs_reconnect'. last_sync_at: the last full sync that worked, SQLite UTC.
@@ -319,9 +322,10 @@ def _synced_elsewhere(db, row_id):
 
 
 def _switch(db, row_id, enabled):
-    # Switched back on: the next pull fetches every event, since nothing was pulled while it was off
-    db.execute("UPDATE synced_calendars SET sync_enabled=?, sync_cursor=CASE WHEN ? THEN NULL ELSE sync_cursor END "
-               "WHERE id=?", (int(enabled), int(enabled), row_id))
+    # Switched back on: the next pull fetches every event, since nothing was pulled while it was off. A calendar
+    # that syncs is always listed, so switching one on also makes it chosen.
+    db.execute("UPDATE synced_calendars SET sync_enabled=?, sync_cursor=CASE WHEN ? THEN NULL ELSE sync_cursor END, "
+               "chosen=MAX(chosen, ?) WHERE id=?", (int(enabled), int(enabled), int(enabled), row_id))
 
 
 def _set_enabled(row_id, enabled):
@@ -461,7 +465,9 @@ def set_sync_direction(account_id):
 
 @calendar_bp.route("/api/calendar/sync", methods=["POST"])
 def sync_all_events():
-    """Manual trigger. Optional ?account_id=N syncs one account; ?provider=google one provider."""
+    """Manual trigger (the Sync button). Optional ?account_id=N syncs one account; ?provider=google one provider.
+    Always a full pull: someone pressing Sync expects every change at the provider to come in, including the ones
+    an incremental pull can't see (see sync_engine.FULL_PULL_EVERY)."""
     provider_key = request.args.get("provider")
     account_id = request.args.get("account_id", type=int)
     if provider_key and provider_key not in PROVIDERS:
@@ -472,12 +478,13 @@ def sync_all_events():
         db.close()
         if not found:
             return jsonify({"imported": 0, "errors": ["Unknown account"]}), 404
-    return jsonify(run_sync(provider_key, account_id))
+    return jsonify(run_sync(provider_key, account_id, full=True))
 
 @calendar_bp.route("/api/calendar-accounts/<int:account_id>/calendars/select", methods=["POST"])
 def select_calendars(account_id):
-    """Wizard 'Finish': sync the chosen calendars of this account and switch the others off. Switched-off ones stay
-    listed in Settings, to switch on later; their events, if any were imported, are kept hidden (paused)."""
+    """Wizard 'Finish': sync the chosen calendars of this account and switch the others off. Only the chosen ones
+    are listed in Settings from then on (see list_accounts); events of the others, if any were imported, are kept
+    hidden (paused). A calendar gone at the provider keeps its place, so it can still be removed in Settings."""
     keep = json_object().get("keep", [])
     if not isinstance(keep, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in keep):
         return jsonify({"error": "keep must be a list of calendar ids"}), 400
@@ -486,7 +493,8 @@ def select_calendars(account_id):
     try:
         with sync_lock():
             rows = db.execute(
-                "SELECT id, remote_missing, sync_enabled FROM synced_calendars WHERE account_id=?", (account_id,)
+                "SELECT id, remote_missing, sync_enabled, chosen FROM synced_calendars WHERE account_id=?",
+                (account_id,),
             ).fetchall()
             kept = duplicates = 0
             for row in rows:
@@ -496,6 +504,8 @@ def select_calendars(account_id):
                     duplicates += 1
                 if bool(enabled) != bool(row["sync_enabled"]):
                     _switch(db, row["id"], enabled)
+                chosen = row["id"] in keep_ids or (row["remote_missing"] and row["chosen"])
+                db.execute("UPDATE synced_calendars SET chosen=? WHERE id=?", (int(bool(chosen)), row["id"]))
                 kept += enabled
             db.commit()
         # duplicates: chosen, but left off because another account already syncs them

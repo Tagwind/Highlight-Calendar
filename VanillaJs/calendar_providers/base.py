@@ -38,17 +38,19 @@ The normalized shapes every method takes and returns:
                                  (each pull then rewrites the row)
     updated      str | None      ISO 8601 time it was last changed at the provider (for conflicts)
     cancelled    bool            deleted at the provider (list_changes reports deletions this way)
-    reminder_minutes  int | None  optional: the event's own popup reminder, in minutes before the start (the
-                                 earliest if it has several); None when it has none of its own (it follows the
-                                 calendar's defaults). Leave the key out if the provider doesn't report reminders:
-                                 the reminder kept here is then left as it is.
+    reminder_minutes  int | None  optional: the event's popup reminder, in minutes before the start (the earliest if
+                                 it has several). For an event that follows its calendar's default reminders, the
+                                 calendar's default. None when it has none. Leave the key out when the provider
+                                 doesn't report reminders, or can't tell (defaults not known): the reminder kept
+                                 here is then left as it is.
 
   Event to write (create_event, update_event): {"title", "description", "start", "end", "all_day"}, in the formats
   above, plus:
     reminder_minutes  int | None   a reminder (a popup/alert where the provider has a choice) this many minutes
                                    before the start, replacing the event's others. None: leave its reminders alone.
-    reset_reminders   bool         with reminder_minutes None: this app's reminder was taken off, so put the
-                                   event back on the calendar's default reminders.
+    clear_reminders   bool         with reminder_minutes None: the reminder was turned off here, so take every
+                                   reminder off the event (not back to the calendar's defaults, which would only
+                                   bring the reminder back with the next pull).
   A provider without reminders ignores both.
 
 Errors: every method that calls the provider raises the exceptions below rather than a provider's own, so the

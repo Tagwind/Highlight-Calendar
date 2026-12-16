@@ -41,7 +41,7 @@ class Fake(CalendarProvider):
         reminder = self.events.get(eid, {}).get("reminder_minutes")
         if ev.get("reminder_minutes") is not None:
             reminder = ev["reminder_minutes"]
-        elif ev.get("reset_reminders"):
+        elif ev.get("clear_reminders"):
             reminder = None
         self.events[eid] = {"event_id": eid, "title": ev["title"], "description": ev["description"],
                             "start": ev["start"], "end": ev["end"], "all_day": ev["all_day"],
@@ -158,7 +158,7 @@ synced = r.get_json()
 assert synced["sync"]["status"] == "synced", synced["sync"]
 rid = remote_id(synced["id"])
 sent = fake.last(rid)
-assert sent["reminder_minutes"] == 30 and not sent["reset_reminders"], sent
+assert sent["reminder_minutes"] == 30 and not sent["clear_reminders"], sent
 assert db.execute("SELECT reminder_pushed FROM events WHERE id=?", (synced["id"],)).fetchone()[0] == 1
 print("ok: a new event on a synced calendar is sent with its reminder")
 
@@ -166,17 +166,17 @@ ok(c.put(f"/api/events/{synced['id']}", json={"reminder_minutes": 5}))
 assert fake.last(rid)["reminder_minutes"] == 5
 ok(c.put(f"/api/events/{synced['id']}", json={"reminder_minutes": None}))
 sent = fake.last(rid)
-assert sent["reminder_minutes"] is None and sent["reset_reminders"], sent
+assert sent["reminder_minutes"] is None and sent["clear_reminders"], sent
 ok(c.put(f"/api/events/{synced['id']}", json={"title": "Synced again"}))
 sent = fake.last(rid)
-assert sent["reminder_minutes"] is None and not sent["reset_reminders"], "reset once, then left alone"
-print("ok: changing the reminder is pushed; turning it off resets the provider's reminders once")
+assert sent["reminder_minutes"] is None and not sent["clear_reminders"], "reset once, then left alone"
+print("ok: changing the reminder is pushed; turning it off clears the provider's reminders once")
 
 r = c.post("/api/events", json={"title": "Plain", "start": iso(soon), "end": iso(soon + timedelta(hours=1)),
                                 "synced_calendar_ids": [1]})
 ok(r, 201)
 sent = fake.last(remote_id(r.get_json()["id"]))
-assert sent["reminder_minutes"] is None and not sent["reset_reminders"], sent
+assert sent["reminder_minutes"] is None and not sent["clear_reminders"], sent
 print("ok: an event without a reminder leaves the provider's reminders alone")
 
 # A local event with a reminder put on a calendar takes the reminder with it
@@ -209,12 +209,12 @@ print("ok: every occurrence of a repeating event has the reminder, and 'all' cha
 base = {"title": "T", "description": None, "start": "2026-12-20T09:00:00Z", "end": "2026-12-20T10:00:00Z",
         "all_day": False}
 assert "reminders" not in _to_google_body(base)
-assert "reminders" not in _to_google_body({**base, "reminder_minutes": None, "reset_reminders": False})
+assert "reminders" not in _to_google_body({**base, "reminder_minutes": None, "clear_reminders": False})
 assert _to_google_body({**base, "reminder_minutes": 15})["reminders"] == {
     "useDefault": False, "overrides": [{"method": "popup", "minutes": 15}]}
-assert _to_google_body({**base, "reminder_minutes": None, "reset_reminders": True})["reminders"] == {
-    "useDefault": True}
-print("ok: Google gets a popup reminder, its defaults back, or its reminders left alone")
+assert _to_google_body({**base, "reminder_minutes": None, "clear_reminders": True})["reminders"] == {
+    "useDefault": False, "overrides": []}
+print("ok: Google gets a popup reminder, its reminders cleared, or its reminders left alone")
 
 # --- pulling reminders made at the provider -----------------------------------------------------------------
 def pulled(eid):
@@ -248,7 +248,7 @@ run_sync(account_id=1, wait=True)
 gid = pulled("g-popup")["id"]
 ok(c.put(f"/api/events/{gid}", json={"reminder_minutes": None}))
 sent = fake.last("g-popup")
-assert sent["reset_reminders"] and fake.events["g-popup"]["reminder_minutes"] is None, sent
+assert sent["clear_reminders"] and fake.events["g-popup"]["reminder_minutes"] is None, sent
 print("ok: turning off here a reminder that came from the provider takes it off there too")
 
 # Pulled before reminders were read: same etag, but the provider has a reminder. The next full pull fixes it.
@@ -273,19 +273,50 @@ print("ok: a pull leaves a reminder changed here, and not yet sent, alone")
 # --- Google's reminders as they come in ---------------------------------------------------------------------
 raw = {"id": "x", "summary": "T", "start": {"dateTime": "2026-12-20T09:00:00Z"},
        "end": {"dateTime": "2026-12-20T10:00:00Z"}}
-assert _normalize(raw)["reminder_minutes"] is None  # no reminders field: the calendar's defaults
-assert _normalize({**raw, "reminders": {"useDefault": True}})["reminder_minutes"] is None
+defaults = [{"method": "email", "minutes": 60}, {"method": "popup", "minutes": 10}]
+assert _normalize(raw, defaults)["reminder_minutes"] == 10, "no reminders field: the calendar's defaults"
+assert _normalize({**raw, "reminders": {"useDefault": True}}, defaults)["reminder_minutes"] == 10
+assert _normalize({**raw, "reminders": {"useDefault": True}}, [])["reminder_minutes"] is None, "no defaults"
+assert "reminder_minutes" not in _normalize({**raw, "reminders": {"useDefault": True}}), "defaults not known"
+all_day = {**raw, "start": {"date": "2026-12-20"}, "end": {"date": "2026-12-21"}, "reminders": {"useDefault": True}}
+assert _normalize(all_day, defaults)["reminder_minutes"] is None, "the timed default doesn't apply to all-day"
+own = {"useDefault": False, "overrides": [{"method": "popup", "minutes": 900}]}
+assert _normalize({**all_day, "reminders": own}, defaults)["reminder_minutes"] == 900, "its own does"
 both = {"useDefault": False, "overrides": [{"method": "popup", "minutes": 10}, {"method": "email", "minutes": 120},
                                            {"method": "popup", "minutes": 30}]}
-assert _normalize({**raw, "reminders": both})["reminder_minutes"] == 30, "the earliest popup"
+assert _normalize({**raw, "reminders": both}, defaults)["reminder_minutes"] == 30, "the earliest popup"
+assert _normalize({**raw, "reminders": both})["reminder_minutes"] == 30, "its own: defaults not needed"
 email = {"useDefault": False, "overrides": [{"method": "email", "minutes": 60}]}
-assert _normalize({**raw, "reminders": email})["reminder_minutes"] is None
-assert _normalize({**raw, "reminders": {"useDefault": False}})["reminder_minutes"] is None
+assert _normalize({**raw, "reminders": email}, defaults)["reminder_minutes"] is None
+assert _normalize({**raw, "reminders": {"useDefault": False}}, defaults)["reminder_minutes"] is None
 event = {"event_id": "x", "start": "2026-12-20T09:00:00Z", "end": "2026-12-20T10:00:00Z", "title": "T"}
 assert _checked_event({**event, "reminder_minutes": 99999})["reminder_minutes"] is None
 assert _checked_event({**event, "reminder_minutes": "10"})["reminder_minutes"] is None
 assert "reminder_minutes" not in _checked_event(event), "a provider that doesn't report reminders"
-print("ok: Google's own popup reminder is read (the earliest); defaults, email-only and bad values are none")
+print("ok: Google's popup reminder is read (its own, else the calendar default's); email-only and bad values are none")
+
+# The events list carries the calendar's defaults: an event on them gets the default popup
+import calendar_providers.google_calendar as g
+
+
+class _Resp:
+    status_code = 200
+
+    def __init__(self, body):
+        self.body = body
+
+    def json(self):
+        return self.body
+
+
+real_get = g.requests.get
+g.requests.get = lambda *a, **k: _Resp({"items": [raw], "defaultReminders": [{"method": "popup", "minutes": 15}]})
+try:
+    listed_events = g.GoogleCalendarProvider().list_events("tok", "cal", "2026-12-01T00:00:00Z")
+finally:
+    g.requests.get = real_get
+assert listed_events[0]["reminder_minutes"] == 15, listed_events
+print("ok: events listed from Google on the calendar's defaults get its default popup reminder")
 
 db.close()
 print("ALL PASSED")
