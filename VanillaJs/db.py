@@ -178,6 +178,20 @@ CREATE TABLE IF NOT EXISTS star_ledger (
 );
 
 CREATE INDEX IF NOT EXISTS idx_star_ledger_profile ON star_ledger(profile_id);
+
+-- The notification center's list (blueprints/notifications.py). A notification with an action is clickable: the
+-- frontend looks up action_type in its registered actions and runs it with action_data. Sending again with the
+-- same `key` replaces the old row. Rows past expires_at are deleted when the list is read.
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT UNIQUE,                   -- optional, set by the sender to avoid duplicates
+    title TEXT NOT NULL,
+    description TEXT,
+    action_type TEXT,                  -- name of a frontend action, e.g. 'show-today'; NULL = not clickable
+    action_data TEXT,                  -- JSON handed to that action
+    created_at TEXT NOT NULL,          -- ISO8601 UTC
+    expires_at TEXT                    -- ISO8601 UTC; NULL = stays until the user dismisses it
+);
 """
 
 

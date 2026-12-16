@@ -17,18 +17,3 @@
     }
   </div>
 }
-
-<hl-dialog [(open)]="popupOpen" animation="bottom">
-  <div class="today" role="status">
-    <hl-confetti [active]="popupOpen()" [emojis]="popupEmojis" [emojiCount]="8" />
-    <div class="today__emoji" aria-hidden="true">🎉</div>
-    <h2 class="today__title">Today is the day!</h2>
-    @for (item of popupItems(); track item.key) {
-      <p class="today__event">
-        <strong>{{ item.title }}</strong>
-        <span>{{ timeOf(item) }}</span>
-      </p>
-    }
-    <hl-button label="Yay!" [selected]="true" (click)="popupOpen.set(false)" />
-  </div>
-</hl-dialog>

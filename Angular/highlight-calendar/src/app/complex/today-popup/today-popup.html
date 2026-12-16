@@ -1,0 +1,14 @@
+<hl-dialog [(open)]="service.todayOpen" animation="bottom">
+  <div class="today" role="status">
+    <hl-confetti [active]="service.todayOpen()" [emojis]="emojis" [emojiCount]="8" />
+    <div class="today__emoji" aria-hidden="true">🎉</div>
+    <h2 class="today__title">Today is the day!</h2>
+    @for (item of service.todayItems(); track item.key) {
+      <p class="today__event">
+        <strong>{{ item.title }}</strong>
+        <span>{{ timeOf(item) }}</span>
+      </p>
+    }
+    <hl-button label="Yay!" [selected]="true" (click)="service.todayOpen.set(false)" />
+  </div>
+</hl-dialog>

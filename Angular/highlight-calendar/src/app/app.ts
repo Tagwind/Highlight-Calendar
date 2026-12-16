@@ -1,9 +1,12 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { HeaderBar } from './complex/header-bar/header-bar';
+import { NotificationCenter } from './complex/notification-center/notification-center';
+import { TodayPopup } from './complex/today-popup/today-popup';
 import { Icon } from './icon';
+import { NotificationService } from './services/notification.service';
 import { ThemeService } from './services/theme.service';
 import { ConfirmDialog } from './base-components';
 
@@ -14,7 +17,7 @@ interface NavItem {
 }
 
 @Component({
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, HeaderBar, ConfirmDialog, Icon],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, HeaderBar, ConfirmDialog, Icon, NotificationCenter, TodayPopup],
   selector: 'hl-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -36,6 +39,9 @@ export class App {
     { path: '/sleep', label: 'Sleep', icon: 'sleep' },
     { path: '/settings', label: 'Settings', icon: 'settings' },
   ];
+
+  protected readonly notifications = inject(NotificationService);
+  protected readonly notificationsOpen = signal(false);
 
   private theme = inject(ThemeService);
   private router = inject(Router);

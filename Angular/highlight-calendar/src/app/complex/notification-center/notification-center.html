@@ -1,0 +1,35 @@
+<hl-drawer side="left" heading="Notifications" [(open)]="open">
+  @if (notifications.items().length) {
+    <ul class="list">
+      @for (n of notifications.items(); track n.id) {
+        <li class="item" [class.item--important]="!n.expires" [class.item--clickable]="notifications.canRun(n)">
+          @if (notifications.canRun(n)) {
+            <button type="button" class="item__main" (click)="run(n)">
+              <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ $implicit: n }" />
+            </button>
+          } @else {
+            <div class="item__main">
+              <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ $implicit: n }" />
+            </div>
+          }
+          <button type="button" class="item__dismiss" aria-label="Dismiss" (click)="notifications.dismiss(n.id)">
+            ×
+          </button>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="empty">You're all caught up.</p>
+  }
+  @if (notifications.items().length) {
+    <hl-button drawer-footer label="Clear all" (click)="notifications.clear()" />
+  }
+</hl-drawer>
+
+<ng-template #content let-n>
+  <span class="item__title">{{ n.title }}</span>
+  @if (n.description) {
+    <span class="item__description">{{ n.description }}</span>
+  }
+  <span class="item__time">{{ timeOf(n) }}</span>
+</ng-template>

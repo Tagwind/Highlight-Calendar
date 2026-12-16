@@ -54,6 +54,33 @@
     background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
 }
+/* The bell is a button, not a link: drop the browser's button look */
+button.sidebar__link {
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.sidebar__icon {
+  position: relative;
+  display: flex;
+}
+.sidebar__badge {
+  position: absolute;
+  top: -6px;
+  right: -9px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg-surface);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
 
 .main-content {
   flex: 1;

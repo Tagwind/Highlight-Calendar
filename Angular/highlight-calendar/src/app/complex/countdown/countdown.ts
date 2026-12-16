@@ -1,22 +1,19 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Button, Confetti, Dialog } from '../../base-components';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { CountdownService } from '../../services/countdown.service';
 import { CountdownItem, countdownItems, remainingText } from '../../utils/countdown';
 import { sameDay } from '../../utils/date-utils';
 
-const POPUP_MS = 30_000; // the popup closes itself, so a wall-mounted display isn't left covered
 const SEEN_KEY = 'hl-countdown-seen';
 
 /**
  * The countdown in the header: counts down to events that have a countdown and cycles through them when there are
- * several. When the day of an event arrives it shows a pop-up (once per event), and an event drops out of the header
- * as soon as it ends.
+ * several. When the day of an event arrives it shows the <hl-today-popup> (once per event) and leaves a notification
+ * that opens it again until the day ends. An event drops out of the header as soon as it ends.
  *   <hl-countdown />
  */
 @Component({
   selector: 'hl-countdown',
-  imports: [Button, Confetti, Dialog],
   templateUrl: './countdown.html',
   styleUrl: './countdown.scss',
   host: { '[class.countdown--active]': '!!current()' },
@@ -48,11 +45,6 @@ export class Countdown {
     this.cycleSeconds() && this.count() > 1 ? this.items().map((i) => i.key) : [],
   );
 
-  protected readonly popupOpen = signal(false);
-  protected readonly popupItems = signal<CountdownItem[]>([]);
-  /** Thrown along with the confetti in the pop-up */
-  protected readonly popupEmojis = ['🎈', '✨', '🥳'];
-
   constructor() {
     // Tick every second, but only while there is something to count down to
     effect((onCleanup) => {
@@ -73,26 +65,15 @@ export class Countdown {
       const now = this.now();
       const items = this.items();
       untracked(() => {
-        if (this.popupOpen()) return;
+        if (this.service.todayOpen()) return;
         const seen = this.readSeen();
         const today = items.filter((i) => sameDay(i.start, now) && !seen[i.key]);
         if (!today.length) return;
         today.forEach((i) => (seen[i.key] = now.toDateString()));
         this.writeSeen(seen, now);
-        this.popupItems.set(today);
-        this.popupOpen.set(true);
+        this.service.announceToday(today, now);
       });
     });
-
-    effect((onCleanup) => {
-      if (!this.popupOpen()) return;
-      const timer = setTimeout(() => this.popupOpen.set(false), POPUP_MS);
-      onCleanup(() => clearTimeout(timer));
-    });
-  }
-
-  protected timeOf(item: CountdownItem): string {
-    return item.allDay ? 'All day' : item.start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   }
 
   private readSeen(): Record<string, string> {
