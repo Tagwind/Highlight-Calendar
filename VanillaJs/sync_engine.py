@@ -61,6 +61,8 @@ CALENDAR_LIST_EVERY = timedelta(hours=1)        # how often to look for calendar
 # fetched this often, which catches anything incremental pulls can miss (events that move into the synced window
 # as time passes, a provider that drops a change).
 FULL_PULL_EVERY = timedelta(hours=6)
+# The longest reminder an event can have here (db.py _v7_event_reminders)
+MAX_REMINDER_MINUTES = 40320
 FAILING_NOTIFY_AFTER = timedelta(minutes=15)    # an account failing this long gets a notification
 PUSH_NOTIFY_AFTER_ATTEMPTS = 5                  # failed pushes before a row is counted as stuck (about an hour)
 MAX_PUSH_BACKOFF = timedelta(hours=6)
@@ -366,6 +368,8 @@ def _remote_if_newer(provider, access_token, row):
 
 def _apply_remote(db, row_id, remote):
     """Replace the local copy with the remote one and clear the pending change (a pending delete too)."""
+    if "reminder_minutes" in remote:
+        _take_reminder(db, row_id, remote["reminder_minutes"])
     db.execute(
         """UPDATE events SET title=?, description=?, start_time=?, end_time=?, all_day=?,
                   remote_etag=?, remote_updated=?, dirty=0, deleted=0, sync_error=NULL, sync_attempts=0,
@@ -373,6 +377,13 @@ def _apply_remote(db, row_id, remote):
         (remote["title"], remote.get("description"), remote["start"], remote["end"],
          int(remote.get("all_day", False)), remote.get("etag"), remote.get("updated"), row_id),
     )
+
+
+def _take_reminder(db, row_id, minutes):
+    """The provider's reminder becomes the event's here. It then counts as this app's (reminder_pushed), so
+    turning it off here takes it off at the provider too."""
+    db.execute("UPDATE events SET reminder_minutes=?, reminder_pushed=? WHERE id=?",
+               (minutes, int(minutes is not None), row_id))
 
 
 def _when(value, all_day):
@@ -400,9 +411,10 @@ def _propagate_to_siblings(db, source_id, group_id, remote, shared):
     stamp = changed_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     key = _content_key(remote["title"], remote.get("description"), remote["start"], remote["end"],
                        remote.get("all_day"))
+    reports = "reminder_minutes" in remote  # else each copy keeps its reminder
     siblings = db.execute(
         """SELECT e.id, e.account_id, e.dirty, e.updated_at, e.title, e.description, e.start_time,
-                  e.end_time, e.all_day, a.sync_direction
+                  e.end_time, e.all_day, e.reminder_minutes, a.sync_direction
            FROM events e
            JOIN calendar_accounts a ON a.id = e.account_id
            LEFT JOIN synced_calendars sc ON sc.id = e.synced_calendar_id
@@ -413,7 +425,7 @@ def _propagate_to_siblings(db, source_id, group_id, remote, shared):
     ).fetchall()
     for sib in siblings:
         if _content_key(sib["title"], sib["description"], sib["start_time"], sib["end_time"],
-                        sib["all_day"]) == key:
+                        sib["all_day"]) == key and (not reports or sib["reminder_minutes"] == remote["reminder_minutes"]):
             continue
         pending_at = _parse_ts(sib["updated_at"]) if sib["dirty"] else None
         if pending_at and pending_at >= changed_at:
@@ -424,6 +436,8 @@ def _propagate_to_siblings(db, source_id, group_id, remote, shared):
             (remote["title"], remote.get("description"), remote["start"], remote["end"],
              int(bool(remote.get("all_day"))), stamp, sib["id"]),
         )
+        if reports:  # the push then sends it to the sibling's provider, as a reminder set here would be
+            db.execute("UPDATE events SET reminder_minutes=? WHERE id=?", (remote["reminder_minutes"], sib["id"]))
         shared["count"] += 1
         if sib["sync_direction"] == "two_way":
             shared["accounts"].add(sib["account_id"])
@@ -431,13 +445,17 @@ def _propagate_to_siblings(db, source_id, group_id, remote, shared):
 
 def _payload(row):
     return {"title": row["title"], "description": row["description"],
-            "start": row["start_time"], "end": row["end_time"], "all_day": bool(row["all_day"])}
+            "start": row["start_time"], "end": row["end_time"], "all_day": bool(row["all_day"]),
+            "reminder_minutes": row["reminder_minutes"],
+            # The reminder was taken off here after the provider got it: back to the calendar's default reminders
+            "reset_reminders": row["reminder_minutes"] is None and bool(row["reminder_pushed"])}
 
 
 def _mark_synced(db, row_id, remote):
     db.execute(
         """UPDATE events SET remote_etag=?, remote_updated=?, dirty=0, sync_error=NULL, sync_attempts=0,
-                  last_attempt_at=NULL, updated_at=datetime('now') WHERE id=?""",
+                  last_attempt_at=NULL, reminder_pushed=(reminder_minutes IS NOT NULL), updated_at=datetime('now')
+            WHERE id=?""",
         (remote.get("etag"), remote.get("updated"), row_id),
     )
 
@@ -607,9 +625,14 @@ def _checked_event(ev):
                 return None
     title = ev.get("title")
     description = ev.get("description")
-    return {**ev, "title": title if isinstance(title, str) and title else "(no title)",
-            "description": description if isinstance(description, str) else None,
-            "all_day": all_day, "cancelled": False}
+    checked = {**ev, "title": title if isinstance(title, str) and title else "(no title)",
+               "description": description if isinstance(description, str) else None,
+               "all_day": all_day, "cancelled": False}
+    if "reminder_minutes" in ev:  # one this app can't hold (the database refuses it) counts as none
+        minutes = ev["reminder_minutes"]
+        valid = isinstance(minutes, int) and not isinstance(minutes, bool) and 0 <= minutes <= MAX_REMINDER_MINUTES
+        checked["reminder_minutes"] = minutes if valid else None
+    return checked
 
 
 def _full_pull_due(cal):
@@ -670,34 +693,51 @@ def _pull_calendar(db, provider, access_token, account, cal, time_min, time_max,
             continue
         seen.add(ev["event_id"])
         before = db.execute(
-            """SELECT id, group_id, dirty, deleted, title, description, start_time, end_time, all_day
+            """SELECT id, group_id, dirty, deleted, title, description, start_time, end_time, all_day,
+                      reminder_minutes
                FROM events WHERE account_id=? AND remote_calendar_id=? AND remote_event_id=?""",
             (account["id"], cal["calendar_id"], ev["event_id"]),
         ).fetchone()
         # WHERE events.dirty = 0: never clobber a local edit that hasn't been pushed yet.
         # remote_etag IS NOT: leave a row that hasn't changed alone, rather than rewriting every event every run
-        # (the provider gives a new etag to every change).
+        # (the provider gives a new etag to every change). A different reminder also counts as a change, so events
+        # pulled before reminders were read pick theirs up on the next full pull.
+        # :reports is 0 when the provider doesn't report reminders: the one kept here is then left alone.
+        reports = int("reminder_minutes" in ev)
         db.execute(
             """INSERT INTO events
                    (title, description, start_time, end_time, all_day, source, account_id,
-                    remote_calendar_id, remote_event_id, color, remote_etag, remote_updated)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    remote_calendar_id, remote_event_id, color, remote_etag, remote_updated,
+                    reminder_minutes, reminder_pushed)
+               VALUES (:title, :description, :start, :end, :all_day, :source, :account_id,
+                       :calendar_id, :event_id, :color, :etag, :updated,
+                       :reminder, :reminder IS NOT NULL)
                ON CONFLICT(account_id, remote_calendar_id, remote_event_id)
                DO UPDATE SET title=excluded.title, description=excluded.description,
                              start_time=excluded.start_time, end_time=excluded.end_time,
                              all_day=excluded.all_day, remote_etag=excluded.remote_etag,
-                             remote_updated=excluded.remote_updated, updated_at=datetime('now')
-               WHERE events.dirty = 0 AND events.remote_etag IS NOT excluded.remote_etag""",
-            (ev["title"], ev["description"], ev["start"], ev["end"], int(ev["all_day"]),
-             account["provider"], account["id"], cal["calendar_id"], ev["event_id"], cal["color"],
-             ev.get("etag"), ev.get("updated")),
+                             remote_updated=excluded.remote_updated,
+                             reminder_minutes=CASE WHEN :reports THEN excluded.reminder_minutes
+                                                   ELSE events.reminder_minutes END,
+                             reminder_pushed=CASE WHEN :reports THEN excluded.reminder_pushed
+                                                  ELSE events.reminder_pushed END,
+                             updated_at=datetime('now')
+               WHERE events.dirty = 0
+                     AND (events.remote_etag IS NOT excluded.remote_etag
+                          OR (:reports AND events.reminder_minutes IS NOT excluded.reminder_minutes))""",
+            {"title": ev["title"], "description": ev["description"], "start": ev["start"], "end": ev["end"],
+             "all_day": int(ev["all_day"]), "source": account["provider"], "account_id": account["id"],
+             "calendar_id": cal["calendar_id"], "event_id": ev["event_id"], "color": cal["color"],
+             "etag": ev.get("etag"), "updated": ev.get("updated"),
+             "reminder": ev.get("reminder_minutes"), "reports": reports},
         )
         # A copy of a grouped event changed at the provider: share it with the other copies
         if before and before["group_id"] and not before["dirty"] and not before["deleted"]:
             was = _content_key(before["title"], before["description"], before["start_time"],
                                before["end_time"], before["all_day"])
             now = _content_key(ev["title"], ev["description"], ev["start"], ev["end"], ev["all_day"])
-            if was != now:
+            reminder_changed = reports and before["reminder_minutes"] != ev["reminder_minutes"]
+            if was != now or reminder_changed:
                 _propagate_to_siblings(db, before["id"], before["group_id"], ev, shared)
     if invalid:
         logger.warning("Sync: skipped %s malformed event(s) from %s calendar %s",

@@ -30,13 +30,16 @@ import {
   CountdownService,
   EventService,
   ProfileService,
+  ReminderService,
 } from '../../services';
 import { isAllDay, parseEventDate, sameDay, stripTime, toISO } from '../../utils/date-utils';
 import { describeRecurrence, unitLabel, WEEKDAYS, weekdayOf } from '../../utils/recurrence';
+import { describeMinutes, MAX_REMINDER_MINUTES } from '../../utils/reminders';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_START_HOUR = 9;
 const WRITABLE_ROLES = ['owner', 'writer'];
+const DEFAULT_REMINDER_MINUTES = 10;
 
 /** A calendar a profile has, and whether the event can be sent to it. */
 interface CalendarChoice {
@@ -163,6 +166,10 @@ export class EventFormDialog {
   protected readonly repeatCount = signal('10');
   protected readonly countdown = signal(false);
   private readonly countdowns = inject(CountdownService);
+  protected readonly reminder = signal(false);
+  /** Kept as text while typing; checked when saving. */
+  protected readonly reminderMinutes = signal(String(DEFAULT_REMINDER_MINUTES));
+  private readonly reminders = inject(ReminderService);
   protected readonly profileIds = signal<number[]>([]);
   protected readonly calendarIds = signal<number[]>([]);
   protected readonly description = signal('');
@@ -187,6 +194,8 @@ export class EventFormDialog {
     this.repeatUntil.set(null);
     this.repeatCount.set('10');
     this.countdown.set(false);
+    this.reminder.set(false);
+    this.reminderMinutes.set(String(DEFAULT_REMINDER_MINUTES));
     this.profileIds.set([]);
     this.calendarIds.set([]);
     this.attached.set([]);
@@ -221,6 +230,9 @@ export class EventFormDialog {
   /** An existing event. All-day events store an exclusive end day, so the form shows the day before it. */
   private fill(ev: CalendarEvent) {
     this.countdown.set(!!ev.countdown);
+    const minutes = ev.reminder_minutes;
+    this.reminder.set(minutes !== null && minutes !== undefined);
+    if (minutes !== null && minutes !== undefined) this.reminderMinutes.set(String(minutes));
     const allDay = isAllDay(ev);
     const start = parseEventDate(ev.start);
     const end = parseEventDate(ev.end);
@@ -448,6 +460,23 @@ export class EventFormDialog {
     };
   }
 
+  // ── Reminder ──────────────────────────────────────────────────
+  /** The reminder's minutes, or null when it is off or what was typed isn't valid. */
+  private reminderValue(): number | null {
+    return this.reminder() ? EventFormDialog.wholeNumber(this.reminderMinutes(), 0, MAX_REMINDER_MINUTES) : null;
+  }
+
+  /** "Reminds 1 hour 30 minutes before", under the minutes box while it is valid. */
+  protected readonly reminderSummary = computed(() => {
+    const minutes = this.reminderValue();
+    return minutes === null ? null : describeMinutes(minutes);
+  });
+
+  protected readonly reminderError = computed<string | null>(() => {
+    if (!this.submitted() || !this.reminder() || this.reminderValue() !== null) return null;
+    return `Enter the minutes before, from 0 to ${MAX_REMINDER_MINUTES} (4 weeks).`;
+  });
+
   // ── Validation ────────────────────────────────────────────────
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim());
 
@@ -497,6 +526,7 @@ export class EventFormDialog {
         start: toISO(startDate),
         end: toISO(addDays(endDate, 1)),
         countdown: this.countdown(),
+        reminder_minutes: this.reminderValue(),
       };
     }
     const start = combine(startDate, this.startTime());
@@ -509,6 +539,7 @@ export class EventFormDialog {
       start: start.toISOString(),
       end: end.toISOString(),
       countdown: this.countdown(),
+      reminder_minutes: this.reminderValue(),
     };
   }
 
@@ -523,7 +554,7 @@ export class EventFormDialog {
       return;
     }
     const base = this.payload();
-    if (this.timesError() || this.repeatError() || !base) return;
+    if (this.timesError() || this.repeatError() || this.reminderError() || !base) return;
     if (this.isEdit() && !this.calendarsReady()) {
       this.problems.set(['The calendars are still loading. Try again in a moment.']);
       return;
@@ -604,6 +635,8 @@ export class EventFormDialog {
       synced_calendar_ids: ids,
       profile_ids: this.profileIds(),
       countdown: base.countdown,
+      // Always sent, so turning the reminder off clears it
+      reminder_minutes: base.reminder_minutes ?? null,
     });
     // An event taken off all its calendars comes back as a new local event: carry on editing that one
     if (String(result.id) !== String(id)) this.savedId.set(result.id);
@@ -669,9 +702,10 @@ export class EventFormDialog {
     }
   }
 
-  /** Tells the page the events changed, and the header countdown too, since it may have gained or lost one. */
+  /** Tells the page the events changed, and the header countdown and reminders too, as they may have changed. */
   private announceSaved() {
     this.countdowns.refresh();
+    this.reminders.refresh();
     this.saved.emit();
   }
 

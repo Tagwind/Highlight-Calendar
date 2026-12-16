@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { HeaderBar } from './complex/header-bar/header-bar';
 import { NotificationCenter } from './complex/notification-center/notification-center';
+import { ReminderDialog } from './complex/reminder-dialog/reminder-dialog';
 import { TodayPopup } from './complex/today-popup/today-popup';
 import { ToastHost } from './complex/toast-host/toast-host';
 import { Icon } from './icon';
@@ -26,6 +27,7 @@ interface NavItem {
     ConfirmDialog,
     Icon,
     NotificationCenter,
+    ReminderDialog,
     TodayPopup,
     ToastHost,
   ],

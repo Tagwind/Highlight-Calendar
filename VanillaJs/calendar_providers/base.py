@@ -38,9 +38,18 @@ The normalized shapes every method takes and returns:
                                  (each pull then rewrites the row)
     updated      str | None      ISO 8601 time it was last changed at the provider (for conflicts)
     cancelled    bool            deleted at the provider (list_changes reports deletions this way)
+    reminder_minutes  int | None  optional: the event's own popup reminder, in minutes before the start (the
+                                 earliest if it has several); None when it has none of its own (it follows the
+                                 calendar's defaults). Leave the key out if the provider doesn't report reminders:
+                                 the reminder kept here is then left as it is.
 
   Event to write (create_event, update_event): {"title", "description", "start", "end", "all_day"}, in the formats
-  above.
+  above, plus:
+    reminder_minutes  int | None   a reminder (a popup/alert where the provider has a choice) this many minutes
+                                   before the start, replacing the event's others. None: leave its reminders alone.
+    reset_reminders   bool         with reminder_minutes None: this app's reminder was taken off, so put the
+                                   event back on the calendar's default reminders.
+  A provider without reminders ignores both.
 
 Errors: every method that calls the provider raises the exceptions below rather than a provider's own, so the
 sync engine handles every provider the same way.
@@ -204,7 +213,8 @@ class CalendarProvider(ABC):
         raise NotImplementedError
 
     def update_event(self, auth, calendar_id: str, event_id: str, event: dict, etag: str | None = None) -> dict:
-        """Change an event, leaving fields this app doesn't own (attendees, reminders, ...) alone. With `etag`,
+        """Change an event, leaving fields this app doesn't own (attendees, ...) alone, and its reminders unless
+        the payload says otherwise (see the module docstring). With `etag`,
         raises ConflictError if the remote copy changed. Raises NotFoundError if it no longer exists."""
         raise NotImplementedError
 

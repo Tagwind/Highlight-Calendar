@@ -71,6 +71,17 @@ def _raise_for(resp):
     raise exc(message)
 
 
+def _reminder_of(ev: dict) -> int | None:
+    """The event's own popup reminder: the earliest, as this app keeps one per event. None when it follows the
+    calendar's default reminders, or has only email ones: those don't become reminders here."""
+    reminders = ev.get("reminders") or {}
+    if reminders.get("useDefault", True):
+        return None
+    popups = [r.get("minutes") for r in reminders.get("overrides") or []
+              if isinstance(r, dict) and r.get("method") == "popup" and isinstance(r.get("minutes"), int)]
+    return max(popups) if popups else None
+
+
 def _normalize(ev: dict) -> dict:
     start, end = ev.get("start", {}), ev.get("end", {})
     return {
@@ -83,6 +94,7 @@ def _normalize(ev: dict) -> dict:
         "etag": ev.get("etag"),
         "updated": ev.get("updated"),
         "cancelled": ev.get("status") == "cancelled",
+        "reminder_minutes": _reminder_of(ev),
     }
 
 
@@ -93,8 +105,15 @@ def _to_google_body(event: dict) -> dict:
         start, end = {"date": event["start"][:10]}, {"date": event["end"][:10]}
     else:
         start, end = {"dateTime": event["start"]}, {"dateTime": event["end"]}
-    return {"summary": event["title"], "description": event.get("description") or "",
-            "start": start, "end": end}
+    body = {"summary": event["title"], "description": event.get("description") or "", "start": start, "end": end}
+    # Only when this app manages the event's reminder: otherwise Google's (the calendar's defaults, or ones set in
+    # Google) are left as they are
+    if event.get("reminder_minutes") is not None:
+        body["reminders"] = {"useDefault": False,
+                             "overrides": [{"method": "popup", "minutes": int(event["reminder_minutes"])}]}
+    elif event.get("reset_reminders"):
+        body["reminders"] = {"useDefault": True}
+    return body
 
 
 class GoogleCalendarProvider(CalendarProvider):
@@ -259,8 +278,8 @@ class GoogleCalendarProvider(CalendarProvider):
         headers = self._headers(access_token)
         if etag:
             headers["If-Match"] = etag
-        # PATCH only touches the fields we send, so attendees, reminders, conferencing,
-        # recurrence links etc. set elsewhere are left alone.
+        # PATCH only touches the fields we send, so attendees, conferencing, recurrence links etc. set elsewhere
+        # are left alone. Reminders too, unless this app set one (see _to_google_body).
         resp = requests.patch(_events_url(calendar_id, event_id), headers=headers,
                               json=_to_google_body(event), timeout=TIMEOUT)
         _raise_for(resp)

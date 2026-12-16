@@ -1,0 +1,25 @@
+<hl-dialog [(open)]="service.open" animation="top">
+  <div class="reminders" role="alertdialog" aria-labelledby="reminders-title">
+    <div class="reminders__icon" aria-hidden="true">⏰</div>
+    <h2 id="reminders-title" class="reminders__title">
+      {{ service.due().length === 1 ? 'Reminder' : service.due().length + ' reminders' }}
+    </h2>
+    <ul class="reminders__list">
+      @for (item of service.due(); track item.key) {
+        <li class="reminder">
+          <div class="reminder__text">
+            <strong class="reminder__title">{{ item.title }}</strong>
+            <span class="reminder__when">{{ whenOf(item) }}</span>
+          </div>
+          <div class="reminder__actions">
+            <hl-button [label]="snoozeLabel" (click)="service.snooze(item.key)" />
+            <hl-button label="Dismiss" [selected]="true" (click)="service.dismiss(item.key)" />
+          </div>
+        </li>
+      }
+    </ul>
+    @if (service.due().length > 1) {
+      <hl-button label="Dismiss all" (click)="service.dismissAll()" />
+    }
+  </div>
+</hl-dialog>

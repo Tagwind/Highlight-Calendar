@@ -89,6 +89,9 @@ def _row_to_event(row):
         "recurrence": _recurrence_of(row),
         # Shown in the header's countdown until the event ends. Kept here only; it is never sent to a provider.
         "countdown": bool(row["countdown"]),
+        # Minutes before the start that the reminder goes off (shown here, and sent to the event's calendars);
+        # null for none
+        "reminder_minutes": row["reminder_minutes"],
     }
 
 
@@ -131,6 +134,28 @@ def _set_countdown(db, row_ids, on):
     """Turn the header countdown on or off for these rows (every copy of an event carries the same value)."""
     if row_ids:
         db.execute(f"UPDATE events SET countdown=? WHERE id IN ({','.join('?' * len(row_ids))})", (int(bool(on)), *row_ids))
+
+
+# The longest reminder: 4 weeks, as Google allows
+MAX_REMINDER_MINUTES = 40320
+
+
+def _requested_reminder(data):
+    """The reminder a request asks for: minutes before the start, or None to have none. Raises ValueError."""
+    value = data.get("reminder_minutes")
+    if value is None:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= MAX_REMINDER_MINUTES:
+        raise ValueError(f"reminder_minutes must be a whole number of minutes from 0 to {MAX_REMINDER_MINUTES}")
+    return value
+
+
+def _set_reminder(db, row_ids, minutes):
+    """Set or clear the reminder on these rows (every copy of an event carries the same value). A copy on a synced
+    calendar is already marked dirty by its caller, so the push sends the change to the provider."""
+    if row_ids:
+        db.execute(f"UPDATE events SET reminder_minutes=? WHERE id IN ({','.join('?' * len(row_ids))})",
+                   (minutes, *row_ids))
 
 
 def _recurrence_of(row):
@@ -421,6 +446,22 @@ def list_countdowns():
     return jsonify(events)
 
 
+@events_bp.route("/api/events/reminders")
+def list_reminders():
+    """GET /api/events/reminders: events with a reminder that goes off within the next day, or went off recently
+    and whose event hasn't ended, soonest first. The page works out exactly when each one is due (all-day events
+    start at local midnight), so this errs on the side of a day either way."""
+    db = get_db()
+    rows = db.execute(
+        EVENT_SELECT + _LISTED
+        + " AND e.reminder_minutes IS NOT NULL AND e.end_utc > datetime('now', '-1 day')"
+        + " AND datetime(e.start_utc, '-' || e.reminder_minutes || ' minutes') < datetime('now', '+2 days')"
+        + " ORDER BY e.start_utc ASC, e.id LIMIT 500"
+    ).fetchall()
+    db.close()
+    return jsonify([_row_to_event(r) for r in rows])
+
+
 @events_bp.route("/api/events", methods=["POST"])
 def create_event():
     """
@@ -442,8 +483,11 @@ def create_event():
     `countdown: true` shows the event in the header's countdown until it ends (see list_countdowns). For a
     repeating event the countdown is for whichever occurrence is next.
 
+    `reminder_minutes` sets a reminder that long before the start (see list_reminders). Copies on synced calendars
+    get it as a popup reminder at the provider. Every occurrence of a repeating event has it.
+
     Body: {title, start, end, description?, all_day?, color?, synced_calendar_ids?, profile_ids?, recurrence?,
-    countdown?}
+    countdown?, reminder_minutes?}
     """
     data = json_object()
 
@@ -453,6 +497,7 @@ def create_event():
     try:
         ids = _requested_calendars(data) or []
         profiles = _requested_profiles(data) or []
+        reminder = _requested_reminder(data)
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
 
@@ -475,12 +520,13 @@ def create_event():
 
         fields = (data["title"], data.get("description"), start, end, int(all_day))
         if data.get("recurrence"):
-            return _create_series(db, data, ids, cals, profiles, fields)
+            return _create_series(db, data, ids, cals, profiles, fields, reminder)
         countdown = bool(data.get("countdown"))
         if not ids:
             new_id = _insert_local(db, fields, data.get("color"))
             _set_event_profiles(db, new_id, profiles)
             _set_countdown(db, [new_id], countdown)
+            _set_reminder(db, [new_id], reminder)
             db.commit()
             body = _row_to_event(_get_event_row(db, new_id))
             return jsonify(body), 201
@@ -490,6 +536,7 @@ def create_event():
         for new_id in new_ids:
             _set_event_profiles(db, new_id, profiles)
         _set_countdown(db, new_ids, countdown)
+        _set_reminder(db, new_ids, reminder)
         sync = _push_now(db, [c["account_id"] for c in cals.values()], new_ids)
         db.commit()
         body = _row_to_event(_get_event_row(db, new_ids[0]))
@@ -614,11 +661,12 @@ def _materialize(db, series, cals=None):
         for row_id in row_ids:
             _set_event_profiles(db, row_id, profiles)
         _set_countdown(db, row_ids, series["countdown"])
+        _set_reminder(db, row_ids, series["reminder_minutes"])
         created.append(row_ids)
     return created, {c["account_id"] for c in cals.values()}
 
 
-def _create_series(db, data, ids, cals, profiles, fields):
+def _create_series(db, data, ids, cals, profiles, fields, reminder=None):
     """POST /api/events with a `recurrence`: stores the rule and makes the first occurrences."""
     title, description, start, end, all_day = fields
     spec = data["recurrence"]
@@ -641,10 +689,10 @@ def _create_series(db, data, ids, cals, profiles, fields):
     series_id = uuid.uuid4().hex
     db.execute(
         """INSERT INTO event_series (id, rule, tz, all_day, first_start, duration, title, description, color,
-                                     countdown)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     countdown, reminder_minutes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (series_id, rule, spec["timezone"], all_day, first_text, duration, title, description,
-         data.get("color"), int(bool(data.get("countdown")))),
+         data.get("color"), int(bool(data.get("countdown"))), reminder),
     )
     _set_series_calendars(db, series_id, ids)
     _set_series_profiles(db, series_id, profiles)
@@ -752,6 +800,7 @@ def _apply_update(db, event_id, data, batch):
     try:
         wanted = _requested_calendars(data)
         profiles = _requested_profiles(data)
+        reminder = _requested_reminder(data) if "reminder_minutes" in data else row["reminder_minutes"]
     except ValueError as exc:
         raise _Reject(str(exc), 400)
     keep = current if wanted is None else wanted
@@ -789,6 +838,7 @@ def _apply_update(db, event_id, data, batch):
         if profiles is not None:
             _set_event_profiles(db, event_id, profiles)
         _set_countdown(db, [event_id], countdown)
+        _set_reminder(db, [event_id], reminder)
         return event_id
 
     # Taken off every calendar: the event stays as a local one (still part of its series), and the synced copies
@@ -798,6 +848,7 @@ def _apply_update(db, event_id, data, batch):
         new_id = _insert_local(db, fields, data.get("color"), series)
         _set_event_profiles(db, new_id, profiles or [])
         _set_countdown(db, [new_id], countdown)
+        _set_reminder(db, [new_id], reminder)
         _delete_rows(db, group, batch)
         return new_id
 
@@ -853,6 +904,7 @@ def _apply_update(db, event_id, data, batch):
     for row_id in kept_rows + paused_ids:
         _set_event_profiles(db, row_id, profiles)
     _set_countdown(db, kept_rows + paused_ids, countdown)
+    _set_reminder(db, kept_rows + paused_ids, reminder)
 
     batch["touched"] += touched
     batch["accounts"] |= accounts
@@ -895,6 +947,7 @@ def _update_series(db, event_id, data, batch):
     try:
         wanted = _requested_calendars(data)
         profiles = _requested_profiles(data)
+        reminder = _requested_reminder(data) if "reminder_minutes" in data else series["reminder_minutes"]
     except ValueError as exc:
         raise _Reject(str(exc), 400)
 
@@ -918,6 +971,8 @@ def _update_series(db, event_id, data, batch):
             changes["profile_ids"] = profiles
         if "countdown" in data:
             changes["countdown"] = bool(data["countdown"])
+        if "reminder_minutes" in data:
+            changes["reminder_minutes"] = reminder
         result = _apply_update(db, member["id"], changes, batch)
         same_event = member["group_id"] == row["group_id"] if row["group_id"] else member["id"] == event_id
         if same_event:
@@ -933,6 +988,8 @@ def _update_series(db, event_id, data, batch):
         _set_series_profiles(db, series["id"], profiles)
     if "countdown" in data:
         db.execute("UPDATE event_series SET countdown=? WHERE id=?", (int(bool(data["countdown"])), series["id"]))
+    if "reminder_minutes" in data:
+        db.execute("UPDATE event_series SET reminder_minutes=? WHERE id=?", (reminder, series["id"]))
     return shown
 
 
@@ -953,9 +1010,11 @@ def update_event(event_id):
 
     `countdown` turns the header countdown on or off for the event.
 
+    `reminder_minutes` sets the reminder (minutes before the start), or null takes it off. Left out, it stays.
+
     `scope` matters for an event that repeats: "this" (the default) changes just this occurrence, "all"
-    changes every occurrence's title, description, time of day, length, calendars, profiles and countdown. Each
-    occurrence keeps its own date, and one that was edited on its own is changed back to match.
+    changes every occurrence's title, description, time of day, length, calendars, profiles, countdown and
+    reminder. Each occurrence keeps its own date, and one that was edited on its own is changed back to match.
     """
     data = json_object()
     scope = data.pop("scope", "this")

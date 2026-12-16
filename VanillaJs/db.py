@@ -546,6 +546,21 @@ def _v6_provider_auth(db):
     _add_column(db, "synced_calendars", "full_pull_at", "TEXT")
 
 
+def _v7_event_reminders(db):
+    """Reminders: reminder_minutes is how long before an event starts its reminder goes off (NULL = no reminder),
+    shown as a dialog on this device and sent to the event's calendars as a popup reminder. At most 4 weeks, as
+    Google allows.
+
+    reminder_pushed is 1 while the provider holds this app's reminder for the event. Turning the reminder off then
+    hands the event back to its calendar's default reminders. An event this app never set a reminder on is left
+    alone, so reminders someone added at the provider aren't wiped by an edit made here."""
+    check = "CHECK (reminder_minutes IS NULL OR reminder_minutes BETWEEN 0 AND 40320)"
+    db.execute(f"ALTER TABLE events ADD COLUMN reminder_minutes INTEGER {check}")
+    db.execute("ALTER TABLE events ADD COLUMN reminder_pushed INTEGER NOT NULL DEFAULT 0")
+    db.execute(f"ALTER TABLE event_series ADD COLUMN reminder_minutes INTEGER {check}")
+    db.execute("CREATE INDEX idx_events_reminder ON events(start_utc) WHERE reminder_minutes IS NOT NULL")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -564,6 +579,7 @@ MIGRATIONS = (
     (_v4_utc_times, False),
     (_v5_checks, True),
     (_v6_provider_auth, True),
+    (_v7_event_reminders, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

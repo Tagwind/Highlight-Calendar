@@ -10,6 +10,7 @@ export * from './icon.service';
 export * from './notification.service';
 export * from './profile.service';
 export * from './profile-filter.service';
+export * from './reminder.service';
 export * from './task-day';
 export * from './task-profile-filter';
 export * from './task.service';

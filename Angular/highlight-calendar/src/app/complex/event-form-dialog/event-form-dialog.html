@@ -220,6 +220,38 @@
         </div>
 
         <div class="row row--top">
+          <span class="label">Reminder</span>
+          <div class="control">
+            <hl-toggle ariaLabel="Reminder" [checked]="reminder()" (checkedChange)="reminder.set($event)" />
+            @if (reminder()) {
+              <div class="pair">
+                <input
+                  #reminderInput
+                  type="number"
+                  min="0"
+                  max="40320"
+                  inputmode="numeric"
+                  aria-label="Minutes before the event"
+                  class="text pair__number"
+                  [value]="reminderMinutes()"
+                  [class.invalid]="!!reminderError()"
+                  [attr.aria-invalid]="!!reminderError() || null"
+                  (input)="reminderMinutes.set(reminderInput.value)"
+                />
+                <span class="hint pair__unit">minutes before</span>
+              </div>
+              @if (reminderError(); as message) {
+                <p class="error" role="alert">{{ message }}</p>
+              } @else if (reminderSummary(); as summary) {
+                <p class="hint">
+                  Reminds {{ summary }} on this screen{{ calendarIds().length ? ', and on its calendars' : '' }}.
+                </p>
+              }
+            }
+          </div>
+        </div>
+
+        <div class="row row--top">
           <span id="event-profiles-label" class="label">Profiles</span>
           <div class="control">
             <div class="profiles" role="group" aria-labelledby="event-profiles-label">

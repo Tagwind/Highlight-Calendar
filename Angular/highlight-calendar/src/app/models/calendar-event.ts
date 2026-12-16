@@ -46,6 +46,8 @@ export interface CalendarEvent {
   recurrence?: Recurrence | null;
   /** Shown in the header's countdown until the event ends. */
   countdown?: boolean;
+  /** Minutes before the start that a reminder goes off (a dialog here, and a popup on its calendars). Null for none. */
+  reminder_minutes?: number | null;
 }
 
 /** What an edit changes for an event that repeats: just this one, or every one in the series. */
@@ -72,13 +74,23 @@ export interface NewEventInput {
   recurrence?: Recurrence;
   /** Show the event in the header's countdown until it ends. */
   countdown?: boolean;
+  /** Remind this many minutes before the start (0 to 40320). Null or left out for no reminder. */
+  reminder_minutes?: number | null;
 }
 
 /** Body for PUT /api/events/<id>: only the fields to change. */
 export type EventUpdateInput = Partial<
   Pick<
     NewEventInput,
-    'title' | 'start' | 'end' | 'all_day' | 'description' | 'synced_calendar_ids' | 'profile_ids' | 'countdown'
+    | 'title'
+    | 'start'
+    | 'end'
+    | 'all_day'
+    | 'description'
+    | 'synced_calendar_ids'
+    | 'profile_ids'
+    | 'countdown'
+    | 'reminder_minutes'
   >
 > & {
   /** For an event that repeats. 'all' changes the title, description, time of day, calendars and profiles of all. */
