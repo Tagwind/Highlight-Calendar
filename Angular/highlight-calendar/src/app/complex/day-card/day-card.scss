@@ -25,6 +25,15 @@
   box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
+:host(.selected) {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+// A selected day from another month stays readable
+:host(.dim.selected) {
+  opacity: 0.7;
+}
+
 .day-header {
   font-size: 0.9rem;
   font-weight: 600;

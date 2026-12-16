@@ -4,7 +4,12 @@
     @switch (state.view()) {
       @case ('month') {
         @for (cell of monthCells(); track cell.date.getTime()) {
-          <hl-day-card [date]="cell.date" [dim]="cell.dim" (click)="state.openDay(cell.date)">
+          <hl-day-card
+            [date]="cell.date"
+            [dim]="cell.dim"
+            [selected]="cell.selected"
+            (click)="onCellClick(cell.date, cell.selected)"
+          >
             @for (item of cell.events; track $index) {
               @if (isPhone()) {
                 <div
@@ -111,4 +116,4 @@
   </div>
 </div>
 <hl-fab icon="plus" ariaLabel="Add event" (pressed)="addEvent()" />
-<hl-event-form-dialog [(open)]="addOpen" [date]="state.date()" [event]="editing()" (saved)="onEventSaved()" />
+<hl-event-form-dialog [(open)]="addOpen" [date]="formDate()" [event]="editing()" (saved)="onEventSaved()" />

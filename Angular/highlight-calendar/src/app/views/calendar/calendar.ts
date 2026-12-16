@@ -41,6 +41,8 @@ export class Calendar {
   protected readonly addOpen = signal(false);
   /** The event open in the form, or null when adding a new one. */
   protected readonly editing = signal<CalendarEvent | null>(null);
+  /** The day a new event starts on: the one selected in the month grid, else the day being viewed. */
+  protected readonly formDate = signal<Date | null>(null);
   /** True on phone-sized screens, where month events are not clickable and a tap opens the day. */
   protected readonly isPhone = signal(window.matchMedia(PHONE_QUERY).matches);
   protected readonly dayNames = DAY_NAMES;
@@ -149,7 +151,17 @@ export class Calendar {
 
   protected addEvent() {
     this.editing.set(null);
+    this.formDate.set(this.state.selected() ?? this.state.date());
     this.addOpen.set(true);
+  }
+
+  /**
+   * A month cell: selects its day (the plus button then adds an event on it). On a phone, where the event chips
+   * can't be tapped, tapping the selected day again opens it, so its events can still be seen.
+   */
+  protected onCellClick(date: Date, selected: boolean) {
+    if (selected && this.isPhone()) this.state.openDay(date);
+    else this.state.select(date);
   }
 
   protected editEvent(ev: CalendarEvent) {
@@ -167,7 +179,7 @@ export class Calendar {
     return `linear-gradient(135deg, ${stops.join(', ')})`;
   }
 
-  /** Month chip click: open the event, and keep the click from also opening the day behind it. */
+  /** Month chip click: open the event, and keep the click from also selecting the day behind it. */
   protected onChipClick(event: Event, ev: CalendarEvent) {
     event.stopPropagation();
     this.editEvent(ev);
@@ -193,6 +205,7 @@ export class Calendar {
   protected monthCells = computed(() => {
     const g = this.monthGrid();
     const max = this.maxChips();
+    const selected = this.state.selected();
     return Array.from({ length: g.weeks * 7 }, (_, i) => {
       const date = new Date(g.year, g.month, 1 - g.startOffset + i);
       const items = this.eventsOn(date)
@@ -208,6 +221,7 @@ export class Calendar {
       return {
         date,
         dim: date.getMonth() !== g.month,
+        selected: !!selected && sameDay(selected, date),
         events: visible,
         more: items.length - visible.length,
       };

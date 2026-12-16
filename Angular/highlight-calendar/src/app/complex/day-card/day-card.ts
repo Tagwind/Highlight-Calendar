@@ -8,11 +8,13 @@ import { sameDay } from '../../utils/date-utils';
   imports: [Card],
   templateUrl: './day-card.html',
   styleUrl: './day-card.scss',
-  host: { '[class.dim]': 'dim()' },
+  host: { '[class.dim]': 'dim()', '[class.selected]': 'selected()', '[attr.aria-selected]': 'selected()' },
 })
 export class DayCard {
   date = input<Date | null>(null);
   dim = input(false, { transform: booleanAttribute });
+  /** The day picked in the month grid: outlined. */
+  selected = input(false, { transform: booleanAttribute });
 
   private state = inject(CalendarState);
 
