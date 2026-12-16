@@ -6,8 +6,12 @@ Task API: chores and routines for the profiles, and the stars they earn.
   * A task belongs to one profile. A task made for several profiles is one row per profile, sharing a group_id,
     so each person completes their own copy and an edit can change just one copy ("this") or every copy in the
     group ("all", which can also add or remove profiles).
-  * A chore can instead be on the shared "up for grabs" list: its profile_id is NULL. Whoever completes it is
+  * A chore or routine can instead be on the shared "up for grabs" list: its profile_id is NULL. Whoever completes it is
     asked for and recorded (task_completions.completed_by), and the stars go to them.
+  * A chore can also be on the "honey do" list: no profile either, and list = 'honey_do'. Like up for grabs, whoever
+    completes it is asked for and gets the stars. A honey do chore either has a season (seasons.py), and is then due
+    for the whole of that season every year, done or not, until the season comes round again, or it is a one off,
+    which works like any other chore (a date, an optional time and repeat).
   * Completing a task awards its star value. Stars go into star_ledger (positive when earned), so the rewards
     screen can later spend them with negative rows and a profile's balance stays one SUM. Deleting a task keeps
     the stars it already earned.
@@ -28,6 +32,7 @@ from flask import Blueprint, jsonify, request
 
 from db import get_db
 from recurrence import RuleError, build_rule, occurrences, parse_rule
+from seasons import SEASONS, read_starts, window
 
 tasks_bp = Blueprint("tasks", __name__)
 
@@ -39,7 +44,8 @@ MAX_TITLE = 100
 MAX_EMOJI = 16
 MAX_STARS = 999
 # The columns a task's form decides; the same values are copied to every task in a group
-FIELDS = ("title", "emoji", "kind", "bucket", "start_date", "start_time", "stars", "recurrence")
+FIELDS = ("title", "emoji", "kind", "bucket", "start_date", "start_time", "stars", "recurrence", "list", "season")
+HONEY_DO = "honey_do"
 
 
 def _error(message, status=400):
@@ -55,11 +61,15 @@ def _parse_day(raw, fallback=None):
     return date.fromisoformat(raw)
 
 
-def _is_due(task, day, completed_days):
-    """Is this task due on `day`? completed_days: the days it has been completed."""
+def _is_due(task, day, completed_days, season_now):
+    """Is this task due on `day`? completed_days: the days it has been completed. season_now: the season `day` is in,
+    as seasons.window gives it."""
     start = date.fromisoformat(task["start_date"])
     if day < start:
         return False
+    if task["season"]:
+        # Due all season every year, including after it is done, so the season's total stays put
+        return task["season"] == season_now[0]
     if not task["recurrence"]:
         # Once only: due every day until it is done, including the day it was done (so that day's total stays put)
         return not completed_days or day.isoformat() <= max(completed_days)
@@ -67,6 +77,13 @@ def _is_due(task, day, completed_days):
         if occurrence == day:
             return True
     return False
+
+
+def _done_in_season(completed_days, season_now):
+    """The day a seasonal task was completed in the season `season_now`, or None."""
+    _, begin, end = season_now
+    days = [d for d in completed_days if begin.isoformat() <= d < end.isoformat()]
+    return max(days) if days else None
 
 
 def _sort_key(task):
@@ -119,8 +136,22 @@ def _clean_fields(data):
     if isinstance(stars, bool) or not isinstance(stars, int) or not 0 <= stars <= MAX_STARS:
         return None, f"Stars must be a whole number from 0 to {MAX_STARS}"
 
+    # The honey do list takes chores only; a seasonal one comes back every year in its season, so it has no repeat
+    # of its own and starts the day it is made
+    honey = data.get("honey_do") is True
+    season = data.get("season") if honey else None
+    if honey:
+        if kind != "chore":
+            return None, "Only chores can go on the honey do list"
+        if data.get("up_for_grabs") is True:
+            return None, "A chore can't be up for grabs and on the honey do list"
+        if season is not None and season not in SEASONS:
+            return None, "Choose spring, summer, fall, winter or one off"
+    if season:
+        start_time = None
+
     rule = None
-    if data.get("recurrence"):
+    if data.get("recurrence") and not season:
         try:
             rule, _ = build_rule(data["recurrence"], start)
         except RuleError as exc:
@@ -135,6 +166,8 @@ def _clean_fields(data):
         "start_time": start_time,
         "stars": stars,
         "recurrence": rule,
+        "list": HONEY_DO if honey else None,
+        "season": season,
     }, None
 
 
@@ -152,10 +185,10 @@ def _clean_profile_ids(db, data):
 
 
 def _clean_targets(db, data, fields):
-    """Who the task is for: ([profile ids], error, status), or [None] for the up for grabs list."""
+    """Who the task is for: ([profile ids], error, status), or [None] for the up for grabs or honey do list."""
+    if fields["list"] == HONEY_DO:
+        return [None], None, None
     if data.get("up_for_grabs") is True:
-        if fields["kind"] != "chore":
-            return None, "Only chores can be up for grabs", 400
         return [None], None, None
     return _clean_profile_ids(db, data)
 
@@ -182,7 +215,9 @@ def _body():
 @tasks_bp.route("/api/tasks/today")
 def tasks_today():
     """What each profile has to do on ?day=YYYY-MM-DD (the client's local today), done or not, and their stars.
-    The last entry (profile_id null) is the up for grabs list."""
+    After the profiles come the up for grabs list (list 'grabs') and the honey do list (list 'honey_do'), both with
+    profile_id null. The honey do list also says which season the day is in, and lists the chores of the other
+    seasons under `later` (not due, so not counted)."""
     try:
         day = _parse_day(request.args.get("day"), date.today())
     except ValueError:
@@ -190,12 +225,15 @@ def tasks_today():
 
     db = get_db()
     try:
+        season_now = window(day, read_starts(db))
         profiles = [r["id"] for r in db.execute("SELECT id FROM profiles ORDER BY id")]
-        by_owner = {}  # profile id -> its tasks; None -> the up for grabs list
+        by_owner = {}  # profile id -> its tasks; 'grabs' / 'honey_do' -> those lists
         for r in db.execute("SELECT * FROM tasks"):
-            by_owner.setdefault(r["profile_id"], []).append(dict(r))
+            owner = r["profile_id"] if r["profile_id"] is not None else (r["list"] or "grabs")
+            by_owner.setdefault(owner, []).append(dict(r))
 
-        # Completions that matter: today's, plus every completion of a task that doesn't repeat
+        # Completions that matter: today's, plus every completion of a task that doesn't repeat (which includes the
+        # seasonal ones: they have no repeat rule of their own)
         once = [t["id"] for tasks in by_owner.values() for t in tasks if not t["recurrence"]]
         marks = ",".join("?" * len(once))
         rows = db.execute(
@@ -203,49 +241,61 @@ def tasks_today():
             + (f" OR task_id IN ({marks})" if once else ""),
             [day.isoformat(), *once],
         ).fetchall()
-        done_days = {}  # task -> days it was completed
-        done_by = {}  # task -> who did it today (up for grabs tasks)
+        done_days = {}  # task -> {day it was completed: who did it (up for grabs and honey do)}
         for r in rows:
-            done_days.setdefault(r["task_id"], set()).add(r["day"])
-            if r["day"] == day.isoformat():
-                done_by[r["task_id"]] = r["completed_by"]
+            done_days.setdefault(r["task_id"], {})[r["day"]] = r["completed_by"]
 
         stars = {
             r["profile_id"]: r
             for r in db.execute("SELECT profile_id, SUM(amount) AS balance FROM star_ledger GROUP BY profile_id")
         }
 
-        def board_for(owner):
-            due = []
-            for task in by_owner.get(owner, []):
-                days = done_days.get(task["id"], set())
-                if _is_due(task, day, days):
-                    due.append((task, day.isoformat() in days))
-            # Every task due today in order, finished ones included: the screen decides whether to show them
-            ordered = sorted(due, key=lambda pair: _sort_key(pair[0]))
-            ledger = stars.get(owner)
+        def item(task, done_on):
+            done = done_on is not None
             return {
-                "profile_id": owner,
-                "stars": ledger["balance"] if ledger else 0,
-                "total": len(due),
-                "completed": sum(1 for _, done in due if done),
-                "tasks": [
-                    {
-                        "id": t["id"],
-                        "title": t["title"],
-                        "emoji": t["emoji"],
-                        "kind": t["kind"],
-                        "bucket": t["bucket"],
-                        "stars": t["stars"],
-                        "time": t["start_time"],
-                        "done": done,
-                        "done_by": done_by.get(t["id"]) if done else None,
-                    }
-                    for t, done in ordered
-                ],
+                "id": task["id"],
+                "title": task["title"],
+                "emoji": task["emoji"],
+                "kind": task["kind"],
+                "bucket": task["bucket"],
+                "season": task["season"],
+                "stars": task["stars"],
+                "time": task["start_time"],
+                "done": done,
+                "done_by": done_days[task["id"]][done_on] if done else None,
             }
 
-        return jsonify([*(board_for(pid) for pid in profiles), board_for(None)])
+        def board_for(owner):
+            due, later = [], []
+            for task in by_owner.get(owner, []):
+                days = done_days.get(task["id"], {})
+                if _is_due(task, day, days, season_now):
+                    # A seasonal chore is done once in its season; anything else is done for the day
+                    if task["season"]:
+                        done_on = _done_in_season(days, season_now)
+                    else:
+                        done_on = day.isoformat() if day.isoformat() in days else None
+                    due.append((task, done_on))
+                elif task["season"]:
+                    later.append(task)
+            # Every task due today in order, finished ones included: the screen decides whether to show them
+            ordered = sorted(due, key=lambda pair: _sort_key(pair[0]))
+            ledger = stars.get(owner) if isinstance(owner, int) else None
+            board = {
+                "profile_id": owner if isinstance(owner, int) else None,
+                "list": owner if isinstance(owner, str) else "profile",
+                "stars": ledger["balance"] if ledger else 0,
+                "total": len(due),
+                "completed": sum(1 for _, done_on in due if done_on is not None),
+                "tasks": [item(t, done_on) for t, done_on in ordered],
+            }
+            if owner == HONEY_DO:
+                name, begin, end = season_now
+                board["season"] = {"current": name, "start": begin.isoformat(), "end": end.isoformat()}
+                board["later"] = [item(t, None) for t in sorted(later, key=_sort_key)]
+            return board
+
+        return jsonify([*(board_for(pid) for pid in profiles), board_for("grabs"), board_for(HONEY_DO)])
     finally:
         db.close()
 
@@ -256,7 +306,7 @@ def tasks_today():
 
 @tasks_bp.route("/api/tasks", methods=["POST"])
 def create_task():
-    """One task per chosen profile, all in one group, or one chore on the up for grabs list."""
+    """One task per chosen profile, all in one group, or one task on the up for grabs or honey do list."""
     data = _body()
     if data is None:
         return _error("Expected a JSON object")
@@ -294,7 +344,9 @@ def get_task(task_id):
             "id": task["id"],
             "group_id": task["group_id"],
             "profile_id": task["profile_id"],
-            "up_for_grabs": task["profile_id"] is None,
+            "up_for_grabs": task["profile_id"] is None and task["list"] != HONEY_DO,
+            "honey_do": task["list"] == HONEY_DO,
+            "season": task["season"],
             "group_profile_ids": group,
             "title": task["title"],
             "emoji": task["emoji"],
@@ -332,8 +384,9 @@ def update_task(task_id):
         values = [fields[f] for f in FIELDS]
 
         if scope == "this":
-            if task["profile_id"] is None and fields["kind"] != "chore":
-                return _error("Only chores can be up for grabs")
+            # One copy can't move between lists on its own: that is done for every copy (scope 'all')
+            if (task["list"] == HONEY_DO) != (fields["list"] == HONEY_DO):
+                return _error("Change the task for everyone to move it to or from the honey do list")
             db.execute(f"UPDATE tasks SET {assignments} WHERE id=?", [*values, task_id])
         else:
             profile_ids, problem, status = _clean_targets(db, data, fields)
@@ -407,16 +460,22 @@ def complete_task(task_id):
         credited = task["profile_id"] if who is None else who
 
         days = {r["day"] for r in db.execute("SELECT day FROM task_completions WHERE task_id=?", (task_id,))}
-        if not _is_due(dict(task), day, days):
+        season_now = window(day, read_starts(db))
+        if not _is_due(dict(task), day, days, season_now):
             return _error("This task isn't due on that day", 409)
 
-        try:
-            cur = db.execute(
-                "INSERT INTO task_completions (task_id, day, stars, completed_by) VALUES (?, ?, ?, ?)",
-                (task_id, day.isoformat(), task["stars"], who),
-            )
-        except sqlite3.IntegrityError:
-            # Already done for this day (a double tap): nothing more to award
+        cur = None
+        # A seasonal chore is done once a season; anything else once a day (the unique key catches a double tap)
+        if not (task["season"] and _done_in_season(days, season_now)):
+            try:
+                cur = db.execute(
+                    "INSERT INTO task_completions (task_id, day, stars, completed_by) VALUES (?, ?, ?, ?)",
+                    (task_id, day.isoformat(), task["stars"], who),
+                )
+            except sqlite3.IntegrityError:
+                pass
+        if cur is None:
+            # Already done: nothing more to award
             awarded = 0
         else:
             awarded = task["stars"]
@@ -445,12 +504,22 @@ def uncomplete_task(task_id):
 
     db = get_db()
     try:
-        task = db.execute("SELECT profile_id FROM tasks WHERE id=?", (task_id,)).fetchone()
+        task = db.execute("SELECT profile_id, season FROM tasks WHERE id=?", (task_id,)).fetchone()
         if task is None:
             return _error("Task not found", 404)
-        done = db.execute(
-            "SELECT id, completed_by FROM task_completions WHERE task_id=? AND day=?", (task_id, day.isoformat())
-        ).fetchone()
+        if task["season"]:
+            # A seasonal chore may have been done on any day of the season
+            _, begin, end = window(day, read_starts(db))
+            done = db.execute(
+                "SELECT id, completed_by FROM task_completions WHERE task_id=? AND day>=? AND day<? "
+                "ORDER BY day DESC LIMIT 1",
+                (task_id, begin.isoformat(), end.isoformat()),
+            ).fetchone()
+        else:
+            done = db.execute(
+                "SELECT id, completed_by FROM task_completions WHERE task_id=? AND day=?",
+                (task_id, day.isoformat()),
+            ).fetchone()
         # The stars belong to the profile that did it (up for grabs) or the one the task is for
         owner = (done["completed_by"] if done else None) or task["profile_id"]
         if done:

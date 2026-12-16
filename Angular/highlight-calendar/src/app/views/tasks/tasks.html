@@ -20,8 +20,8 @@
       [attr.data-profile-id]="item.id"
       [style.transform]="shift(i, item.id)"
       [profile]="item.owner"
-      [board]="boardFor(item.grabs ? null : item.id)"
-      [grabs]="item.grabs"
+      [board]="boardFor(item)"
+      [list]="item.list"
       [reordering]="reordering()"
       (edit)="editTask($event)"
     />

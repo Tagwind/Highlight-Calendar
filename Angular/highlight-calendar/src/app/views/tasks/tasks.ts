@@ -11,18 +11,19 @@ import {
 } from '@angular/core';
 import { FloatingActionButton } from '../../base-components';
 import { TaskCard, TaskCardOwner, TaskFormDialog } from '../../complex';
-import { TaskItem } from '../../models';
-import { AppSettingsService, ProfileService, TaskProfileFilter, TaskService } from '../../services';
+import { TaskItem, TaskList } from '../../models';
+import { AppSettingsService, boardKey, ProfileService, TaskProfileFilter, TaskService } from '../../services';
 
-/** The up for grabs list's place in the saved order of lists. No profile has this id. */
+/** The shared lists' places in the saved order of lists. No profile has these ids. */
 const GRABS_ID = 0;
+const HONEY_DO_ID = -1;
 
-/** One list on the screen: a profile's, or the shared up for grabs list. */
+/** One list on the screen: a profile's, or one of the shared lists. */
 interface BoardItem {
-  /** The profile's id, or GRABS_ID. Also what is saved in the order. */
+  /** The profile's id, GRABS_ID or HONEY_DO_ID. Also what is saved in the order. */
   id: number;
   owner: TaskCardOwner;
-  grabs: boolean;
+  list: TaskList;
 }
 
 /** How long the name is pressed before the lists can be moved. */
@@ -59,7 +60,7 @@ export class Tasks {
   /** The task being edited, or null when the form is making a new one. */
   protected readonly editId = signal<number | null>(null);
 
-  private readonly boardById = computed(() => new Map(this.boards.value().map((b) => [b.profile_id, b])));
+  private readonly boardByKey = computed(() => new Map(this.boards.value().map((b) => [boardKey(b), b])));
 
   /** The shared up for grabs list drawn as a card: no profile, so it has a name and a neutral color. */
   private readonly grabsOwner = computed<TaskCardOwner>(() => ({
@@ -69,22 +70,33 @@ export class Tasks {
     icon: null,
   }));
 
+  /** The honey do list drawn as a card, like the up for grabs list. */
+  private readonly honeyOwner = computed<TaskCardOwner>(() => ({
+    id: HONEY_DO_ID,
+    name: this.appSettings.honeyDoName(),
+    color: 'var(--accent)',
+    icon: null,
+  }));
+
   /**
-   * Every list in the saved order: the profiles' and the up for grabs list. Ones not in the order yet (new profiles,
-   * or up for grabs before it was ever moved) go after, profiles first.
+   * Every list in the saved order: the profiles' and the shared ones. Ones not in the order yet (new profiles, or a
+   * shared list before it was ever moved) go after, profiles first.
    */
   private readonly everyone = computed<BoardItem[]>(() => {
     const items: BoardItem[] = [
-      ...this.profiles().map((p) => ({ id: p.id, owner: p, grabs: false })),
-      { id: GRABS_ID, owner: this.grabsOwner(), grabs: true },
+      ...this.profiles().map((p): BoardItem => ({ id: p.id, owner: p, list: 'profile' })),
+      { id: GRABS_ID, owner: this.grabsOwner(), list: 'grabs' },
+      { id: HONEY_DO_ID, owner: this.honeyOwner(), list: 'honey_do' },
     ];
     const rank = new Map(this.appSettings.taskBoardOrder().map((id, index) => [id, index]));
     return items.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
   });
 
-  /** A list is on the screen unless it is a profile turned off in the header's Filter, or up for grabs while off. */
+  /** A list is on the screen unless it is a profile turned off in the header's Filter, or a shared list while off. */
   private isShown(item: BoardItem): boolean {
-    return item.grabs ? this.appSettings.upForGrabs() : this.filter.isVisible(item.id);
+    if (item.list === 'grabs') return this.appSettings.upForGrabs();
+    if (item.list === 'honey_do') return this.appSettings.honeyDo();
+    return this.filter.isVisible(item.id);
   }
 
   /** The lists on the screen, in order. */
@@ -94,8 +106,10 @@ export class Tasks {
   /** The saved order and hidden profiles are known, so the lists can be drawn. */
   protected readonly ready = this.appSettings.taskSettingsLoaded;
 
-  protected boardFor(profileId: number | null) {
-    return this.boardById().get(profileId) ?? null;
+  protected boardFor(item: BoardItem) {
+    return (
+      this.boardByKey().get(boardKey({ list: item.list, profile_id: item.list === 'profile' ? item.id : null })) ?? null
+    );
   }
 
   protected addTask() {

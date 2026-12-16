@@ -270,6 +270,21 @@
   width: 360px;
 }
 
+// A season's start: the month, then the day
+.season-start {
+  display: flex;
+  gap: 8px;
+
+  &__month {
+    flex: 1;
+    min-width: 0;
+  }
+  &__day {
+    width: 84px;
+    flex: none;
+  }
+}
+
 .setting-credit {
   margin: 16px 0 0;
   font-size: 0.8rem;

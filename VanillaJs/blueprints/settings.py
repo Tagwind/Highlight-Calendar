@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from flask import Blueprint, jsonify, request
 
 from db import get_db
+from seasons import SETTINGS_KEY as SEASONS_KEY, clean_starts, read_starts
 from scheduler import scheduler
 
 settings_bp = Blueprint("settings", __name__)
@@ -288,6 +289,8 @@ COMPLETED_TASKS_MODES = ("hide", "keep", "list")
 DEFAULT_COMPLETED_TASKS = "hide"
 DEFAULT_UP_FOR_GRABS_NAME = "Up for grabs"
 MAX_UP_FOR_GRABS_NAME = 40
+DEFAULT_HONEY_DO_NAME = "Honey do"
+MAX_HONEY_DO_NAME = 40
 
 
 def _read_task_settings(db):
@@ -319,12 +322,18 @@ def _read_task_settings(db):
     # The shared "up for grabs" list: whether the task screen shows it, and what it is called
     row = db.execute("SELECT value FROM app_settings WHERE key='up_for_grabs'").fetchone()
     row_name = db.execute("SELECT value FROM app_settings WHERE key='up_for_grabs_name'").fetchone()
+    # The honey do list: whether it is shown, what it is called, and the day each of its seasons starts
+    honey = db.execute("SELECT value FROM app_settings WHERE key='honey_do'").fetchone()
+    honey_name = db.execute("SELECT value FROM app_settings WHERE key='honey_do_name'").fetchone()
     return {
         "completed_tasks": mode,
         "board_order": order,
         "hidden_profiles": hidden,
         "up_for_grabs": bool(row and row["value"] == "1"),
         "up_for_grabs_name": (row_name["value"] if row_name else "") or DEFAULT_UP_FOR_GRABS_NAME,
+        "honey_do": bool(honey and honey["value"] == "1"),
+        "honey_do_name": (honey_name["value"] if honey_name else "") or DEFAULT_HONEY_DO_NAME,
+        "seasons": read_starts(db),
     }
 
 
@@ -359,6 +368,24 @@ def update_task_settings():
             return jsonify({"error": f"The name can be at most {MAX_UP_FOR_GRABS_NAME} characters"}), 400
         # An empty name goes back to the default
         changes["up_for_grabs_name"] = name.strip()
+
+    if "honey_do" in data:
+        if not isinstance(data["honey_do"], bool):
+            return jsonify({"error": "honey_do must be true or false"}), 400
+        changes["honey_do"] = "1" if data["honey_do"] else "0"
+
+    if "honey_do_name" in data:
+        name = data["honey_do_name"]
+        if not isinstance(name, str) or len(name.strip()) > MAX_HONEY_DO_NAME:
+            return jsonify({"error": f"The name can be at most {MAX_HONEY_DO_NAME} characters"}), 400
+        # An empty name goes back to the default
+        changes["honey_do_name"] = name.strip()
+
+    if "seasons" in data:
+        starts, problem = clean_starts(data["seasons"])
+        if problem:
+            return jsonify({"error": problem}), 400
+        changes[SEASONS_KEY] = json.dumps(starts)
 
     for field, key in (("board_order", "task_board_order"), ("hidden_profiles", "task_hidden_profiles")):
         if field not in data:

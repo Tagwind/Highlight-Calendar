@@ -13,6 +13,7 @@ import { Icon } from '../../icon';
 import {
   Recurrence,
   RepeatFrequency,
+  Season,
   TaskBucket,
   TaskDetail,
   TaskKind,
@@ -23,7 +24,7 @@ import {
 import { AppSettingsService, ConfirmService, ProfileService, TaskService } from '../../services';
 import { parseISO, stripTime, toISO } from '../../utils/date-utils';
 import { unitLabel, WEEKDAYS, weekdayOf } from '../../utils/recurrence';
-import { TASK_BUCKETS } from '../task-card/task-card';
+import { monthDayLabel, TASK_BUCKETS, TASK_SEASONS } from '../task-card/task-card';
 
 const MAX_STARS = 999;
 /** A few common chores, so an emoji can be picked without typing one on a touch screen. */
@@ -73,6 +74,7 @@ export class TaskFormDialog {
 
   protected readonly profiles = this.profileService.profiles.value;
   protected readonly buckets = TASK_BUCKETS;
+  protected readonly seasons = TASK_SEASONS;
   protected readonly quickEmoji = QUICK_EMOJI;
   protected readonly weekdays = WEEKDAYS;
 
@@ -82,6 +84,20 @@ export class TaskFormDialog {
   protected readonly profileIds = signal<number[]>([]);
   /** The chore goes on the shared up for grabs list instead of on profiles' lists. */
   protected readonly upForGrabs = signal(false);
+  /** The chore goes on the honey do list. */
+  protected readonly honeyDo = signal(false);
+  /** The season a honey do chore comes back in every year, or null for a one off. */
+  protected readonly season = signal<Season | null>(null);
+  /** A honey do chore with a season: it has no date, time or repeat of its own. */
+  protected readonly seasonal = computed(() => this.honeyDo() && this.season() !== null);
+  /** "Comes back every spring, from Mar 1." for the chosen season. */
+  protected readonly seasonHint = computed(() => {
+    const season = this.season();
+    if (!season) return 'A one off has a date, and can repeat like any other chore.';
+    const name = TASK_SEASONS.find((s) => s.value === season)!.label.toLowerCase();
+    const from = monthDayLabel(this.settings.seasonStarts()[season]);
+    return `It is on the list every ${name} (from ${from}). Once it is done, it waits for next ${name}.`;
+  });
   protected readonly kind = signal<TaskKind>('chore');
   protected readonly bucket = signal<TaskBucket>('morning');
   protected readonly date = signal<Date | null>(null);
@@ -130,6 +146,8 @@ export class TaskFormDialog {
     this.emoji.set('');
     this.profileIds.set([]);
     this.upForGrabs.set(false);
+    this.honeyDo.set(false);
+    this.season.set(null);
     this.kind.set('chore');
     this.bucket.set('morning');
     this.date.set(stripTime(new Date()));
@@ -171,6 +189,8 @@ export class TaskFormDialog {
     this.emoji.set(t.emoji ?? '');
     this.profileIds.set(t.group_profile_ids);
     this.upForGrabs.set(t.up_for_grabs);
+    this.honeyDo.set(t.honey_do);
+    this.season.set(t.season);
     this.kind.set(t.kind);
     this.bucket.set(t.bucket ?? 'morning');
     this.originalStart = parseISO(t.start_date);
@@ -188,19 +208,35 @@ export class TaskFormDialog {
     return name.trim().charAt(0).toUpperCase();
   }
 
-  /** The up for grabs list stands apart from the profiles, and only chores can be on it. */
+  /** The up for grabs list stands apart from the profiles. It takes chores and routines. */
   protected toggleGrabs() {
     if (this.upForGrabs()) {
       this.upForGrabs.set(false);
       return;
     }
     this.upForGrabs.set(true);
+    this.honeyDo.set(false);
+    this.profileIds.set([]);
+  }
+
+  /** The honey do list stands apart too, and takes only chores. */
+  protected toggleHoneyDo() {
+    if (this.honeyDo()) {
+      this.honeyDo.set(false);
+      return;
+    }
+    this.honeyDo.set(true);
+    this.upForGrabs.set(false);
     this.profileIds.set([]);
     this.setKind('chore');
   }
 
+  /** True when the chore is going on one of the shared lists instead of to profiles. */
+  protected readonly sharedList = computed(() => this.upForGrabs() || this.honeyDo());
+
   protected toggleProfile(id: number) {
     this.upForGrabs.set(false);
+    this.honeyDo.set(false);
     this.profileIds.update((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]));
   }
 
@@ -266,7 +302,7 @@ export class TaskFormDialog {
   // ── Validation ────────────────────────────────────────────────
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim());
   protected readonly profilesError = computed(
-    () => this.submitted() && this.showProfiles() && !this.upForGrabs() && !this.profileIds().length,
+    () => this.submitted() && this.showProfiles() && !this.sharedList() && !this.profileIds().length,
   );
   protected readonly dateError = computed(() => this.submitted() && this.kind() === 'chore' && !this.date());
   protected readonly starsError = computed<string | null>(() => {
@@ -276,7 +312,7 @@ export class TaskFormDialog {
       : null;
   });
   protected readonly repeatError = computed<string | null>(() => {
-    if (!this.submitted() || !this.repeats()) return null;
+    if (!this.submitted() || !this.repeats() || this.seasonal()) return null;
     if (wholeNumber(this.repeatInterval(), 1, 99) === null) return 'Repeat every 1 to 99.';
     if (this.repeatFreq() === 'weekly' && !this.repeatDays().length) return 'Choose at least one day of the week.';
     return null;
@@ -308,6 +344,7 @@ export class TaskFormDialog {
     if (this.profilesError() || this.dateError() || this.starsError() || this.repeatError()) return;
 
     const isChore = this.kind() === 'chore';
+    const seasonal = this.seasonal();
     const emoji = this.emoji().trim();
     const detail = this.detail();
     const scope = this.effectiveScope();
@@ -315,18 +352,21 @@ export class TaskFormDialog {
       title: this.title().trim(),
       emoji: emoji || undefined,
       // Changing just one person's copy leaves who it is for alone
-      profile_ids: this.upForGrabs()
+      profile_ids: this.sharedList()
         ? []
         : detail?.profile_id != null && scope === 'this'
           ? [detail.profile_id]
           : this.profileIds(),
       up_for_grabs: this.upForGrabs() || undefined,
+      honey_do: this.honeyDo() || undefined,
+      season: this.honeyDo() ? this.season() : undefined,
       kind: this.kind(),
       bucket: isChore ? undefined : this.bucket(),
       start_date: toISO(this.startDay()),
-      start_time: isChore && this.time() ? this.time() : undefined,
+      start_time: isChore && !seasonal && this.time() ? this.time() : undefined,
       stars: wholeNumber(this.stars(), 0, MAX_STARS) ?? 0,
-      recurrence: this.repeats() ? this.recurrence() : undefined,
+      // A seasonal chore's repeat is its season
+      recurrence: this.repeats() && !seasonal ? this.recurrence() : undefined,
       scope,
     };
 

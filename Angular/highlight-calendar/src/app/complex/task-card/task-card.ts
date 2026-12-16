@@ -2,8 +2,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { AvatarComponent, Button, Confetti, Dialog } from '../../base-components';
 import { Icon } from '../../icon';
-import { Profile, ProfileBoard, TaskBucket, TaskItem } from '../../models';
-import { AppSettingsService, ProfileService, TaskService } from '../../services';
+import { Profile, ProfileBoard, Season, TaskBucket, TaskItem, TaskList } from '../../models';
+import { AppSettingsService, boardKey, BoardRef, ProfileService, TaskService } from '../../services';
 
 /** How long a finished task shows its check, and when hidden fades away, before it moves (matches the CSS). */
 const LEAVE_MS = 260;
@@ -18,13 +18,25 @@ interface Section {
   label: string;
   icon: string | null;
   tasks: TaskItem[];
+  /** The chores of a season that isn't now: they can be looked at and edited, not completed. */
+  later?: boolean;
 }
 
-/** What the list can be narrowed to: a part of the day, or the plain chores. */
-export type TaskFilter = TaskBucket | 'chores';
+/** What the honey do list's one offs are filed under: they belong to no season. */
+type OneOff = 'one_off';
+const ONE_OFF: OneOff = 'one_off';
+
+/** What the list can be narrowed to: a part of the day or the plain chores, or on the honey do list, a season. */
+export type TaskFilter = TaskBucket | 'chores' | Season | OneOff;
 
 interface FilterInfo {
   value: TaskFilter;
+  label: string;
+  icon: string;
+}
+
+export interface SeasonInfo {
+  value: Season;
   label: string;
   icon: string;
 }
@@ -36,6 +48,21 @@ export const TASK_BUCKETS: BucketInfo[] = [
 ];
 
 const FILTERS: FilterInfo[] = [...TASK_BUCKETS, { value: 'chores', label: 'Chores', icon: 'tasks' }];
+
+export const TASK_SEASONS: SeasonInfo[] = [
+  { value: 'spring', label: 'Spring', icon: 'spring' },
+  { value: 'summer', label: 'Summer', icon: 'sun' },
+  { value: 'fall', label: 'Fall', icon: 'fall' },
+  { value: 'winter', label: 'Winter', icon: 'winter' },
+];
+const ONE_OFF_INFO = { value: ONE_OFF, label: 'One offs', icon: 'pin' } as const;
+const HONEY_FILTERS: FilterInfo[] = [...TASK_SEASONS, ONE_OFF_INFO];
+
+/** "06-01" as "Jun 1". */
+export function monthDayLabel(monthDay: string): string {
+  const [month, day] = monthDay.split('-').map(Number);
+  return new Date(2001, month - 1, day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
 
 /** What the pop-up says when the last task of the day is done. One is picked at random. */
 const CHEERS = [
@@ -49,7 +76,7 @@ const CHEERS = [
 /** How long the pop-up stays before it closes by itself. */
 const CHEER_SECONDS = 10;
 
-/** Whose list a card is: a profile, or the shared up for grabs list (see `grabs`). */
+/** Whose list a card is: a profile, or one of the shared lists (see `list`). */
 export type TaskCardOwner = Pick<Profile, 'id' | 'name' | 'color' | 'icon'>;
 
 /**
@@ -68,10 +95,10 @@ export type TaskCardOwner = Pick<Profile, 'id' | 'name' | 'color' | 'icon'>;
 export class TaskCard {
   readonly profile = input.required<TaskCardOwner>();
   /**
-   * This card is the shared up for grabs list, not a profile's. Its tasks have nobody's name on them: completing one
-   * asks who did it, and that person gets the stars.
+   * Which list this card is. The shared ones (up for grabs, honey do) are nobody's: completing a task on them asks who
+   * did it, and that person gets the stars. The honey do list is sorted by season instead of by part of the day.
    */
-  readonly grabs = input(false);
+  readonly list = input<TaskList>('profile');
   /** This profile's day. Null until it has loaded. */
   readonly board = input<ProfileBoard | null>(null);
   /** The task screen is in reorder mode: the card is dragged as a whole and its content can't be pressed. */
@@ -81,11 +108,18 @@ export class TaskCard {
 
   private readonly taskService = inject(TaskService);
   protected readonly everyone = inject(ProfileService).profiles.value;
+  private readonly settings = inject(AppSettingsService);
   /** What happens to a task once it is done (the Completed tasks setting). */
-  protected readonly mode = inject(AppSettingsService).completedTasks;
+  protected readonly mode = this.settings.completedTasks;
+
+  /** The list is nobody's own: up for grabs or honey do. */
+  protected readonly shared = computed(() => this.list() !== 'profile');
+  protected readonly honey = computed(() => this.list() === 'honey_do');
+  /** The season it is on the day shown (honey do only). */
+  protected readonly season = computed(() => this.board()?.season?.current ?? null);
 
   protected readonly buckets = TASK_BUCKETS;
-  protected readonly filters = FILTERS;
+  protected readonly filters = computed(() => (this.honey() ? HONEY_FILTERS : FILTERS));
   /** The part of the day, or the chores, the list is narrowed to. Null shows everything. */
   protected readonly filter = signal<TaskFilter | null>(null);
   /** Tasks that were just ticked and are fading out. */
@@ -114,6 +148,7 @@ export class TaskCard {
   private inFilter(task: TaskItem): boolean {
     const only = this.filter();
     if (!only) return true;
+    if (this.honey()) return only === ONE_OFF ? !task.season : task.season === only;
     return only === 'chores' ? !task.bucket : task.bucket === only;
   }
 
@@ -122,6 +157,7 @@ export class TaskCard {
     // Done tasks stay in the list only when the setting says to keep them there
     const keep = this.mode() === 'keep';
     const tasks = (this.board()?.tasks ?? []).filter((t) => (keep || !t.done) && this.inFilter(t));
+    if (this.honey()) return this.honeySections(tasks);
     const sections: Section[] = this.buckets.map((b) => ({
       key: b.value,
       label: b.label,
@@ -132,6 +168,44 @@ export class TaskCard {
     return sections.filter((s) => s.tasks.length);
   });
 
+  /**
+   * The honey do list: this season's chores, then the one offs. Picking another season in the filter shows that
+   * season's chores instead, to look at or edit before it comes round.
+   */
+  private honeySections(due: TaskItem[]): Section[] {
+    const now = this.season();
+    const only = this.filter();
+    if (only && only !== ONE_OFF && only !== now) {
+      const info = TASK_SEASONS.find((s) => s.value === only)!;
+      const tasks = (this.board()?.later ?? []).filter((t) => t.season === only);
+      return tasks.length ? [{ key: only, label: info.label, icon: info.icon, tasks, later: true }] : [];
+    }
+    const current = TASK_SEASONS.find((s) => s.value === now);
+    const sections: Section[] = [];
+    if (current) {
+      sections.push({
+        key: current.value,
+        label: current.label,
+        icon: current.icon,
+        tasks: due.filter((t) => t.season === now),
+      });
+    }
+    sections.push({
+      key: ONE_OFF,
+      label: ONE_OFF_INFO.label,
+      icon: ONE_OFF_INFO.icon,
+      tasks: due.filter((t) => !t.season),
+    });
+    return sections.filter((s) => s.tasks.length);
+  }
+
+  /** When the season picked in the filter comes round next, if it isn't now: "Back Jun 1". */
+  protected readonly comesBack = computed<string | null>(() => {
+    const only = this.filter();
+    if (!this.honey() || !only || only === ONE_OFF || only === this.season()) return null;
+    return `Back ${monthDayLabel(this.settings.seasonStarts()[only as Season])}`;
+  });
+
   /** The completed list under the tasks, when the setting moves finished tasks there. */
   protected readonly completedTasks = computed<TaskItem[]>(() =>
     this.mode() === 'list' ? (this.board()?.tasks ?? []).filter((t) => t.done && this.inFilter(t)) : [],
@@ -140,8 +214,16 @@ export class TaskCard {
   /** What to say when there is nothing to list. */
   protected readonly message = computed<string | null>(() => {
     if (!this.board()) return null;
-    if (!this.total()) return this.grabs() ? 'Nothing up for grabs today.' : 'Nothing to do today.';
     if (this.sections().length) return null;
+    if (this.honey()) {
+      const only = this.filter();
+      if (only && only !== ONE_OFF && only !== this.season()) {
+        return `Nothing saved for ${TASK_SEASONS.find((s) => s.value === only)!.label.toLowerCase()} yet.`;
+      }
+      if (!this.total()) return 'Nothing on the list. Add a chore with +.';
+      return only ? 'All done here! 🎉' : 'All done for now! 🎉';
+    }
+    if (!this.total()) return this.shared() ? 'Nothing up for grabs today.' : 'Nothing to do today.';
     return this.filter() ? 'Nothing left for this part of the day.' : 'All done! 🎉';
   });
 
@@ -156,7 +238,8 @@ export class TaskCard {
 
   /** Everything due today is done for this profile. Read from the service, which has already marked the task done. */
   private allDone(): boolean {
-    const day = this.taskService.boards.value().find((b) => b.profile_id === this.owner());
+    const key = boardKey(this.owner());
+    const day = this.taskService.boards.value().find((b) => boardKey(b) === key);
     return !!day && day.total > 0 && day.completed >= day.total;
   }
 
@@ -173,18 +256,25 @@ export class TaskCard {
     this.filter.update((current) => (current === value ? null : value));
   }
 
-  /** The avatar letter: the first letter of the name, or a raised hand for the up for grabs list. */
+  /** The avatar letter: the first letter of the name, or a picture for a shared list. */
   protected avatarLabel(): string {
-    return this.grabs() ? '🙋' : this.firstLetter(this.profile().name);
+    if (this.list() === 'grabs') return '🙋';
+    if (this.honey()) return '🍯';
+    return this.firstLetter(this.profile().name);
+  }
+
+  /** The filter button's name for screen readers: says which season it is now. */
+  protected filterLabel(f: FilterInfo): string {
+    return f.value === this.season() ? `${f.label} (now)` : f.label;
   }
 
   protected profileFor(id: number | null) {
     return id === null ? undefined : this.everyone().find((p) => p.id === id);
   }
 
-  /** The id of the board this card shows: a profile's, or null for the up for grabs list. */
-  private owner(): number | null {
-    return this.grabs() ? null : this.profile().id;
+  /** The board this card shows. */
+  private owner(): BoardRef {
+    return { list: this.list(), profile_id: this.shared() ? null : this.profile().id };
   }
 
   protected firstLetter(name: string) {
@@ -203,7 +293,7 @@ export class TaskCard {
       }
       return;
     }
-    if (this.grabs()) {
+    if (this.shared()) {
       // Anyone could have done it, so ask who
       this.picking.set(task);
       this.pickerOpen.set(true);
@@ -225,7 +315,7 @@ export class TaskCard {
     if (this.mode() !== 'keep') await new Promise((resolve) => setTimeout(resolve, LEAVE_MS));
     try {
       await this.taskService.complete(this.owner(), task, doneBy);
-      if (!this.grabs() && this.allDone()) this.celebrate();
+      if (!this.shared() && this.allDone()) this.celebrate();
     } catch (err) {
       // The task comes back, unticked
       this.error.set(err instanceof Error ? err.message : 'That task could not be completed.');

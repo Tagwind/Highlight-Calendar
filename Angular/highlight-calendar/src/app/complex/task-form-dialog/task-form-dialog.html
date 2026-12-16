@@ -99,7 +99,7 @@
                     <span class="profile__name">{{ p.name }}</span>
                   </div>
                 } @empty {
-                  @if (!settings.upForGrabs()) {
+                  @if (!settings.upForGrabs() && !settings.honeyDo()) {
                     <p class="hint">No profiles yet. Add one in Settings.</p>
                   }
                 }
@@ -114,6 +114,19 @@
                       (avatarClick)="toggleGrabs()"
                     />
                     <span class="profile__name">{{ settings.upForGrabsName() }}</span>
+                  </div>
+                }
+                @if (settings.honeyDo() || honeyDo()) {
+                  <div class="profile">
+                    <hl-avatar
+                      size="lg"
+                      label="🍯"
+                      [clickable]="true"
+                      [selected]="honeyDo()"
+                      [ariaLabel]="settings.honeyDoName()"
+                      (avatarClick)="toggleHoneyDo()"
+                    />
+                    <span class="profile__name">{{ settings.honeyDoName() }}</span>
                   </div>
                 }
               </div>
@@ -131,14 +144,14 @@
               <hl-button label="Chore" [selected]="kind() === 'chore'" (click)="setKind('chore')" />
               <hl-button
                 label="Routine"
-                [disabled]="upForGrabs()"
+                [disabled]="honeyDo()"
                 [selected]="kind() === 'routine'"
                 (click)="setKind('routine')"
               />
             </div>
             <p class="hint">
-              @if (upForGrabs()) {
-                Only chores can be up for grabs.
+              @if (honeyDo()) {
+                Only chores can go on {{ settings.honeyDoName() }}.
               } @else if (kind() === 'routine') {
                 A routine is part of the morning, afternoon or evening.
               } @else {
@@ -148,7 +161,28 @@
           </div>
         </div>
 
-        @if (kind() === 'chore') {
+        @if (honeyDo()) {
+          <div class="row row--top">
+            <span id="task-season-label" class="label">Season</span>
+            <div class="control">
+              <div class="choices" role="group" aria-labelledby="task-season-label">
+                @for (s of seasons; track s.value) {
+                  <hl-button
+                    [icon]="s.icon"
+                    [label]="s.label"
+                    [selected]="season() === s.value"
+                    (click)="season.set(s.value)"
+                  />
+                }
+                <hl-button icon="pin" label="One off" [selected]="season() === null" (click)="season.set(null)" />
+              </div>
+              <p class="hint">{{ seasonHint() }}</p>
+            </div>
+          </div>
+        }
+
+        <!-- A seasonal chore has no date, time or repeat: its season is all of those -->
+        @if (kind() === 'chore' && !seasonal()) {
           <div class="row">
             <span class="label">Date</span>
             <div class="control">
@@ -179,7 +213,7 @@
               />
             </div>
           </div>
-        } @else {
+        } @else if (kind() === 'routine') {
           <div class="row">
             <span id="task-bucket-label" class="label">Part of day</span>
             <div class="control">
@@ -197,14 +231,16 @@
           </div>
         }
 
-        <div class="row">
-          <span class="label">Repeats</span>
-          <div class="control">
-            <hl-toggle ariaLabel="Repeats" [checked]="repeats()" (checkedChange)="onRepeatToggle($event)" />
+        @if (!seasonal()) {
+          <div class="row">
+            <span class="label">Repeats</span>
+            <div class="control">
+              <hl-toggle ariaLabel="Repeats" [checked]="repeats()" (checkedChange)="onRepeatToggle($event)" />
+            </div>
           </div>
-        </div>
+        }
 
-        @if (repeats()) {
+        @if (repeats() && !seasonal()) {
           <div class="row">
             <label class="label" for="task-repeat-interval">Every</label>
             <div class="control">

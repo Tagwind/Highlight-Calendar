@@ -1,4 +1,5 @@
 import { computed, Injectable, signal, WritableSignal } from '@angular/core';
+import { Season } from '../models/task';
 import { WeatherLocation, WeatherUnits } from '../models/weather';
 import { canonicalTimeZone, deviceTimeZone, TimeFormat } from '../utils/time-utils';
 
@@ -24,6 +25,14 @@ export type CompletedTasksMode = 'hide' | 'keep' | 'list';
 export const DEFAULT_UP_FOR_GRABS_NAME = 'Up for grabs';
 export const UP_FOR_GRABS_NAME_MAX = 40;
 
+export const DEFAULT_HONEY_DO_NAME = 'Honey do';
+export const HONEY_DO_NAME_MAX = 40;
+
+/** The day each season starts, as MM-DD. A season lasts until the next one starts. */
+export type SeasonStarts = Record<Season, string>;
+export const SEASONS: readonly Season[] = ['spring', 'summer', 'fall', 'winter'];
+export const DEFAULT_SEASON_STARTS: SeasonStarts = { spring: '03-01', summer: '06-01', fall: '09-01', winter: '12-01' };
+
 export const COMPLETED_TASKS_MODES: readonly CompletedTasksMode[] = ['hide', 'keep', 'list'];
 
 interface TaskSettings {
@@ -32,6 +41,9 @@ interface TaskSettings {
   hidden_profiles: number[];
   up_for_grabs: boolean;
   up_for_grabs_name: string;
+  honey_do: boolean;
+  honey_do_name: string;
+  seasons: SeasonStarts;
 }
 
 interface WeatherSettings {
@@ -74,6 +86,12 @@ export class AppSettingsService {
   readonly upForGrabs = signal(false);
   /** What that list is called. */
   readonly upForGrabsName = signal(DEFAULT_UP_FOR_GRABS_NAME);
+  /** Show the honey do list on the task screen. */
+  readonly honeyDo = signal(false);
+  /** What that list is called. */
+  readonly honeyDoName = signal(DEFAULT_HONEY_DO_NAME);
+  /** When each of the honey do list's seasons starts. */
+  readonly seasonStarts = signal<SeasonStarts>(DEFAULT_SEASON_STARTS);
   /** The task settings have come back from the server (or it couldn't be reached), so what they decide can be drawn. */
   readonly taskSettingsLoaded = signal(false);
   readonly taskSaveError = signal<string | null>(null);
@@ -173,6 +191,37 @@ export class AppSettingsService {
     this.debounce('tasks', () => this.saveTasks());
   }
 
+  setHoneyDo(on: boolean) {
+    this.edited.add('honey_do');
+    this.honeyDo.set(on);
+    this.pendingTasks.honey_do = on;
+    this.debounce('tasks', () => this.saveTasks());
+  }
+
+  setHoneyDoName(name: string) {
+    this.edited.add('honey_do_name');
+    this.honeyDoName.set(name);
+    this.pendingTasks.honey_do_name = name;
+    this.debounce('tasks', () => this.saveTasks());
+  }
+
+  /** Two seasons start on the same day: the server would refuse that, so it isn't saved until it is fixed. */
+  readonly seasonsClash = computed(() => new Set(Object.values(this.seasonStarts())).size < SEASONS.length);
+
+  /** Moves one season's start (MM-DD). */
+  setSeasonStart(season: Season, monthDay: string) {
+    this.edited.add('seasons');
+    const starts = { ...this.seasonStarts(), [season]: monthDay };
+    this.seasonStarts.set(starts);
+    if (this.seasonsClash()) {
+      // Sending it would fail the other task settings saved along with it
+      delete this.pendingTasks.seasons;
+      return;
+    }
+    this.pendingTasks.seasons = starts;
+    this.debounce('tasks', () => this.saveTasks());
+  }
+
   setTaskHiddenProfiles(ids: number[]) {
     this.edited.add('hidden_profiles');
     this.taskHiddenProfiles.set(ids);
@@ -230,6 +279,15 @@ export class AppSettingsService {
       }
       if (!this.edited.has('up_for_grabs_name') && typeof saved.up_for_grabs_name === 'string') {
         this.upForGrabsName.set(saved.up_for_grabs_name || DEFAULT_UP_FOR_GRABS_NAME);
+      }
+      if (!this.edited.has('honey_do') && typeof saved.honey_do === 'boolean') {
+        this.honeyDo.set(saved.honey_do);
+      }
+      if (!this.edited.has('honey_do_name') && typeof saved.honey_do_name === 'string') {
+        this.honeyDoName.set(saved.honey_do_name || DEFAULT_HONEY_DO_NAME);
+      }
+      if (!this.edited.has('seasons') && saved.seasons && SEASONS.every((s) => typeof saved.seasons[s] === 'string')) {
+        this.seasonStarts.set(saved.seasons);
       }
       if (!this.edited.has('hidden_profiles') && Array.isArray(saved.hidden_profiles)) {
         this.taskHiddenProfiles.set(saved.hidden_profiles);

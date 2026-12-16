@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
-import { NewTaskInput, ProfileBoard, TaskDetail, TaskItem, TaskScope, UpdateTaskInput } from '../models';
+import { NewTaskInput, ProfileBoard, TaskDetail, TaskItem, TaskList, TaskScope, UpdateTaskInput } from '../models';
 import { toISO } from '../utils/date-utils';
 import { TaskDay } from './task-day';
 
@@ -18,6 +18,17 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 function json(method: string, body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+/** Which board a list is: a profile's (by id), or one of the shared lists, which have no profile. */
+export interface BoardRef {
+  list: TaskList;
+  profile_id: number | null;
+}
+
+/** One key per board, so the two shared lists (both without a profile) are told apart. */
+export function boardKey(ref: BoardRef): string {
+  return ref.list === 'profile' ? `profile:${ref.profile_id}` : ref.list;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -58,24 +69,27 @@ export class TaskService {
   }
 
   /**
-   * Completes a task. `profileId` is whose list it is on (null: the up for grabs list). `doneBy` is who did it, for
-   * an up for grabs task, and gets the stars. The board changes straight away (the task is marked done, progress and
-   * stars go up) and is put back if the server refuses.
+   * Completes a task. `on` is the list it is on. `doneBy` is who did it, for a task on a shared list (up for grabs,
+   * honey do), and gets the stars. The board changes straight away (the task is marked done, progress and stars go
+   * up) and is put back if the server refuses.
    */
-  async complete(profileId: number | null, task: TaskItem, doneBy?: number): Promise<void> {
-    const credited = profileId ?? doneBy ?? null;
+  async complete(on: BoardRef, task: TaskItem, doneBy?: number): Promise<void> {
+    const credited = on.profile_id ?? doneBy ?? null;
+    const key = boardKey(on);
     const before = this.boards.value();
     this.boards.set(
       before.map((b) => {
         let next = b;
-        if (b.profile_id === profileId) {
+        if (boardKey(b) === key) {
           next = {
             ...next,
             completed: b.completed + 1,
             tasks: b.tasks.map((t) => (t.id === task.id ? { ...t, done: true, done_by: doneBy ?? null } : t)),
           };
         }
-        if (credited !== null && b.profile_id === credited) next = { ...next, stars: next.stars + task.stars };
+        if (credited !== null && b.list === 'profile' && b.profile_id === credited) {
+          next = { ...next, stars: next.stars + task.stars };
+        }
         return next;
       }),
     );
@@ -89,20 +103,23 @@ export class TaskService {
   }
 
   /** Takes a completion back: the task is to do again and its stars are taken off whoever got them. */
-  async uncomplete(profileId: number | null, task: TaskItem): Promise<void> {
-    const credited = profileId ?? task.done_by;
+  async uncomplete(on: BoardRef, task: TaskItem): Promise<void> {
+    const credited = on.profile_id ?? task.done_by;
+    const key = boardKey(on);
     const before = this.boards.value();
     this.boards.set(
       before.map((b) => {
         let next = b;
-        if (b.profile_id === profileId) {
+        if (boardKey(b) === key) {
           next = {
             ...next,
             completed: Math.max(0, b.completed - 1),
             tasks: b.tasks.map((t) => (t.id === task.id ? { ...t, done: false, done_by: null } : t)),
           };
         }
-        if (credited !== null && b.profile_id === credited) next = { ...next, stars: next.stars - task.stars };
+        if (credited !== null && b.list === 'profile' && b.profile_id === credited) {
+          next = { ...next, stars: next.stars - task.stars };
+        }
         return next;
       }),
     );

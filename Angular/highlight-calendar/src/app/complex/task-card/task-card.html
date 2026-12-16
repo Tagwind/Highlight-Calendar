@@ -21,7 +21,7 @@
         <span class="progress__fill" [style.width.%]="percent()" [style.background]="profile().color"></span>
         <span class="progress__text">{{ completed() }} / {{ total() }}</span>
       </div>
-      @if (!grabs()) {
+      @if (!shared()) {
         <span class="stars" [attr.aria-label]="stars() + ' stars'">
           <hl-icon class="stars__icon" name="star" [size]="18" />
           {{ stars() }}
@@ -31,14 +31,16 @@
   </div>
 </header>
 
-@if (!grabs()) {
+@if (filters().length) {
   <div class="filters" role="group" aria-label="Filter tasks">
-    @for (f of filters; track f.value) {
+    @for (f of filters(); track f.value) {
       <button
         type="button"
         class="filter"
         [class.active]="filter() === f.value"
+        [class.filter--now]="f.value === season()"
         [attr.aria-pressed]="filter() === f.value"
+        [attr.aria-label]="filterLabel(f)"
         (click)="toggleFilter(f.value)"
       >
         <hl-icon [name]="f.icon" [size]="22" />
@@ -48,11 +50,13 @@
   </div>
 }
 
-<ng-template #row let-task>
+<!-- later: a chore of a season that isn't now. It can be edited, not completed. -->
+<ng-template #row let-task let-later="later">
   <li
     class="task"
     [class.task--emoji]="!!task.emoji"
     [class.task--done]="task.done"
+    [class.task--later]="later"
     [class.leaving]="leaving().has(task.id) && mode() === 'hide'"
   >
     <!-- Top: the emoji, big, for children who can't read yet. Bottom left: stars and name. Bottom right: done. -->
@@ -78,17 +82,19 @@
         }
       </span>
     </button>
-    <button
-      type="button"
-      class="task__done"
-      [attr.aria-label]="(task.done ? 'Mark not done: ' : 'Complete ') + task.title"
-      [class.checked]="task.done || leaving().has(task.id)"
-      (click)="finish(task)"
-    >
-      <span class="box" aria-hidden="true">
-        <svg class="box__mark" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
-      </span>
-    </button>
+    @if (!later) {
+      <button
+        type="button"
+        class="task__done"
+        [attr.aria-label]="(task.done ? 'Mark not done: ' : 'Complete ') + task.title"
+        [class.checked]="task.done || leaving().has(task.id)"
+        (click)="finish(task)"
+      >
+        <span class="box" aria-hidden="true">
+          <svg class="box__mark" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
+        </span>
+      </button>
+    }
   </li>
 </ng-template>
 
@@ -103,10 +109,16 @@
           <hl-icon [name]="section.icon" [size]="22" />
         }
         {{ section.label }}
+        @if (section.later && comesBack(); as back) {
+          <span class="section__note">{{ back }}</span>
+        }
       </h3>
       <ul class="tasks">
         @for (task of section.tasks; track task.id) {
-          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: task }" />
+          <ng-container
+            [ngTemplateOutlet]="row"
+            [ngTemplateOutletContext]="{ $implicit: task, later: !!section.later }"
+          />
         }
       </ul>
     </section>

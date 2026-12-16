@@ -171,6 +171,71 @@
         <div class="setting-group">
           <div class="setting-row">
             <div>
+              <div class="setting-row__label">Honey do list</div>
+              <div class="setting-row__desc">
+                Show a list on the task screen for chores around the house, sorted by season. A seasonal chore comes
+                back every year; whoever completes one is asked, and gets its stars
+              </div>
+            </div>
+            <div class="setting-row__control">
+              <hl-toggle
+                ariaLabel="Show the honey do list"
+                [checked]="appSettings.honeyDo()"
+                (checkedChange)="appSettings.setHoneyDo($event)"
+              />
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <label class="setting-row__label" for="honey-do-name">Honey do list name</label>
+              <div class="setting-row__desc">What the list is called</div>
+            </div>
+            <div class="name-input">
+              <hl-text-input
+                inputId="honey-do-name"
+                [placeholder]="honeyNameDefault"
+                [maxlength]="honeyNameMax"
+                [disabled]="!appSettings.honeyDo()"
+                [value]="appSettings.honeyDoName() === honeyNameDefault ? '' : appSettings.honeyDoName()"
+                (valueChange)="appSettings.setHoneyDoName($event)"
+              />
+            </div>
+          </div>
+          @for (s of seasons; track s.value) {
+            <div class="setting-row">
+              <div>
+                <div class="setting-row__label">{{ s.label }} starts</div>
+                <div class="setting-row__desc">
+                  @if ($first) {
+                    Each season lasts until the next one starts.
+                  }
+                  @if ($last && appSettings.seasonsClash()) {
+                    <span class="time-zone__error" role="alert">Two seasons can't start on the same day.</span>
+                  }
+                </div>
+              </div>
+              <div class="setting-row__control season-start">
+                <hl-drop-down
+                  class="season-start__month"
+                  [options]="monthOptions"
+                  [disabled]="!appSettings.honeyDo()"
+                  [value]="appSettings.seasonStarts()[s.value].slice(0, 2)"
+                  (valueChange)="onSeasonMonth(s.value, $event)"
+                />
+                <hl-drop-down
+                  class="season-start__day"
+                  [options]="dayOptions(s.value)"
+                  [disabled]="!appSettings.honeyDo()"
+                  [value]="appSettings.seasonStarts()[s.value].slice(3)"
+                  (valueChange)="onSeasonDay(s.value, $event)"
+                />
+              </div>
+            </div>
+          }
+        </div>
+        <div class="setting-group">
+          <div class="setting-row">
+            <div>
               <div class="setting-row__label">Weather</div>
               <div class="setting-row__desc">Show the current weather in the header</div>
             </div>

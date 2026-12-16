@@ -130,7 +130,9 @@ CREATE TABLE IF NOT EXISTS profile_settings (
 
 -- Chores and routines. A task belongs to one profile. Making a task for several profiles makes one row per
 -- profile, all sharing a group_id, so each copy can be edited for just that person or for the whole group.
--- A chore with no profile is on the shared "up for grabs" list: whoever completes it gets its stars.
+-- A task (chore or routine) with no profile, and no list, is on the shared "up for grabs" list: whoever completes it gets its stars.
+-- A chore with list = 'honey_do' (and no profile) is on the honey do list instead. Its `season` makes it come back
+-- every year in that season (seasons.py); with no season it is a one off, which works like any other chore.
 -- A routine falls in a morning / afternoon / evening bucket; a chore stands alone and can have a start time.
 -- `recurrence` is a rule text from recurrence.py (NULL = happens once, and carries over each day until done).
 CREATE TABLE IF NOT EXISTS tasks (
@@ -145,6 +147,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     start_time TEXT,                   -- HH:MM (chores only)
     stars INTEGER NOT NULL DEFAULT 0,  -- stars awarded each time it is completed
     recurrence TEXT,
+    list TEXT,                         -- NULL (a profile's, or up for grabs) | 'honey_do'
+    season TEXT,                       -- 'spring' | 'summer' | 'fall' | 'winter' (honey do only; NULL = one off)
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -265,6 +269,8 @@ def init_db():
     _add_column(db, "events", "series_id", "TEXT")
     _add_column(db, "events", "occurrence", "TEXT")
     _add_column(db, "events", "countdown", "INTEGER NOT NULL DEFAULT 0")  # shown in the header's countdown
+    _add_column(db, "tasks", "list", "TEXT")  # 'honey_do' for the honey do list
+    _add_column(db, "tasks", "season", "TEXT")  # the season a honey do chore comes back in
     _add_column(db, "event_series", "countdown", "INTEGER NOT NULL DEFAULT 0")  # the occurrence's original local start, kept if it is moved
     # Created after the migration so it works on old databases too.
     db.execute("CREATE INDEX IF NOT EXISTS idx_events_group ON events(group_id) WHERE group_id IS NOT NULL")

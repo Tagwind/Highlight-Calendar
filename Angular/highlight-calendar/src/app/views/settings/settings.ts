@@ -7,17 +7,32 @@ import { DropDown, DropDownOption, TextInput, Toggle } from '../../base-componen
 import { deviceTimeZone, TIME_ZONE_SEARCH_NAMES, timeZoneList } from '../../utils/time-utils';
 import { locationKey, locationLabel, WeatherLocation } from '../../models/weather';
 import { WeatherService } from '../../services/weather.service';
+import { TASK_SEASONS } from '../../complex';
+import { Season } from '../../models';
 import {
   AppSettingsService,
   CALENDAR_NAME_MAX,
   COMPLETED_TASKS_MODES,
   DEFAULT_UP_FOR_GRABS_NAME,
   UP_FOR_GRABS_NAME_MAX,
+  DEFAULT_HONEY_DO_NAME,
+  HONEY_DO_NAME_MAX,
   COUNTDOWN_CYCLE_SECONDS,
   DEFAULT_CALENDAR_NAME,
 } from '../../services';
 
 type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privacy';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** Days in each month of a year that isn't a leap year (a season can't start on Feb 29). */
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const MONTH_OPTIONS: DropDownOption[] = MONTH_DAYS.map((_, i) => ({
+  value: pad(i + 1),
+  label: new Date(2001, i, 1).toLocaleDateString(undefined, { month: 'long' }),
+}));
+const DAY_OPTIONS: DropDownOption[][] = MONTH_DAYS.map((days) =>
+  Array.from({ length: days }, (_, i) => ({ value: pad(i + 1), label: String(i + 1) })),
+);
 
 const MIN_CITY_LETTERS = 2; // Open-Meteo returns nothing for shorter searches
 const CITY_SEARCH_DELAY_MS = 300;
@@ -69,6 +84,27 @@ export class Settings {
 
   protected readonly grabsNameDefault = DEFAULT_UP_FOR_GRABS_NAME;
   protected readonly grabsNameMax = UP_FOR_GRABS_NAME_MAX;
+  protected readonly honeyNameDefault = DEFAULT_HONEY_DO_NAME;
+  protected readonly honeyNameMax = HONEY_DO_NAME_MAX;
+  protected readonly seasons = TASK_SEASONS;
+  protected readonly monthOptions = MONTH_OPTIONS;
+
+  /** The day picker's choices for the month a season starts in. */
+  protected dayOptions(season: Season): DropDownOption[] {
+    return DAY_OPTIONS[Number(this.appSettings.seasonStarts()[season].slice(0, 2)) - 1];
+  }
+
+  /** A new month for a season's start keeps its day, or the month's last day if it has fewer. */
+  protected onSeasonMonth(season: Season, value: string | string[] | null) {
+    if (typeof value !== 'string') return;
+    const day = Math.min(Number(this.appSettings.seasonStarts()[season].slice(3)), MONTH_DAYS[Number(value) - 1]);
+    this.appSettings.setSeasonStart(season, `${value}-${pad(day)}`);
+  }
+
+  protected onSeasonDay(season: Season, value: string | string[] | null) {
+    if (typeof value !== 'string') return;
+    this.appSettings.setSeasonStart(season, `${this.appSettings.seasonStarts()[season].slice(0, 2)}-${value}`);
+  }
 
   protected readonly completedTasksOptions: DropDownOption[] = [
     { value: 'hide', label: 'Hide completed tasks' },
