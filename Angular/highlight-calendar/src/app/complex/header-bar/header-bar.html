@@ -32,6 +32,9 @@
         <hl-button icon="chevron-right" (click)="taskDay.step(1)" />
       </div>
     }
+    @if (onCalendar()) {
+      <hl-calendar-header />
+    }
     <div class="calendar-avatar"></div>
   </div>
 </div>

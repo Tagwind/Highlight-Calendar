@@ -1,5 +1,5 @@
 <div class="calendar-view">
-  <hl-calendar-header />
+  <hl-countdown />
   <div #grid class="calendar-grid" [class]="gridClass()" [style.grid-template-rows]="monthRows()">
     @switch (state.view()) {
       @case ('month') {

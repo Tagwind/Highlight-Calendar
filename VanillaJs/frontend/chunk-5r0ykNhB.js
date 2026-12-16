@@ -1,0 +1,1 @@
+import{Qt as tc,Vt as nc,Zt as tI,gt as Xv}from"./main-IGWGJ6AS.js";var i=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=Xv({type:t,selectors:[[`hl-home`]],decls:2,vars:0,template:function(e,r){e&1&&(tc(0,`p`),tI(1,`home works!`),nc())},encapsulation:2})};export{i as Home};

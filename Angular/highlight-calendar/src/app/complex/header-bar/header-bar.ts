@@ -9,11 +9,12 @@ import { TaskDay } from '../../services/task-day';
 import { TaskProfileFilter } from '../../services/task-profile-filter';
 import { WeatherService } from '../../services/weather.service';
 import { timeFormatter } from '../../utils/time-utils';
+import { CalendarHeader } from '../calendar-header/calendar-header';
 import { DateLabel } from '../date-label/date-label';
 
 @Component({
   selector: 'hl-header-bar',
-  imports: [AvatarComponent, Button, DateLabel, DropDown, Toggle],
+  imports: [AvatarComponent, Button, CalendarHeader, DateLabel, DropDown, Toggle],
   templateUrl: './header-bar.html',
   styleUrl: './header-bar.scss',
 })
@@ -25,14 +26,18 @@ export class HeaderBar {
   private taskFilter = inject(TaskProfileFilter);
   private router = inject(Router);
 
-  /** On the task screen the right side has back and forward buttons for its day. */
-  protected onTasks = toSignal(
+  /** The current route's path, without query or hash. */
+  private path = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
-      map(() => this.isTasksUrl(this.router.url)),
+      map(() => this.pathOf(this.router.url)),
     ),
-    { initialValue: this.isTasksUrl(this.router.url) },
+    { initialValue: this.pathOf(this.router.url) },
   );
+  /** On the task screen the right side has back and forward buttons for its day. */
+  protected onTasks = computed(() => this.path() === '/tasks');
+  /** On the calendar screen the right side has the calendar's controls. */
+  protected onCalendar = computed(() => this.path() === '/calendar');
 
   private now = signal(new Date());
   private formatter = computed(() => timeFormatter(this.settings.effectiveTimeZone(), this.settings.timeFormat()));
@@ -61,8 +66,8 @@ export class HeaderBar {
     );
   }
 
-  private isTasksUrl(url: string) {
-    return url.split(/[?#]/)[0] === '/tasks';
+  private pathOf(url: string) {
+    return url.split(/[?#]/)[0];
   }
 
   constructor() {

@@ -17,6 +17,11 @@
   min-height: 0;
 }
 
+/* Space before the grid, only while a countdown is showing */
+hl-countdown.countdown--active {
+  padding-bottom: 1rem;
+}
+
 .calendar-grid {
   display: grid;
   flex: 1;

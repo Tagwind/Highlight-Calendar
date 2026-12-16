@@ -19,6 +19,7 @@ const SEEN_KEY = 'hl-countdown-seen';
   imports: [Button, Confetti, Dialog],
   templateUrl: './countdown.html',
   styleUrl: './countdown.scss',
+  host: { '[class.countdown--active]': '!!current()' },
 })
 export class Countdown {
   private readonly service = inject(CountdownService);
