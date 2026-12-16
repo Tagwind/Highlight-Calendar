@@ -130,12 +130,13 @@ CREATE TABLE IF NOT EXISTS profile_settings (
 
 -- Chores and routines. A task belongs to one profile. Making a task for several profiles makes one row per
 -- profile, all sharing a group_id, so each copy can be edited for just that person or for the whole group.
+-- A chore with no profile is on the shared "up for grabs" list: whoever completes it gets its stars.
 -- A routine falls in a morning / afternoon / evening bucket; a chore stands alone and can have a start time.
 -- `recurrence` is a rule text from recurrence.py (NULL = happens once, and carries over each day until done).
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     group_id TEXT NOT NULL,
-    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    profile_id INTEGER REFERENCES profiles(id) ON DELETE CASCADE,  -- NULL = on the up for grabs list
     title TEXT NOT NULL,
     emoji TEXT,
     kind TEXT NOT NULL,                -- 'chore' | 'routine'
@@ -156,6 +157,7 @@ CREATE TABLE IF NOT EXISTS task_completions (
     task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
     day TEXT NOT NULL,                 -- YYYY-MM-DD the task was done for
     stars INTEGER NOT NULL DEFAULT 0,
+    completed_by INTEGER REFERENCES profiles(id) ON DELETE SET NULL,  -- who did an up for grabs task
     completed_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (task_id, day)
 );
@@ -198,9 +200,54 @@ def _drop_shared_tasks(db):
         db.commit()
 
 
+def _migrate_tasks(db):
+    """Tasks made before the up for grabs list: a task could not be without a profile, and a completion did not
+    record who did it. Existing tasks and completions are kept."""
+    task_cols = {row["name"]: row for row in db.execute("PRAGMA table_info(tasks)")}
+    if task_cols and task_cols["profile_id"]["notnull"]:
+        # SQLite can't loosen a column, so the table is rebuilt. Foreign keys are switched off meanwhile, or
+        # dropping the old table would delete every completion that points at it.
+        db.commit()
+        db.execute("PRAGMA foreign_keys=OFF")
+        db.executescript(
+            """
+            BEGIN;
+            CREATE TABLE tasks_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id TEXT NOT NULL,
+                profile_id INTEGER REFERENCES profiles(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                emoji TEXT,
+                kind TEXT NOT NULL,
+                bucket TEXT,
+                start_date TEXT NOT NULL,
+                start_time TEXT,
+                stars INTEGER NOT NULL DEFAULT 0,
+                recurrence TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            INSERT INTO tasks_new
+                SELECT id, group_id, profile_id, title, emoji, kind, bucket, start_date, start_time, stars,
+                       recurrence, created_at
+                FROM tasks;
+            DROP TABLE tasks;
+            ALTER TABLE tasks_new RENAME TO tasks;
+            COMMIT;
+            """
+        )
+        db.execute("PRAGMA foreign_keys=ON")
+    completion_cols = [row["name"] for row in db.execute("PRAGMA table_info(task_completions)")]
+    if completion_cols and "completed_by" not in completion_cols:
+        db.execute(
+            "ALTER TABLE task_completions ADD COLUMN completed_by INTEGER REFERENCES profiles(id) ON DELETE SET NULL"
+        )
+        db.commit()
+
+
 def init_db():
     db = get_db()
     _drop_shared_tasks(db)
+    _migrate_tasks(db)
     db.executescript(SCHEMA)
 
     # Migrations: CREATE TABLE IF NOT EXISTS won't add columns to tables that

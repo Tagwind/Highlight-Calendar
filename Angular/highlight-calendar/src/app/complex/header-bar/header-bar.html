@@ -13,6 +13,16 @@
 
   <div class="right-group">
     @if (onTasks()) {
+      <hl-drop-down
+        multiple
+        fixedLabel="Filter"
+        emptyText="No profiles yet"
+        [panelMinWidth]="240"
+        [options]="profileOptions()"
+        [optionTemplate]="profileRow"
+        [value]="visibleProfileIds()"
+        (valueChange)="onFilterChange($event)"
+      />
       <div class="day-nav" role="group" aria-label="Day">
         @if (!taskDay.isToday()) {
           <hl-button label="Today" (click)="taskDay.today()" />
@@ -25,3 +35,11 @@
     <div class="calendar-avatar"></div>
   </div>
 </div>
+
+<ng-template #profileRow let-opt let-selected="selected">
+  @if (profileFor(opt.value); as p) {
+    <hl-avatar size="sm" [icon]="p.icon" [color]="p.color" [label]="firstLetter(p.name)" [ariaLabel]="p.name" />
+  }
+  <span class="filter-row__name">{{ opt.label }}</span>
+  <hl-toggle inert [checked]="selected" />
+</ng-template>

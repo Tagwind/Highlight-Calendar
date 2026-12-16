@@ -99,7 +99,22 @@
                     <span class="profile__name">{{ p.name }}</span>
                   </div>
                 } @empty {
-                  <p class="hint">No profiles yet. Add one in Settings.</p>
+                  @if (!settings.upForGrabs()) {
+                    <p class="hint">No profiles yet. Add one in Settings.</p>
+                  }
+                }
+                @if (settings.upForGrabs() || upForGrabs()) {
+                  <div class="profile">
+                    <hl-avatar
+                      size="lg"
+                      label="🙋"
+                      [clickable]="true"
+                      [selected]="upForGrabs()"
+                      [ariaLabel]="settings.upForGrabsName()"
+                      (avatarClick)="toggleGrabs()"
+                    />
+                    <span class="profile__name">{{ settings.upForGrabsName() }}</span>
+                  </div>
                 }
               </div>
               @if (profilesError()) {
@@ -114,10 +129,17 @@
           <div class="control">
             <div class="choices" role="group" aria-labelledby="task-kind-label">
               <hl-button label="Chore" [selected]="kind() === 'chore'" (click)="setKind('chore')" />
-              <hl-button label="Routine" [selected]="kind() === 'routine'" (click)="setKind('routine')" />
+              <hl-button
+                label="Routine"
+                [disabled]="upForGrabs()"
+                [selected]="kind() === 'routine'"
+                (click)="setKind('routine')"
+              />
             </div>
             <p class="hint">
-              @if (kind() === 'routine') {
+              @if (upForGrabs()) {
+                Only chores can be up for grabs.
+              } @else if (kind() === 'routine') {
                 A routine is part of the morning, afternoon or evening.
               } @else {
                 A chore is listed on its own, after the routines.

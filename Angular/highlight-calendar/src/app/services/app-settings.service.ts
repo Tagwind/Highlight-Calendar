@@ -21,11 +21,17 @@ interface CountdownSettings {
 
 /** What happens to a task on the task screen once it is completed. */
 export type CompletedTasksMode = 'hide' | 'keep' | 'list';
+export const DEFAULT_UP_FOR_GRABS_NAME = 'Up for grabs';
+export const UP_FOR_GRABS_NAME_MAX = 40;
+
 export const COMPLETED_TASKS_MODES: readonly CompletedTasksMode[] = ['hide', 'keep', 'list'];
 
 interface TaskSettings {
   completed_tasks: CompletedTasksMode;
   board_order: number[];
+  hidden_profiles: number[];
+  up_for_grabs: boolean;
+  up_for_grabs_name: string;
 }
 
 interface WeatherSettings {
@@ -62,6 +68,14 @@ export class AppSettingsService {
   readonly completedTasks = signal<CompletedTasksMode>('hide');
   /** The order of the profiles' lists on the task screen, as profile ids. */
   readonly taskBoardOrder = signal<number[]>([]);
+  /** Profiles turned off in the task screen's Filter, so they have no list. */
+  readonly taskHiddenProfiles = signal<number[]>([]);
+  /** Show the shared up for grabs list on the task screen. */
+  readonly upForGrabs = signal(false);
+  /** What that list is called. */
+  readonly upForGrabsName = signal(DEFAULT_UP_FOR_GRABS_NAME);
+  /** The task settings have come back from the server (or it couldn't be reached), so what they decide can be drawn. */
+  readonly taskSettingsLoaded = signal(false);
   readonly taskSaveError = signal<string | null>(null);
 
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -145,6 +159,27 @@ export class AppSettingsService {
     this.debounce('tasks', () => this.saveTasks());
   }
 
+  setUpForGrabs(on: boolean) {
+    this.edited.add('up_for_grabs');
+    this.upForGrabs.set(on);
+    this.pendingTasks.up_for_grabs = on;
+    this.debounce('tasks', () => this.saveTasks());
+  }
+
+  setUpForGrabsName(name: string) {
+    this.edited.add('up_for_grabs_name');
+    this.upForGrabsName.set(name);
+    this.pendingTasks.up_for_grabs_name = name;
+    this.debounce('tasks', () => this.saveTasks());
+  }
+
+  setTaskHiddenProfiles(ids: number[]) {
+    this.edited.add('hidden_profiles');
+    this.taskHiddenProfiles.set(ids);
+    this.pendingTasks.hidden_profiles = ids;
+    this.debounce('tasks', () => this.saveTasks());
+  }
+
   private debounce(key: string, run: () => Promise<void>) {
     clearTimeout(this.timers.get(key));
     this.timers.set(
@@ -190,8 +225,37 @@ export class AppSettingsService {
       if (!this.edited.has('board_order') && Array.isArray(saved.board_order)) {
         this.taskBoardOrder.set(saved.board_order);
       }
+      if (!this.edited.has('up_for_grabs') && typeof saved.up_for_grabs === 'boolean') {
+        this.upForGrabs.set(saved.up_for_grabs);
+      }
+      if (!this.edited.has('up_for_grabs_name') && typeof saved.up_for_grabs_name === 'string') {
+        this.upForGrabsName.set(saved.up_for_grabs_name || DEFAULT_UP_FOR_GRABS_NAME);
+      }
+      if (!this.edited.has('hidden_profiles') && Array.isArray(saved.hidden_profiles)) {
+        this.taskHiddenProfiles.set(saved.hidden_profiles);
+        this.adoptBrowserHiddenProfiles(saved.hidden_profiles);
+      }
     } catch {
       // Backend unreachable: completed tasks stay hidden
+    } finally {
+      this.taskSettingsLoaded.set(true);
+    }
+  }
+
+  /**
+   * The task filter used to be kept in this browser only. If it holds a choice and the server has none yet, the
+   * choice moves to the server, and the browser's copy is dropped either way.
+   */
+  private adoptBrowserHiddenProfiles(onServer: number[]) {
+    const key = 'hl-task-hidden-profiles';
+    try {
+      const old: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+      localStorage.removeItem(key);
+      if (onServer.length === 0 && Array.isArray(old) && old.length && old.every(Number.isInteger)) {
+        this.setTaskHiddenProfiles(old as number[]);
+      }
+    } catch {
+      // storage is blocked or holds something else: nothing to move
     }
   }
 

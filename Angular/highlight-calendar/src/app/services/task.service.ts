@@ -58,45 +58,53 @@ export class TaskService {
   }
 
   /**
-   * Completes a task for a profile. The board changes straight away (the task is marked done, progress and stars go up)
-   * and is put back if the server refuses.
+   * Completes a task. `profileId` is whose list it is on (null: the up for grabs list). `doneBy` is who did it, for
+   * an up for grabs task, and gets the stars. The board changes straight away (the task is marked done, progress and
+   * stars go up) and is put back if the server refuses.
    */
-  async complete(profileId: number, task: TaskItem): Promise<void> {
+  async complete(profileId: number | null, task: TaskItem, doneBy?: number): Promise<void> {
+    const credited = profileId ?? doneBy ?? null;
     const before = this.boards.value();
     this.boards.set(
-      before.map((b) =>
-        b.profile_id === profileId
-          ? {
-              ...b,
-              completed: b.completed + 1,
-              stars: b.stars + task.stars,
-              tasks: b.tasks.map((t) => (t.id === task.id ? { ...t, done: true } : t)),
-            }
-          : b,
-      ),
+      before.map((b) => {
+        let next = b;
+        if (b.profile_id === profileId) {
+          next = {
+            ...next,
+            completed: b.completed + 1,
+            tasks: b.tasks.map((t) => (t.id === task.id ? { ...t, done: true, done_by: doneBy ?? null } : t)),
+          };
+        }
+        if (credited !== null && b.profile_id === credited) next = { ...next, stars: next.stars + task.stars };
+        return next;
+      }),
     );
     try {
-      await request(`/api/tasks/${task.id}/complete`, json('POST', { day: this.day() }));
+      const body = doneBy === undefined ? { day: this.day() } : { day: this.day(), profile_id: doneBy };
+      await request(`/api/tasks/${task.id}/complete`, json('POST', body));
     } catch (err) {
       this.boards.set(before);
       throw err;
     }
   }
 
-  /** Takes a completion back: the task is to do again and its stars are taken off. */
-  async uncomplete(profileId: number, task: TaskItem): Promise<void> {
+  /** Takes a completion back: the task is to do again and its stars are taken off whoever got them. */
+  async uncomplete(profileId: number | null, task: TaskItem): Promise<void> {
+    const credited = profileId ?? task.done_by;
     const before = this.boards.value();
     this.boards.set(
-      before.map((b) =>
-        b.profile_id === profileId
-          ? {
-              ...b,
-              completed: Math.max(0, b.completed - 1),
-              stars: b.stars - task.stars,
-              tasks: b.tasks.map((t) => (t.id === task.id ? { ...t, done: false } : t)),
-            }
-          : b,
-      ),
+      before.map((b) => {
+        let next = b;
+        if (b.profile_id === profileId) {
+          next = {
+            ...next,
+            completed: Math.max(0, b.completed - 1),
+            tasks: b.tasks.map((t) => (t.id === task.id ? { ...t, done: false, done_by: null } : t)),
+          };
+        }
+        if (credited !== null && b.profile_id === credited) next = { ...next, stars: next.stars - task.stars };
+        return next;
+      }),
     );
     try {
       await request(`/api/tasks/${task.id}/complete?day=${this.day()}`, { method: 'DELETE' });

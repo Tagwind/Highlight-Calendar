@@ -11,6 +11,8 @@ import {
   AppSettingsService,
   CALENDAR_NAME_MAX,
   COMPLETED_TASKS_MODES,
+  DEFAULT_UP_FOR_GRABS_NAME,
+  UP_FOR_GRABS_NAME_MAX,
   COUNTDOWN_CYCLE_SECONDS,
   DEFAULT_CALENDAR_NAME,
 } from '../../services';
@@ -64,6 +66,9 @@ export class Settings {
     { value: '30', label: 'Every 30 seconds' },
     { value: '60', label: 'Every minute' },
   ];
+
+  protected readonly grabsNameDefault = DEFAULT_UP_FOR_GRABS_NAME;
+  protected readonly grabsNameMax = UP_FOR_GRABS_NAME_MAX;
 
   protected readonly completedTasksOptions: DropDownOption[] = [
     { value: 'hide', label: 'Hide completed tasks' },

@@ -2,16 +2,18 @@ import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { Button } from '../../base-components';
+import { AvatarComponent, Button, DropDown, DropDownOption, Toggle } from '../../base-components';
 import { AppSettingsService } from '../../services/app-settings.service';
+import { ProfileService } from '../../services/profile.service';
 import { TaskDay } from '../../services/task-day';
+import { TaskProfileFilter } from '../../services/task-profile-filter';
 import { WeatherService } from '../../services/weather.service';
 import { timeFormatter } from '../../utils/time-utils';
 import { DateLabel } from '../date-label/date-label';
 
 @Component({
   selector: 'hl-header-bar',
-  imports: [Button, DateLabel],
+  imports: [AvatarComponent, Button, DateLabel, DropDown, Toggle],
   templateUrl: './header-bar.html',
   styleUrl: './header-bar.scss',
 })
@@ -19,6 +21,8 @@ export class HeaderBar {
   protected settings = inject(AppSettingsService);
   protected weather = inject(WeatherService);
   protected taskDay = inject(TaskDay);
+  private profiles = inject(ProfileService);
+  private taskFilter = inject(TaskProfileFilter);
   private router = inject(Router);
 
   /** On the task screen the right side has back and forward buttons for its day. */
@@ -34,6 +38,28 @@ export class HeaderBar {
   private formatter = computed(() => timeFormatter(this.settings.effectiveTimeZone(), this.settings.timeFormat()));
   /** The clock text, in the zone and 12/24-hour style chosen in Settings. */
   protected time = computed(() => this.formatter().format(this.now()));
+
+  /** One row per profile in the task screen's Filter list. */
+  protected profileOptions = computed<DropDownOption[]>(() =>
+    this.profiles.profiles.value().map((p) => ({ value: String(p.id), label: p.name })),
+  );
+  protected visibleProfileIds = computed(() => this.taskFilter.visibleIds().map(String));
+
+  protected profileFor(value: unknown) {
+    return this.profiles.profiles.value().find((p) => String(p.id) === String(value));
+  }
+
+  protected firstLetter(name: string) {
+    return name.trim().charAt(0).toUpperCase();
+  }
+
+  protected onFilterChange(v: string | string[] | null) {
+    if (!Array.isArray(v)) return;
+    this.taskFilter.showOnly(
+      new Set(v.map(Number)),
+      this.profiles.profiles.value().map((p) => p.id),
+    );
+  }
 
   private isTasksUrl(url: string) {
     return url.split(/[?#]/)[0] === '/tasks';

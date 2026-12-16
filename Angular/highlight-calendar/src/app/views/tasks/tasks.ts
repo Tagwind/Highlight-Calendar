@@ -12,7 +12,7 @@ import {
 import { FloatingActionButton } from '../../base-components';
 import { TaskCard, TaskFormDialog } from '../../complex';
 import { TaskItem } from '../../models';
-import { AppSettingsService, ProfileService, TaskService } from '../../services';
+import { AppSettingsService, ProfileService, TaskProfileFilter, TaskService } from '../../services';
 
 /** How long the name is pressed before the lists can be moved. */
 const LONG_PRESS_MS = 550;
@@ -40,6 +40,7 @@ export class Tasks {
   private readonly destroyRef = inject(DestroyRef);
   private readonly boardEl = viewChild.required<ElementRef<HTMLElement>>('boardEl');
 
+  private readonly filter = inject(TaskProfileFilter);
   protected readonly profiles = inject(ProfileService).profiles.value;
   private readonly boards = inject(TaskService).boards;
 
@@ -49,13 +50,31 @@ export class Tasks {
 
   private readonly boardById = computed(() => new Map(this.boards.value().map((b) => [b.profile_id, b])));
 
-  /** The profiles in the saved order. Ones not in it yet (new profiles) go after, in their usual order. */
-  protected readonly ordered = computed(() => {
+  /** Every profile in the saved order. Ones not in it yet (new profiles) go after, in their usual order. */
+  private readonly everyone = computed(() => {
     const rank = new Map(this.appSettings.taskBoardOrder().map((id, index) => [id, index]));
     return [...this.profiles()].sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
   });
 
-  protected boardFor(profileId: number) {
+  /** The profiles that have a list: all of them in order, except the ones turned off in the header's Filter. */
+  protected readonly ordered = computed(() =>
+    this.appSettings.taskSettingsLoaded() ? this.everyone().filter((p) => this.filter.isVisible(p.id)) : [],
+  );
+  /** The saved order and hidden profiles are known, so the lists can be drawn. */
+  protected readonly ready = this.appSettings.taskSettingsLoaded;
+
+  /** The shared up for grabs list is turned on in Settings. */
+  protected readonly grabsOn = this.appSettings.upForGrabs;
+
+  /** The up for grabs list drawn as a card: no profile, so it has a name and a neutral color. */
+  protected readonly grabsOwner = computed(() => ({
+    id: -1,
+    name: this.appSettings.upForGrabsName(),
+    color: 'var(--accent)',
+    icon: null,
+  }));
+
+  protected boardFor(profileId: number | null) {
     return this.boardById().get(profileId) ?? null;
   }
 
@@ -255,9 +274,13 @@ export class Tasks {
     // Switch the slide animations off while the lists change places, or they would slide a second time
     this.instant.set(true);
     if (to !== from) {
-      const ids = this.ordered().map((p) => p.id);
-      const [moved] = ids.splice(from, 1);
-      ids.splice(to, 0, moved);
+      const shown = this.ordered().map((p) => p.id);
+      const [moved] = shown.splice(from, 1);
+      shown.splice(to, 0, moved);
+      // Hidden profiles keep their own places in the saved order; the shown ones fill the rest in the new order
+      const ids = this.everyone().map((p) => p.id);
+      const slots = ids.flatMap((id, index) => (this.filter.isVisible(id) ? [index] : []));
+      slots.forEach((slot, k) => (ids[slot] = shown[k]));
       this.appSettings.setTaskBoardOrder(ids);
     }
     this.dragId.set(null);

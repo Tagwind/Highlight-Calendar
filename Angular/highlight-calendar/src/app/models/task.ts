@@ -17,11 +17,14 @@ export interface TaskItem {
   time: string | null;
   /** Already completed today. */
   done: boolean;
+  /** Who did it, for a task on the up for grabs list that is done. */
+  done_by: number | null;
 }
 
 /** One profile's day: how far along they are, their stars, and every task due today (sorted for display). */
 export interface ProfileBoard {
-  profile_id: number;
+  /** The profile this day is for, or null for the shared up for grabs list. */
+  profile_id: number | null;
   /** Stars they can spend (earned minus spent). */
   stars: number;
   /** Tasks due today, finished or not. */
@@ -36,6 +39,8 @@ export interface NewTaskInput {
   emoji?: string;
   /** Who the task is for. A task made for several profiles is completed by each of them separately. */
   profile_ids: number[];
+  /** A chore for the shared up for grabs list instead of for profiles: whoever completes it gets the stars. */
+  up_for_grabs?: boolean;
   kind: TaskKind;
   /** Routines only. */
   bucket?: TaskBucket;
@@ -58,8 +63,9 @@ export interface UpdateTaskInput extends NewTaskInput {
 /** One task in full, as GET /api/tasks/<id> returns it, for the edit form. */
 export interface TaskDetail {
   id: number;
-  /** The profile this copy is for. */
-  profile_id: number;
+  /** The profile this copy is for, or null when it is on the up for grabs list. */
+  profile_id: number | null;
+  up_for_grabs: boolean;
   /** Every profile the task was made for, this one included. More than one means it can be edited per person. */
   group_profile_ids: number[];
   title: string;

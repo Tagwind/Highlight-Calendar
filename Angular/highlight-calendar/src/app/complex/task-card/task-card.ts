@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { AvatarComponent, Button, Confetti, Dialog } from '../../base-components';
 import { Icon } from '../../icon';
 import { Profile, ProfileBoard, TaskBucket, TaskItem } from '../../models';
-import { AppSettingsService, TaskService } from '../../services';
+import { AppSettingsService, ProfileService, TaskService } from '../../services';
 
 /** How long a finished task shows its check, and when hidden fades away, before it moves (matches the CSS). */
 const LEAVE_MS = 260;
@@ -49,6 +49,9 @@ const CHEERS = [
 /** How long the pop-up stays before it closes by itself. */
 const CHEER_SECONDS = 10;
 
+/** Whose list a card is: a profile, or the shared up for grabs list (see `grabs`). */
+export type TaskCardOwner = Pick<Profile, 'id' | 'name' | 'color' | 'icon'>;
+
 /**
  * One profile's day on the task screen. The header (avatar, name, today's progress, stars) and the
  * morning / afternoon / evening filter stay put; only the list under them scrolls.
@@ -63,7 +66,12 @@ const CHEER_SECONDS = 10;
   host: { '[style.--tone]': 'profile().color', '[class.reordering]': 'reordering()' },
 })
 export class TaskCard {
-  readonly profile = input.required<Profile>();
+  readonly profile = input.required<TaskCardOwner>();
+  /**
+   * This card is the shared up for grabs list, not a profile's. Its tasks have nobody's name on them: completing one
+   * asks who did it, and that person gets the stars.
+   */
+  readonly grabs = input(false);
   /** This profile's day. Null until it has loaded. */
   readonly board = input<ProfileBoard | null>(null);
   /** The task screen is in reorder mode: the card is dragged as a whole and its content can't be pressed. */
@@ -72,6 +80,7 @@ export class TaskCard {
   readonly edit = output<TaskItem>();
 
   private readonly taskService = inject(TaskService);
+  protected readonly everyone = inject(ProfileService).profiles.value;
   /** What happens to a task once it is done (the Completed tasks setting). */
   protected readonly mode = inject(AppSettingsService).completedTasks;
 
@@ -84,6 +93,10 @@ export class TaskCard {
   protected readonly error = signal<string | null>(null);
 
   /** The "all done" pop-up with confetti, shown when the last task of the day is completed. */
+  /** The "who did it?" list for an up for grabs task. */
+  protected readonly pickerOpen = signal(false);
+  protected readonly picking = signal<TaskItem | null>(null);
+
   protected readonly celebrating = signal(false);
   protected readonly cheer = signal(CHEERS[0]);
   /** Thrown along with the confetti */
@@ -127,7 +140,7 @@ export class TaskCard {
   /** What to say when there is nothing to list. */
   protected readonly message = computed<string | null>(() => {
     if (!this.board()) return null;
-    if (!this.total()) return 'Nothing to do today.';
+    if (!this.total()) return this.grabs() ? 'Nothing up for grabs today.' : 'Nothing to do today.';
     if (this.sections().length) return null;
     return this.filter() ? 'Nothing left for this part of the day.' : 'All done! 🎉';
   });
@@ -143,7 +156,7 @@ export class TaskCard {
 
   /** Everything due today is done for this profile. Read from the service, which has already marked the task done. */
   private allDone(): boolean {
-    const day = this.taskService.boards.value().find((b) => b.profile_id === this.profile().id);
+    const day = this.taskService.boards.value().find((b) => b.profile_id === this.owner());
     return !!day && day.total > 0 && day.completed >= day.total;
   }
 
@@ -160,6 +173,20 @@ export class TaskCard {
     this.filter.update((current) => (current === value ? null : value));
   }
 
+  /** The avatar letter: the first letter of the name, or a raised hand for the up for grabs list. */
+  protected avatarLabel(): string {
+    return this.grabs() ? '🙋' : this.firstLetter(this.profile().name);
+  }
+
+  protected profileFor(id: number | null) {
+    return id === null ? undefined : this.everyone().find((p) => p.id === id);
+  }
+
+  /** The id of the board this card shows: a profile's, or null for the up for grabs list. */
+  private owner(): number | null {
+    return this.grabs() ? null : this.profile().id;
+  }
+
   protected firstLetter(name: string) {
     return name.trim().charAt(0).toUpperCase();
   }
@@ -170,18 +197,35 @@ export class TaskCard {
     this.error.set(null);
     if (task.done) {
       try {
-        await this.taskService.uncomplete(this.profile().id, task);
+        await this.taskService.uncomplete(this.owner(), task);
       } catch (err) {
         this.error.set(err instanceof Error ? err.message : 'That task could not be changed.');
       }
       return;
     }
+    if (this.grabs()) {
+      // Anyone could have done it, so ask who
+      this.picking.set(task);
+      this.pickerOpen.set(true);
+      return;
+    }
+    await this.markDone(task);
+  }
+
+  /** The person chosen in the "who did it" list: the task is completed and they get its stars. */
+  protected async pickDoer(profileId: number) {
+    const task = this.picking();
+    this.pickerOpen.set(false);
+    if (task) await this.markDone(task, profileId);
+  }
+
+  private async markDone(task: TaskItem, doneBy?: number) {
     // Show the check filled for a moment first, unless the task stays exactly where it is
     this.leaving.update((s) => new Set(s).add(task.id));
     if (this.mode() !== 'keep') await new Promise((resolve) => setTimeout(resolve, LEAVE_MS));
     try {
-      await this.taskService.complete(this.profile().id, task);
-      if (this.allDone()) this.celebrate();
+      await this.taskService.complete(this.owner(), task, doneBy);
+      if (!this.grabs() && this.allDone()) this.celebrate();
     } catch (err) {
       // The task comes back, unticked
       this.error.set(err instanceof Error ? err.message : 'That task could not be completed.');

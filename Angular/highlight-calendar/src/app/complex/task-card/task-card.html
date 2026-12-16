@@ -3,7 +3,7 @@
     size="lg"
     [icon]="profile().icon"
     [color]="profile().color"
-    [label]="firstLetter(profile().name)"
+    [label]="avatarLabel()"
     [ariaLabel]="profile().name"
   />
   <div class="who">
@@ -21,28 +21,32 @@
         <span class="progress__fill" [style.width.%]="percent()" [style.background]="profile().color"></span>
         <span class="progress__text">{{ completed() }} / {{ total() }}</span>
       </div>
-      <span class="stars" [attr.aria-label]="stars() + ' stars'">
-        <hl-icon class="stars__icon" name="star" [size]="18" />
-        {{ stars() }}
-      </span>
+      @if (!grabs()) {
+        <span class="stars" [attr.aria-label]="stars() + ' stars'">
+          <hl-icon class="stars__icon" name="star" [size]="18" />
+          {{ stars() }}
+        </span>
+      }
     </div>
   </div>
 </header>
 
-<div class="filters" role="group" aria-label="Filter tasks">
-  @for (f of filters; track f.value) {
-    <button
-      type="button"
-      class="filter"
-      [class.active]="filter() === f.value"
-      [attr.aria-pressed]="filter() === f.value"
-      (click)="toggleFilter(f.value)"
-    >
-      <hl-icon [name]="f.icon" [size]="22" />
-      <span class="filter__label">{{ f.label }}</span>
-    </button>
-  }
-</div>
+@if (!grabs()) {
+  <div class="filters" role="group" aria-label="Filter tasks">
+    @for (f of filters; track f.value) {
+      <button
+        type="button"
+        class="filter"
+        [class.active]="filter() === f.value"
+        [attr.aria-pressed]="filter() === f.value"
+        (click)="toggleFilter(f.value)"
+      >
+        <hl-icon [name]="f.icon" [size]="22" />
+        <span class="filter__label">{{ f.label }}</span>
+      </button>
+    }
+  </div>
+}
 
 <ng-template #row let-task>
   <li
@@ -64,7 +68,15 @@
           {{ task.stars }}
         </span>
       }
-      <span class="task__title">{{ task.title }}</span>
+      <span class="task__text">
+        <span class="task__title">{{ task.title }}</span>
+        @if (profileFor(task.done_by); as by) {
+          <span class="task__by">
+            <hl-avatar size="xs" [icon]="by.icon" [color]="by.color" [label]="firstLetter(by.name)" />
+            {{ by.name }}
+          </span>
+        }
+      </span>
     </button>
     <button
       type="button"
@@ -140,5 +152,25 @@
       </p>
     }
     <hl-button label="Yay!" [selected]="true" (click)="celebrating.set(false)" />
+  </div>
+</hl-dialog>
+
+<hl-dialog [(open)]="pickerOpen" animation="bottom">
+  <div class="who-did">
+    <h2 class="who-did__title">Who did it?</h2>
+    @if (picking(); as task) {
+      <p class="who-did__task">{{ task.emoji }} {{ task.title }}</p>
+    }
+    <div class="who-did__list">
+      @for (p of everyone(); track p.id) {
+        <button type="button" class="who-did__pick" (click)="pickDoer(p.id)">
+          <hl-avatar size="lg" [icon]="p.icon" [color]="p.color" [label]="firstLetter(p.name)" [ariaLabel]="p.name" />
+          <span class="who-did__name">{{ p.name }}</span>
+        </button>
+      } @empty {
+        <p class="who-did__task">No profiles yet.</p>
+      }
+    </div>
+    <button type="button" class="who-did__cancel" (click)="pickerOpen.set(false)">Cancel</button>
   </div>
 </hl-dialog>

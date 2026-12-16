@@ -6,6 +6,8 @@ Task API: chores and routines for the profiles, and the stars they earn.
   * A task belongs to one profile. A task made for several profiles is one row per profile, sharing a group_id,
     so each person completes their own copy and an edit can change just one copy ("this") or every copy in the
     group ("all", which can also add or remove profiles).
+  * A chore can instead be on the shared "up for grabs" list: its profile_id is NULL. Whoever completes it is
+    asked for and recorded (task_completions.completed_by), and the stars go to them.
   * Completing a task awards its star value. Stars go into star_ledger (positive when earned), so the rewards
     screen can later spend them with negative rows and a profile's balance stays one SUM. Deleting a task keeps
     the stars it already earned.
@@ -149,6 +151,15 @@ def _clean_profile_ids(db, data):
     return ids, None, None
 
 
+def _clean_targets(db, data, fields):
+    """Who the task is for: ([profile ids], error, status), or [None] for the up for grabs list."""
+    if data.get("up_for_grabs") is True:
+        if fields["kind"] != "chore":
+            return None, "Only chores can be up for grabs", 400
+        return [None], None, None
+    return _clean_profile_ids(db, data)
+
+
 def _insert(db, group_id, profile_id, fields):
     cols = ", ".join(FIELDS)
     marks = ", ".join("?" * len(FIELDS))
@@ -170,7 +181,8 @@ def _body():
 
 @tasks_bp.route("/api/tasks/today")
 def tasks_today():
-    """What each profile has to do on ?day=YYYY-MM-DD (the client's local today), done or not, and their stars."""
+    """What each profile has to do on ?day=YYYY-MM-DD (the client's local today), done or not, and their stars.
+    The last entry (profile_id null) is the up for grabs list."""
     try:
         day = _parse_day(request.args.get("day"), date.today())
     except ValueError:
@@ -179,38 +191,41 @@ def tasks_today():
     db = get_db()
     try:
         profiles = [r["id"] for r in db.execute("SELECT id FROM profiles ORDER BY id")]
-        by_profile = {}
+        by_owner = {}  # profile id -> its tasks; None -> the up for grabs list
         for r in db.execute("SELECT * FROM tasks"):
-            by_profile.setdefault(r["profile_id"], []).append(dict(r))
+            by_owner.setdefault(r["profile_id"], []).append(dict(r))
 
         # Completions that matter: today's, plus every completion of a task that doesn't repeat
-        once = [t["id"] for tasks in by_profile.values() for t in tasks if not t["recurrence"]]
+        once = [t["id"] for tasks in by_owner.values() for t in tasks if not t["recurrence"]]
         marks = ",".join("?" * len(once))
         rows = db.execute(
-            "SELECT task_id, day FROM task_completions WHERE day = ?" + (f" OR task_id IN ({marks})" if once else ""),
+            "SELECT task_id, day, completed_by FROM task_completions WHERE day = ?"
+            + (f" OR task_id IN ({marks})" if once else ""),
             [day.isoformat(), *once],
         ).fetchall()
         done_days = {}  # task -> days it was completed
+        done_by = {}  # task -> who did it today (up for grabs tasks)
         for r in rows:
             done_days.setdefault(r["task_id"], set()).add(r["day"])
+            if r["day"] == day.isoformat():
+                done_by[r["task_id"]] = r["completed_by"]
 
         stars = {
             r["profile_id"]: r
             for r in db.execute("SELECT profile_id, SUM(amount) AS balance FROM star_ledger GROUP BY profile_id")
         }
 
-        board = []
-        for pid in profiles:
+        def board_for(owner):
             due = []
-            for task in by_profile.get(pid, []):
+            for task in by_owner.get(owner, []):
                 days = done_days.get(task["id"], set())
                 if _is_due(task, day, days):
                     due.append((task, day.isoformat() in days))
             # Every task due today in order, finished ones included: the screen decides whether to show them
             ordered = sorted(due, key=lambda pair: _sort_key(pair[0]))
-            ledger = stars.get(pid)
-            board.append({
-                "profile_id": pid,
+            ledger = stars.get(owner)
+            return {
+                "profile_id": owner,
                 "stars": ledger["balance"] if ledger else 0,
                 "total": len(due),
                 "completed": sum(1 for _, done in due if done),
@@ -224,11 +239,13 @@ def tasks_today():
                         "stars": t["stars"],
                         "time": t["start_time"],
                         "done": done,
+                        "done_by": done_by.get(t["id"]) if done else None,
                     }
                     for t, done in ordered
                 ],
-            })
-        return jsonify(board)
+            }
+
+        return jsonify([*(board_for(pid) for pid in profiles), board_for(None)])
     finally:
         db.close()
 
@@ -239,7 +256,7 @@ def tasks_today():
 
 @tasks_bp.route("/api/tasks", methods=["POST"])
 def create_task():
-    """One task per chosen profile, all in one group."""
+    """One task per chosen profile, all in one group, or one chore on the up for grabs list."""
     data = _body()
     if data is None:
         return _error("Expected a JSON object")
@@ -249,11 +266,11 @@ def create_task():
 
     db = get_db()
     try:
-        profile_ids, problem, status = _clean_profile_ids(db, data)
+        targets, problem, status = _clean_targets(db, data, fields)
         if problem:
             return _error(problem, status)
         group_id = uuid.uuid4().hex
-        ids = [_insert(db, group_id, pid, fields) for pid in profile_ids]
+        ids = [_insert(db, group_id, pid, fields) for pid in targets]
         db.commit()
         return jsonify({"ids": ids, "group_id": group_id}), 201
     finally:
@@ -271,11 +288,13 @@ def get_task(task_id):
         group = [
             r["profile_id"]
             for r in db.execute("SELECT profile_id FROM tasks WHERE group_id=? ORDER BY id", (task["group_id"],))
+            if r["profile_id"] is not None
         ]
         return jsonify({
             "id": task["id"],
             "group_id": task["group_id"],
             "profile_id": task["profile_id"],
+            "up_for_grabs": task["profile_id"] is None,
             "group_profile_ids": group,
             "title": task["title"],
             "emoji": task["emoji"],
@@ -292,7 +311,7 @@ def get_task(task_id):
 
 @tasks_bp.route("/api/tasks/<int:task_id>", methods=["PUT"])
 def update_task(task_id):
-    """Changes a task. scope 'this' changes only this person's copy. scope 'all' changes every copy in the group
+    """Changes a task. scope 'this' changes only this person's copy (up for grabs: send up_for_grabs with scope 'all'). scope 'all' changes every copy in the group
     and makes the group's profiles match profile_ids: new ones get a copy, ones left out lose theirs."""
     data = _body()
     if data is None:
@@ -313,9 +332,11 @@ def update_task(task_id):
         values = [fields[f] for f in FIELDS]
 
         if scope == "this":
+            if task["profile_id"] is None and fields["kind"] != "chore":
+                return _error("Only chores can be up for grabs")
             db.execute(f"UPDATE tasks SET {assignments} WHERE id=?", [*values, task_id])
         else:
-            profile_ids, problem, status = _clean_profile_ids(db, data)
+            profile_ids, problem, status = _clean_targets(db, data, fields)
             if problem:
                 return _error(problem, status)
             db.execute(f"UPDATE tasks SET {assignments} WHERE group_id=?", [*values, task["group_id"]])
@@ -362,7 +383,8 @@ def delete_task(task_id):
 
 @tasks_bp.route("/api/tasks/<int:task_id>/complete", methods=["POST"])
 def complete_task(task_id):
-    """Marks the task done on a day and awards its stars to its profile. Doing it twice awards nothing more."""
+    """Marks the task done on a day and awards its stars. Doing it twice awards nothing more.
+    A task on the up for grabs list also needs profile_id: who did it, who gets the stars."""
     data = _body() or {}
     try:
         day = _parse_day(data.get("day"), date.today())
@@ -375,14 +397,23 @@ def complete_task(task_id):
         if task is None:
             return _error("Task not found", 404)
 
+        who = None
+        if task["profile_id"] is None:
+            who = data.get("profile_id")
+            if isinstance(who, bool) or not isinstance(who, int):
+                return _error("Choose who did it")
+            if not db.execute("SELECT 1 FROM profiles WHERE id=?", (who,)).fetchone():
+                return _error("That profile no longer exists", 404)
+        credited = task["profile_id"] if who is None else who
+
         days = {r["day"] for r in db.execute("SELECT day FROM task_completions WHERE task_id=?", (task_id,))}
         if not _is_due(dict(task), day, days):
             return _error("This task isn't due on that day", 409)
 
         try:
             cur = db.execute(
-                "INSERT INTO task_completions (task_id, day, stars) VALUES (?, ?, ?)",
-                (task_id, day.isoformat(), task["stars"]),
+                "INSERT INTO task_completions (task_id, day, stars, completed_by) VALUES (?, ?, ?, ?)",
+                (task_id, day.isoformat(), task["stars"], who),
             )
         except sqlite3.IntegrityError:
             # Already done for this day (a double tap): nothing more to award
@@ -392,12 +423,12 @@ def complete_task(task_id):
             if awarded:
                 db.execute(
                     "INSERT INTO star_ledger (profile_id, amount, reason, completion_id) VALUES (?, ?, 'task', ?)",
-                    (task["profile_id"], awarded, cur.lastrowid),
+                    (credited, awarded, cur.lastrowid),
                 )
         db.commit()
 
         balance = db.execute(
-            "SELECT COALESCE(SUM(amount), 0) AS balance FROM star_ledger WHERE profile_id=?", (task["profile_id"],)
+            "SELECT COALESCE(SUM(amount), 0) AS balance FROM star_ledger WHERE profile_id=?", (credited,)
         ).fetchone()["balance"]
         return jsonify({"ok": True, "stars_awarded": awarded, "stars": balance})
     finally:
@@ -418,15 +449,17 @@ def uncomplete_task(task_id):
         if task is None:
             return _error("Task not found", 404)
         done = db.execute(
-            "SELECT id FROM task_completions WHERE task_id=? AND day=?", (task_id, day.isoformat())
+            "SELECT id, completed_by FROM task_completions WHERE task_id=? AND day=?", (task_id, day.isoformat())
         ).fetchone()
+        # The stars belong to the profile that did it (up for grabs) or the one the task is for
+        owner = (done["completed_by"] if done else None) or task["profile_id"]
         if done:
             # The stars go with it (the ledger rows would otherwise be kept when a completion is deleted)
             db.execute("DELETE FROM star_ledger WHERE completion_id=?", (done["id"],))
             db.execute("DELETE FROM task_completions WHERE id=?", (done["id"],))
         db.commit()
         balance = db.execute(
-            "SELECT COALESCE(SUM(amount), 0) AS balance FROM star_ledger WHERE profile_id=?", (task["profile_id"],)
+            "SELECT COALESCE(SUM(amount), 0) AS balance FROM star_ledger WHERE profile_id=?", (owner,)
         ).fetchone()["balance"]
         return jsonify({"ok": True, "stars": balance})
     finally:

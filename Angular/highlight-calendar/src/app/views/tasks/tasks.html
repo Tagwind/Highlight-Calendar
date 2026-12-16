@@ -25,7 +25,25 @@
       (edit)="editTask($event)"
     />
   } @empty {
-    <p class="board__empty">No profiles yet. Add one in Settings to start giving out tasks.</p>
+    @if (ready()) {
+      <p class="board__empty">
+        @if (profiles().length) {
+          Every list is hidden. Use Filter at the top to show them.
+        } @else {
+          No profiles yet. Add one in Settings to start giving out tasks.
+        }
+      </p>
+    }
+  }
+  @if (grabsOn() && ready()) {
+    <hl-task-card
+      class="board__card board__card--fixed"
+      [profile]="grabsOwner()"
+      [board]="boardFor(null)"
+      [grabs]="true"
+      [reordering]="reordering()"
+      (edit)="editTask($event)"
+    />
   }
 </section>
 

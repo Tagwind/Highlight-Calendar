@@ -80,6 +80,8 @@ export class TaskFormDialog {
   protected readonly title = signal('');
   protected readonly emoji = signal('');
   protected readonly profileIds = signal<number[]>([]);
+  /** The chore goes on the shared up for grabs list instead of on profiles' lists. */
+  protected readonly upForGrabs = signal(false);
   protected readonly kind = signal<TaskKind>('chore');
   protected readonly bucket = signal<TaskBucket>('morning');
   protected readonly date = signal<Date | null>(null);
@@ -127,6 +129,7 @@ export class TaskFormDialog {
     this.title.set('');
     this.emoji.set('');
     this.profileIds.set([]);
+    this.upForGrabs.set(false);
     this.kind.set('chore');
     this.bucket.set('morning');
     this.date.set(stripTime(new Date()));
@@ -167,6 +170,7 @@ export class TaskFormDialog {
     this.title.set(t.title);
     this.emoji.set(t.emoji ?? '');
     this.profileIds.set(t.group_profile_ids);
+    this.upForGrabs.set(t.up_for_grabs);
     this.kind.set(t.kind);
     this.bucket.set(t.bucket ?? 'morning');
     this.originalStart = parseISO(t.start_date);
@@ -184,7 +188,19 @@ export class TaskFormDialog {
     return name.trim().charAt(0).toUpperCase();
   }
 
+  /** The up for grabs list stands apart from the profiles, and only chores can be on it. */
+  protected toggleGrabs() {
+    if (this.upForGrabs()) {
+      this.upForGrabs.set(false);
+      return;
+    }
+    this.upForGrabs.set(true);
+    this.profileIds.set([]);
+    this.setKind('chore');
+  }
+
   protected toggleProfile(id: number) {
+    this.upForGrabs.set(false);
     this.profileIds.update((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]));
   }
 
@@ -250,7 +266,7 @@ export class TaskFormDialog {
   // ── Validation ────────────────────────────────────────────────
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim());
   protected readonly profilesError = computed(
-    () => this.submitted() && this.showProfiles() && !this.profileIds().length,
+    () => this.submitted() && this.showProfiles() && !this.upForGrabs() && !this.profileIds().length,
   );
   protected readonly dateError = computed(() => this.submitted() && this.kind() === 'chore' && !this.date());
   protected readonly starsError = computed<string | null>(() => {
@@ -299,7 +315,12 @@ export class TaskFormDialog {
       title: this.title().trim(),
       emoji: emoji || undefined,
       // Changing just one person's copy leaves who it is for alone
-      profile_ids: detail && scope === 'this' ? [detail.profile_id] : this.profileIds(),
+      profile_ids: this.upForGrabs()
+        ? []
+        : detail?.profile_id != null && scope === 'this'
+          ? [detail.profile_id]
+          : this.profileIds(),
+      up_for_grabs: this.upForGrabs() || undefined,
       kind: this.kind(),
       bucket: isChore ? undefined : this.bucket(),
       start_date: toISO(this.startDay()),

@@ -72,6 +72,11 @@
     // The lists a dragged list passes slide aside
     transition: transform 0.15s ease;
   }
+  // The up for grabs list stays last and can't be moved
+  .board__card--fixed {
+    cursor: default;
+    outline: none;
+  }
   // The dragged list follows the pointer without lagging behind it
   .board__card--dragging {
     z-index: 2;

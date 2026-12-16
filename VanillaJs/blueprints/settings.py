@@ -286,6 +286,8 @@ def update_countdown_settings():
 # done), or move it to a 'list' of completed tasks under the others.
 COMPLETED_TASKS_MODES = ("hide", "keep", "list")
 DEFAULT_COMPLETED_TASKS = "hide"
+DEFAULT_UP_FOR_GRABS_NAME = "Up for grabs"
+MAX_UP_FOR_GRABS_NAME = 40
 
 
 def _read_task_settings(db):
@@ -303,7 +305,27 @@ def _read_task_settings(db):
         order = []
     if not isinstance(order, list) or not all(isinstance(i, int) for i in order):
         order = []
-    return {"completed_tasks": mode, "board_order": order}
+
+    # Profiles turned off in the task screen's Filter: they have no list. Hidden ones are saved, not shown ones,
+    # so a new profile starts out shown.
+    row = db.execute("SELECT value FROM app_settings WHERE key='task_hidden_profiles'").fetchone()
+    try:
+        hidden = json.loads(row["value"]) if row else []
+    except ValueError:
+        hidden = []
+    if not isinstance(hidden, list) or not all(isinstance(i, int) for i in hidden):
+        hidden = []
+
+    # The shared "up for grabs" list: whether the task screen shows it, and what it is called
+    row = db.execute("SELECT value FROM app_settings WHERE key='up_for_grabs'").fetchone()
+    row_name = db.execute("SELECT value FROM app_settings WHERE key='up_for_grabs_name'").fetchone()
+    return {
+        "completed_tasks": mode,
+        "board_order": order,
+        "hidden_profiles": hidden,
+        "up_for_grabs": bool(row and row["value"] == "1"),
+        "up_for_grabs_name": (row_name["value"] if row_name else "") or DEFAULT_UP_FOR_GRABS_NAME,
+    }
 
 
 @settings_bp.route("/api/settings/tasks")
@@ -326,17 +348,31 @@ def update_task_settings():
             return jsonify({"error": f"completed_tasks must be one of {options}"}), 400
         changes["completed_tasks"] = mode
 
-    if "board_order" in data:
-        order = data["board_order"]
+    if "up_for_grabs" in data:
+        if not isinstance(data["up_for_grabs"], bool):
+            return jsonify({"error": "up_for_grabs must be true or false"}), 400
+        changes["up_for_grabs"] = "1" if data["up_for_grabs"] else "0"
+
+    if "up_for_grabs_name" in data:
+        name = data["up_for_grabs_name"]
+        if not isinstance(name, str) or len(name.strip()) > MAX_UP_FOR_GRABS_NAME:
+            return jsonify({"error": f"The name can be at most {MAX_UP_FOR_GRABS_NAME} characters"}), 400
+        # An empty name goes back to the default
+        changes["up_for_grabs_name"] = name.strip()
+
+    for field, key in (("board_order", "task_board_order"), ("hidden_profiles", "task_hidden_profiles")):
+        if field not in data:
+            continue
+        ids = data[field]
         valid = (
-            isinstance(order, list)
-            and len(order) <= 500
-            and all(isinstance(i, int) and not isinstance(i, bool) for i in order)
-            and len(set(order)) == len(order)
+            isinstance(ids, list)
+            and len(ids) <= 500
+            and all(isinstance(i, int) and not isinstance(i, bool) for i in ids)
+            and len(set(ids)) == len(ids)
         )
         if not valid:
-            return jsonify({"error": "board_order must be a list of distinct profile ids"}), 400
-        changes["task_board_order"] = json.dumps(order)
+            return jsonify({"error": f"{field} must be a list of distinct profile ids"}), 400
+        changes[key] = json.dumps(ids)
 
     db = get_db()
     for key, value in changes.items():
