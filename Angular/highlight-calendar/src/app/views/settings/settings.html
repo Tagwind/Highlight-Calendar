@@ -258,6 +258,45 @@
         <div class="setting-group">
           <div class="setting-row">
             <div>
+              <label class="setting-row__label" for="reward-email">Reward emails</label>
+              <div class="setting-row__desc">
+                Who gets an email when a reward is redeemed. Separate several addresses with commas; leave empty for
+                none
+              </div>
+            </div>
+            <div class="name-input setting-row__control--wide">
+              <hl-text-input
+                inputId="reward-email"
+                type="email"
+                describedBy="reward-email-status"
+                placeholder="parent@example.com"
+                [maxlength]="300"
+                [invalid]="!!rewardEmailError()"
+                [value]="rewardEmail()"
+                (valueChange)="onRewardEmail($event)"
+              />
+              <div id="reward-email-status">
+                @if (rewardEmailError(); as error) {
+                  <p class="name-input__error">{{ error }}</p>
+                } @else if (rewardEmailReady() === false) {
+                  <p class="setting-row__desc">
+                    The server can't send email yet: add the SMTP settings to its .env (see docs/SETUP_NOTES.md).
+                  </p>
+                } @else if (testEmailStatus(); as status) {
+                  <p class="setting-row__desc">{{ status }}</p>
+                }
+              </div>
+              @if (rewardEmailReady() && rewardEmail().trim()) {
+                <button type="button" class="link-button" [disabled]="testEmailSending()" (click)="sendTestEmail()">
+                  {{ testEmailSending() ? 'Sending…' : 'Send a test email' }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+        <div class="setting-group">
+          <div class="setting-row">
+            <div>
               <div class="setting-row__label">Weather</div>
               <div class="setting-row__desc">Show the current weather in the header</div>
             </div>

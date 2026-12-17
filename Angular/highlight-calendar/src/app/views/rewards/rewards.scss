@@ -1,0 +1,120 @@
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+// Cards side by side like the task screen, each as tall as the screen; the row scrolls sideways
+.board {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+
+  &__empty {
+    margin: auto;
+    color: var(--text-secondary);
+  }
+}
+
+// The celebration: over the whole screen, with confetti everywhere
+.party {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, black 45%, transparent);
+  animation: party-fade 0.25s ease;
+
+  &__card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    width: min(30rem, 92vw);
+    padding: 2.5rem 2rem 2rem;
+    text-align: center;
+    background: var(--bg-card);
+    border-radius: var(--radius-lg, 20px);
+    box-shadow: 0 24px 60px rgb(0 0 0 / 35%);
+    animation: party-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+  &__emoji {
+    font-size: 7rem;
+    line-height: 1;
+    animation: party-bounce 1.2s ease-in-out infinite;
+  }
+  &__title {
+    margin: 0;
+    font-size: 2.25rem;
+    line-height: 1.15;
+    background: linear-gradient(90deg, var(--accent), #f5b301, var(--danger));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  &__text {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+  &__note {
+    margin: 0;
+    font-size: 0.9375rem;
+    color: var(--text-secondary);
+  }
+  &__button {
+    all: unset;
+    box-sizing: border-box;
+    margin-top: 0.75rem;
+    padding: 14px 48px;
+    font-size: 1.25rem;
+    font-weight: 800;
+    cursor: pointer;
+    color: var(--bg-surface);
+    background: var(--accent);
+    border-radius: 999px;
+    touch-action: manipulation;
+
+    &:hover {
+      background: var(--accent-hover);
+    }
+    &:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
+    }
+  }
+}
+
+@keyframes party-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes party-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes party-bounce {
+  50% {
+    transform: translateY(-12px) rotate(-6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .party,
+  .party__card,
+  .party__emoji {
+    animation: none;
+  }
+}

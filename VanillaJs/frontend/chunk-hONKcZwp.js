@@ -1,1 +1,0 @@
-import{It as ac,Kt as iI,in as rE,sn as sc}from"./main-HK75O5HX.js";var r=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=rE({type:t,selectors:[[`hl-word-game`]],decls:2,vars:0,template:function(e,s){e&1&&(sc(0,`p`),iI(1,`word-game works!`),ac())},encapsulation:2})};export{r as WordGame};

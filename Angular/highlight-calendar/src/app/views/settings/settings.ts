@@ -20,7 +20,11 @@ import {
   HONEY_DO_NAME_MAX,
   COUNTDOWN_CYCLE_SECONDS,
   DEFAULT_CALENDAR_NAME,
+  RewardService,
 } from '../../services';
+
+/** How long typing in the reward email box pauses before it is saved. */
+const EMAIL_SAVE_DELAY_MS = 800;
 
 type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privacy';
 
@@ -178,6 +182,7 @@ export class Settings {
   });
 
   constructor() {
+    void this.loadRewardSettings();
     effect((onCleanup) => {
       const typed = this.cityQuery().trim();
       const timer = setTimeout(() => this.debouncedQuery.set(typed), typed ? CITY_SEARCH_DELAY_MS : 0);
@@ -221,6 +226,64 @@ export class Settings {
   protected onCompletedTasks(value: string | string[] | null) {
     const match = COMPLETED_TASKS_MODES.find((mode) => mode === value);
     if (match) this.appSettings.setCompletedTasks(match);
+  }
+
+  // ── Reward emails ─────────────────────────────────────────────
+  private readonly rewards = inject(RewardService);
+  /** Who is emailed when a reward is redeemed, as typed. */
+  protected readonly rewardEmail = signal('');
+  /** The server can send email; null until it has said. */
+  protected readonly rewardEmailReady = signal<boolean | null>(null);
+  protected readonly rewardEmailError = signal<string | null>(null);
+  protected readonly testEmailSending = signal(false);
+  protected readonly testEmailStatus = signal<string | null>(null);
+  private rewardEmailTimer: ReturnType<typeof setTimeout> | undefined;
+  private rewardEmailEdited = false;
+
+  private async loadRewardSettings() {
+    try {
+      const saved = await this.rewards.getSettings();
+      if (!this.rewardEmailEdited) this.rewardEmail.set(saved.email);
+      this.rewardEmailReady.set(saved.email_ready);
+    } catch {
+      // Backend unreachable: the box starts empty
+    }
+  }
+
+  protected onRewardEmail(value: string) {
+    this.rewardEmailEdited = true;
+    this.rewardEmail.set(value);
+    this.testEmailStatus.set(null);
+    clearTimeout(this.rewardEmailTimer);
+    this.rewardEmailTimer = setTimeout(() => void this.saveRewardEmail(), EMAIL_SAVE_DELAY_MS);
+  }
+
+  private async saveRewardEmail(): Promise<boolean> {
+    clearTimeout(this.rewardEmailTimer);
+    try {
+      const saved = await this.rewards.saveEmail(this.rewardEmail());
+      this.rewardEmailReady.set(saved.email_ready);
+      this.rewardEmailError.set(null);
+      return true;
+    } catch (err) {
+      this.rewardEmailError.set(err instanceof Error ? err.message : 'Could not save');
+      return false;
+    }
+  }
+
+  protected async sendTestEmail() {
+    this.testEmailSending.set(true);
+    this.testEmailStatus.set(null);
+    try {
+      // Whatever is in the box is what gets the test, even if typing hasn't paused yet
+      if (!(await this.saveRewardEmail())) return;
+      await this.rewards.sendTestEmail();
+      this.testEmailStatus.set('Test email sent. Check the inbox (and the spam folder).');
+    } catch (err) {
+      this.rewardEmailError.set(err instanceof Error ? err.message : 'The test email could not be sent');
+    } finally {
+      this.testEmailSending.set(false);
+    }
   }
 
   protected onTimeFormat(value: string | string[] | null) {

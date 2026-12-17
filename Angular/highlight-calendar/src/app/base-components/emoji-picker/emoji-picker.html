@@ -1,0 +1,26 @@
+<input
+  #box
+  type="text"
+  class="box"
+  autocomplete="off"
+  [attr.id]="inputId()"
+  [attr.maxlength]="maxlength()"
+  [placeholder]="placeholder()"
+  [value]="value()"
+  (input)="value.set(box.value)"
+/>
+@if (options().length) {
+  <div class="picks" role="group" aria-label="Pick an emoji">
+    @for (e of options(); track e) {
+      <button
+        type="button"
+        class="pick"
+        [class.selected]="value() === e"
+        [attr.aria-pressed]="value() === e"
+        (click)="pick(e)"
+      >
+        {{ e }}
+      </button>
+    }
+  </div>
+}

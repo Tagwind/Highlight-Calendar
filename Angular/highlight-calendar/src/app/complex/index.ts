@@ -13,3 +13,5 @@ export * from './wizards/wizard-step/wizard-step';
 export * from './event-form-dialog/event-form-dialog';
 export * from './task-card/task-card';
 export * from './task-form-dialog/task-form-dialog';
+export * from './reward-card/reward-card';
+export * from './reward-form-dialog/reward-form-dialog';

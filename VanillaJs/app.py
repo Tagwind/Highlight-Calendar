@@ -20,6 +20,7 @@ from blueprints.pending_events import pending_bp
 from blueprints.settings import settings_bp
 from blueprints.profiles import profiles_bp
 from blueprints.tasks import tasks_bp
+from blueprints.rewards import rewards_bp
 from blueprints.notifications import notifications_bp
 
 app = Flask(__name__)
@@ -31,6 +32,7 @@ app.register_blueprint(pending_bp)
 app.register_blueprint(settings_bp)
 app.register_blueprint(profiles_bp)
 app.register_blueprint(tasks_bp)
+app.register_blueprint(rewards_bp)
 app.register_blueprint(notifications_bp)
 
 with app.app_context():

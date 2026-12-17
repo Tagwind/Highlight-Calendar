@@ -9,6 +9,7 @@ export * from './date-picker/date-picker';
 export * from './dialog/dialog';
 export * from './drawer/drawer';
 export * from './drop-down/drop-down';
+export * from './emoji-picker/emoji-picker';
 export * from './floating-action-button/floating-action-button';
 export * from './text-input/text-input';
 export * from './tile/tile';

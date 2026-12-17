@@ -1,0 +1,288 @@
+// Looks like a task card: the profile's color in three strengths, the header fixed and the list scrolling
+:host {
+  --star-color: #f5b301;
+  --tone-card: color-mix(in srgb, var(--tone, var(--accent)) 12%, var(--bg-card));
+  --tone-item: color-mix(in srgb, var(--tone, var(--accent)) 26%, var(--bg-card));
+  --tone-item-top: color-mix(in srgb, var(--tone, var(--accent)) 19%, var(--bg-card));
+  --tone-done: color-mix(in srgb, var(--tone, var(--accent)) 44%, var(--bg-card));
+  display: flex;
+  flex: 0 0 min(var(--reward-card-width, 340px), 88vw);
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--tone-card);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  scroll-snap-align: start;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 16px 12px;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.total {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+
+  &__icon {
+    color: var(--star-color);
+  }
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  // Room under the last reward for the floating add button
+  padding: 8px 16px 96px;
+  overflow-y: auto;
+}
+
+.empty {
+  margin: 32px 0;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.rewards {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reward {
+  display: grid;
+  overflow: hidden;
+  background: var(--tone-item);
+  border-radius: var(--radius-md);
+
+  // Enough stars: a glow in the profile's color draws the eye to it
+  &--ready {
+    box-shadow: 0 0 0 2px var(--tone, var(--accent));
+  }
+
+  &__edit {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px 14px 8px;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    // With an emoji the top is the emoji, big, for children who can't read yet, and the name under it
+    &--emoji {
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 16px;
+      background: var(--tone-item-top);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+      border-radius: var(--radius-sm);
+    }
+  }
+  &__emoji {
+    font-size: 4.5rem;
+    line-height: 1;
+  }
+  &__title {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    text-align: center;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  &__progress {
+    padding: 10px 14px 14px;
+  }
+
+  // Redeemed: read only, in the darkest tint, a touch faded
+  &--redeemed {
+    background: var(--tone-done);
+    opacity: 0.85;
+
+    .reward__edit {
+      cursor: default;
+    }
+    .reward__edit--emoji {
+      background: color-mix(in srgb, var(--tone, var(--accent)) 37%, var(--bg-card));
+    }
+    .reward__emoji {
+      font-size: 3rem;
+      filter: saturate(0.7);
+    }
+  }
+  &__done {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 14px 12px;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  &__check {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    font-size: 0.8125rem;
+    color: var(--bg-surface);
+    background: var(--tone, var(--accent));
+    border-radius: 50%;
+  }
+  &__cost {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+
+    hl-icon {
+      color: var(--star-color);
+    }
+  }
+}
+
+// The bar fills up behind its text, like the task card's
+.progress {
+  position: relative;
+  height: 26px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
+  border-radius: 999px;
+
+  &__fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--tone, var(--accent));
+    transition: width 0.4s ease;
+  }
+  &__text {
+    position: relative;
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    font-size: 0.875rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-shadow:
+      0 0 3px var(--bg-card),
+      0 0 3px var(--bg-card);
+
+    hl-icon {
+      color: var(--star-color);
+    }
+  }
+}
+
+// Big, so a child can't miss it
+.redeem {
+  all: unset;
+  box-sizing: border-box;
+  margin: 0 14px 14px;
+  padding: 16px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  color: var(--bg-surface);
+  background: var(--tone, var(--accent));
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--tone, var(--accent)) 60%, black);
+  touch-action: manipulation;
+  animation: redeem-pulse 1.8s ease-in-out infinite;
+
+  &:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--tone, var(--accent)) 60%, black);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    opacity: 0.7;
+    cursor: default;
+    animation: none;
+  }
+}
+
+@keyframes redeem-pulse {
+  50% {
+    filter: brightness(1.12);
+    scale: 1.02;
+  }
+}
+
+.section {
+  &__title {
+    display: flex;
+    align-items: center;
+    margin: 22px 0 8px;
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+  &__toggle {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:focus-visible {
+      outline: 2px solid var(--tone, var(--accent));
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+    }
+  }
+}
+.caret {
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+
+  &--open {
+    transform: rotate(45deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .redeem {
+    animation: none;
+  }
+}

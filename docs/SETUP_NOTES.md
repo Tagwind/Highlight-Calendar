@@ -19,6 +19,7 @@ Keep this file up to date when a feature adds a setup step. Steps marked 🧙 co
 | Ollama (AI that reads photos) | A PC with an NVIDIA GPU, in Docker | Optional, for "Scan event" |
 | Hermes Agent (AI assistant) | Same PC, in Docker | Optional, planned for email-to-event |
 | Phone | Any phone on the home network | Optional, opens the companion app |
+| An email account to send from (SMTP) | Any provider, e.g. the Hermes Gmail account | Optional, for reward emails |
 
 ---
 
@@ -40,6 +41,10 @@ Python app in `VanillaJs/`.
 | `FLASK_DEBUG` | No | `1` turns on the debugger. **Development only, never on the Pi**: it runs any code it's sent. |
 | `OLLAMA_URL` | For Scan event | Where Ollama listens. Default `http://localhost:11434`. On the Pi: the PC's address, e.g. `http://192.168.1.20:11434`. |
 | `OLLAMA_VISION_MODEL` | No | Default `qwen3.5:9b`. Must be a model with vision. |
+| `SMTP_HOST` | For reward emails | The mail server to send through, e.g. `smtp.gmail.com`. Email is off while this is empty. |
+| `SMTP_PORT` | No | `587` (STARTTLS, the default) or `465` (TLS from the start). |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | For reward emails | The account to sign in as. For Gmail, an **app password** (needs 2-step verification), not the normal password. The Hermes Gmail account and its app password work. |
+| `SMTP_FROM` | No | The From address. Default: `SMTP_USERNAME`. |
 
 3. Run it:
    - Development: `python app.py` (port 5000).
@@ -171,6 +176,7 @@ Settings → General:
 - Weather: on/off, city, units.
 - Countdown cycling; the time the "today is the day" pop-up starts.
 - Completed tasks behavior; "Up for grabs" and "Honey do" list names.
+- Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Needs the `SMTP_*` settings in `.env` (section 1); without them the setting says so. A failed reward email shows in the notification center.
 
 Settings → Profiles: the people in the household (name, color, icon), which calendars are theirs, and family/multi-person profiles.
 

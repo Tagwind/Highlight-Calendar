@@ -186,8 +186,8 @@ CREATE TABLE IF NOT EXISTS task_completions (
     UNIQUE (task_id, day)
 );
 
--- Every change to a profile's stars: positive when earned, negative when spent (the rewards screen will add
--- those). A profile's balance is the sum of its rows. Deleting a task keeps the stars it already earned.
+-- Every change to a profile's stars: positive when earned, negative when spent on a reward (reward_id, added by
+-- migration 12). A profile's balance is the sum of its rows. Deleting a task keeps the stars it already earned.
 CREATE TABLE IF NOT EXISTS star_ledger (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -613,6 +613,25 @@ def _v11_primary_calendars(db):
         db.execute(f"ALTER TABLE {table} ADD COLUMN is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1))")
 
 
+def _v12_rewards(db):
+    """rewards: things a profile saves its stars up for. A reward made for several profiles is one row each, with
+    nothing linking them, so each is edited on its own. Redeeming one spends its stars (a negative star_ledger row
+    with reward_id set) and sets redeemed_at; from then on it is read only. Deleting a reward keeps what was spent."""
+    db.execute(
+        """CREATE TABLE rewards (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+               title TEXT NOT NULL CHECK (title <> ''),
+               emoji TEXT,
+               stars INTEGER NOT NULL CHECK (stars >= 1),  -- what it costs
+               redeemed_at TEXT,                          -- ISO8601 UTC; NULL = not redeemed yet
+               created_at TEXT NOT NULL DEFAULT (datetime('now'))
+           )"""
+    )
+    db.execute("CREATE INDEX idx_rewards_profile ON rewards(profile_id)")
+    db.execute("ALTER TABLE star_ledger ADD COLUMN reward_id INTEGER REFERENCES rewards(id) ON DELETE SET NULL")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -636,6 +655,7 @@ MIGRATIONS = (
     (_v9_pending_events, False),
     (_v10_pending_profiles, False),
     (_v11_primary_calendars, False),
+    (_v12_rewards, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

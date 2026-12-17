@@ -1,0 +1,111 @@
+<header class="header">
+  <hl-avatar
+    size="lg"
+    [icon]="profile().icon"
+    [color]="profile().color"
+    [label]="firstLetter(profile().name)"
+    [ariaLabel]="profile().name"
+  />
+  <h2 class="name">{{ profile().name }}</h2>
+  <span class="total" [attr.aria-label]="stars() + ' stars to spend'">
+    <hl-icon class="total__icon" name="star" [size]="24" />
+    {{ stars() }}
+  </span>
+</header>
+
+<div class="list">
+  @if (board() && !open().length && !redeemed().length) {
+    <p class="empty">No rewards yet. Add one with +.</p>
+  }
+
+  <ul class="rewards">
+    @for (reward of open(); track reward.id) {
+      @let ready = canRedeem(reward);
+      <li class="reward" [class.reward--ready]="ready">
+        <button
+          type="button"
+          class="reward__edit"
+          [class.reward__edit--emoji]="!!reward.emoji"
+          [attr.aria-label]="'Edit ' + reward.title"
+          (click)="edit.emit(reward)"
+        >
+          @if (reward.emoji) {
+            <span class="reward__emoji" aria-hidden="true">{{ reward.emoji }}</span>
+          }
+          <span class="reward__title">{{ reward.title }}</span>
+        </button>
+
+        <div class="reward__progress">
+          <div
+            class="progress"
+            role="progressbar"
+            [attr.aria-label]="'Stars saved for ' + reward.title"
+            aria-valuemin="0"
+            [attr.aria-valuemax]="reward.stars"
+            [attr.aria-valuenow]="ready ? reward.stars : stars()"
+          >
+            <span class="progress__fill" [style.width.%]="percent(reward)"></span>
+            <span class="progress__text">
+              <hl-icon name="star" [size]="14" />
+              {{ progressText(reward) }}
+            </span>
+          </div>
+        </div>
+
+        @if (ready) {
+          <button
+            type="button"
+            class="redeem"
+            [disabled]="busyId() !== null"
+            (click)="redeem.emit(reward)"
+          >
+            @if (busyId() === reward.id) {
+              Redeeming…
+            } @else {
+              🎉 Redeem
+            }
+          </button>
+        }
+      </li>
+    }
+  </ul>
+
+  @if (redeemed().length; as count) {
+    <section class="section">
+      <h3 class="section__title">
+        <button
+          type="button"
+          class="section__toggle"
+          aria-controls="redeemed-{{ profile().id }}"
+          [attr.aria-expanded]="redeemedOpen()"
+          (click)="redeemedOpen.set(!redeemedOpen())"
+        >
+          <span class="caret" [class.caret--open]="redeemedOpen()" aria-hidden="true"></span>
+          Redeemed ({{ count }})
+        </button>
+      </h3>
+      @if (redeemedOpen()) {
+        <ul class="rewards" id="redeemed-{{ profile().id }}">
+          @for (reward of redeemed(); track reward.id) {
+            <li class="reward reward--redeemed" [attr.aria-label]="reward.title + ', redeemed ' + redeemedOn(reward)">
+              <div class="reward__edit" [class.reward__edit--emoji]="!!reward.emoji">
+                @if (reward.emoji) {
+                  <span class="reward__emoji" aria-hidden="true">{{ reward.emoji }}</span>
+                }
+                <span class="reward__title">{{ reward.title }}</span>
+              </div>
+              <div class="reward__done">
+                <span class="reward__check" aria-hidden="true">✓</span>
+                Redeemed {{ redeemedOn(reward) }}
+                <span class="reward__cost">
+                  <hl-icon name="star" [size]="14" />
+                  {{ reward.stars }}
+                </span>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</div>

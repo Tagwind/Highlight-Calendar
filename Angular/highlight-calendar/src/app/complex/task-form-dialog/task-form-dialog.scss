@@ -99,40 +99,6 @@
   &.invalid {
     border-color: var(--danger);
   }
-  &--emoji {
-    width: 140px;
-  }
-}
-
-.emoji-picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.emoji-pick {
-  all: unset;
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  font-size: 1.25rem;
-  cursor: pointer;
-  border: 1.5px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  touch-action: manipulation;
-
-  &:hover {
-    border-color: var(--accent);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  &.selected {
-    border-color: var(--accent);
-    background: var(--accent-ring);
-  }
 }
 
 .error {

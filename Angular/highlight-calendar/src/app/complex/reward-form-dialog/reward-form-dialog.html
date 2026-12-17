@@ -1,0 +1,146 @@
+<hl-dialog [(open)]="open" [animation]="'bottom'">
+  <form class="form" novalidate (submit)="onSubmit($event, titleInput)">
+    <div class="body">
+      <h2 class="heading">{{ isEdit() ? 'Edit reward' : 'New reward' }}</h2>
+
+      <fieldset class="fields" [disabled]="saving() || loading()">
+        <div class="row">
+          <label class="label" for="reward-name">Name</label>
+          <div class="control">
+            <input
+              #titleInput
+              id="reward-name"
+              type="text"
+              class="text"
+              autocomplete="off"
+              maxlength="100"
+              placeholder="e.g. Ice cream trip"
+              [value]="title()"
+              [class.invalid]="titleError()"
+              [attr.aria-invalid]="titleError() || null"
+              [attr.aria-describedby]="titleError() ? 'reward-name-error' : null"
+              (input)="title.set(titleInput.value)"
+            />
+            @if (titleError()) {
+              <p id="reward-name-error" class="error">Enter a name for this reward.</p>
+            }
+          </div>
+        </div>
+
+        <div class="row row--top">
+          <label class="label" for="reward-emoji">Emoji</label>
+          <div class="control">
+            <hl-emoji-picker inputId="reward-emoji" [options]="quickEmoji" [(value)]="emoji" />
+          </div>
+        </div>
+
+        <div class="row">
+          <label class="label" for="reward-stars">Stars</label>
+          <div class="control">
+            <div class="stars-input">
+              <hl-icon class="stars-input__icon" name="star" [size]="20" />
+              <input
+                #starsInput
+                id="reward-stars"
+                type="number"
+                min="1"
+                [attr.max]="maxStars"
+                inputmode="numeric"
+                class="text stars-input__number"
+                [value]="stars()"
+                [class.invalid]="starsError()"
+                [attr.aria-invalid]="starsError() || null"
+                (input)="stars.set(starsInput.value)"
+              />
+            </div>
+            @if (starsError()) {
+              <p class="error" role="alert">Stars must be a whole number from 1 to {{ maxStars }}.</p>
+            } @else {
+              <p class="hint">How many stars it takes to redeem it.</p>
+            }
+          </div>
+        </div>
+
+        @if (isEdit()) {
+          @if (owner(); as p) {
+            <div class="row">
+              <span class="label">For</span>
+              <div class="control">
+                <div class="owner">
+                  <hl-avatar size="sm" [icon]="p.icon" [color]="p.color" [label]="firstLetter(p.name)" />
+                  {{ p.name }}
+                </div>
+              </div>
+            </div>
+          }
+        } @else {
+          <div class="row row--top">
+            <span id="reward-profiles-label" class="label">Profiles</span>
+            <div class="control">
+              <div class="profiles" role="group" aria-labelledby="reward-profiles-label">
+                @for (p of profiles(); track p.id) {
+                  <div class="profile">
+                    <hl-avatar
+                      size="lg"
+                      [clickable]="true"
+                      [icon]="p.icon"
+                      [color]="p.color"
+                      [label]="firstLetter(p.name)"
+                      [ariaLabel]="p.name"
+                      [selected]="profileIds().includes(p.id)"
+                      (avatarClick)="toggleProfile(p.id)"
+                    />
+                    <span class="profile__name">{{ p.name }}</span>
+                  </div>
+                } @empty {
+                  <p class="hint">No profiles yet. Add one in Settings.</p>
+                }
+              </div>
+              @if (profiles().length > 1) {
+                <button type="button" class="link" (click)="toggleAll()">
+                  {{ allPicked() ? 'Clear all' : 'Choose everyone' }}
+                </button>
+              }
+              @if (profilesError()) {
+                <p class="error" role="alert">Choose at least one profile.</p>
+              } @else if (profileIds().length > 1) {
+                <p class="hint">
+                  Each profile gets their own copy, which can be changed or redeemed on its own afterwards.
+                </p>
+              }
+            </div>
+          </div>
+        }
+      </fieldset>
+
+      @if (problem(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      }
+    </div>
+
+    <div class="footer">
+      @if (isEdit()) {
+        <button
+          type="button"
+          class="trash"
+          aria-label="Delete reward"
+          [disabled]="saving() || loading()"
+          (click)="onDelete()"
+        >
+          <hl-icon name="trash" [size]="22" />
+        </button>
+      }
+      <button type="submit" class="save" [disabled]="saving() || loading()">
+        @if (saving()) {
+          Saving…
+        } @else if (isEdit()) {
+          Save changes
+        } @else if (profileIds().length > 1) {
+          Add {{ profileIds().length }} rewards
+        } @else {
+          Add reward
+        }
+      </button>
+    </div>
+  </form>
+</hl-dialog>

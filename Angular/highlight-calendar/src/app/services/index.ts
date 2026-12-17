@@ -12,6 +12,7 @@ export * from './pending-events.service';
 export * from './profile.service';
 export * from './profile-filter.service';
 export * from './reminder.service';
+export * from './reward.service';
 export * from './task-day';
 export * from './task-profile-filter';
 export * from './task.service';

@@ -7,6 +7,7 @@ import {
   Dialog,
   DropDown,
   DropDownOption,
+  EmojiPicker,
   Toggle,
 } from '../../base-components';
 import { Icon } from '../../icon';
@@ -56,7 +57,7 @@ function wholeNumber(text: string, min: number, max: number): number | null {
  */
 @Component({
   selector: 'hl-task-form-dialog',
-  imports: [AvatarComponent, Button, DatePicker, Dialog, DropDown, Icon, Toggle],
+  imports: [AvatarComponent, Button, DatePicker, Dialog, DropDown, EmojiPicker, Icon, Toggle],
   templateUrl: './task-form-dialog.html',
   styleUrl: './task-form-dialog.scss',
 })

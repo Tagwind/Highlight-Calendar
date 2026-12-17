@@ -1,1 +1,0 @@
-import{It as ac,Kt as iI,in as rE,sn as sc}from"./main-HK75O5HX.js";var o=class e{static ɵfac=function(t){return new(t||e)};static ɵcmp=rE({type:e,selectors:[[`hl-lists`]],decls:2,vars:0,template:function(t,m){t&1&&(sc(0,`p`),iI(1,`lists works!`),ac())},encapsulation:2})};export{o as Lists};

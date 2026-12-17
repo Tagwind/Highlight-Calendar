@@ -52,30 +52,7 @@
         <div class="row row--top">
           <label class="label" for="task-emoji">Emoji</label>
           <div class="control">
-            <input
-              #emojiInput
-              id="task-emoji"
-              type="text"
-              class="text text--emoji"
-              autocomplete="off"
-              maxlength="16"
-              placeholder="Optional"
-              [value]="emoji()"
-              (input)="emoji.set(emojiInput.value)"
-            />
-            <div class="emoji-picks" role="group" aria-label="Pick an emoji">
-              @for (e of quickEmoji; track e) {
-                <button
-                  type="button"
-                  class="emoji-pick"
-                  [class.selected]="emoji() === e"
-                  [attr.aria-pressed]="emoji() === e"
-                  (click)="emoji.set(emoji() === e ? '' : e)"
-                >
-                  {{ e }}
-                </button>
-              }
-            </div>
+            <hl-emoji-picker inputId="task-emoji" [options]="quickEmoji" [(value)]="emoji" />
           </div>
         </div>
 

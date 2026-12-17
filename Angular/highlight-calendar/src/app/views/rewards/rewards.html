@@ -1,1 +1,44 @@
-<p>rewards works!</p>
+<section class="board" aria-label="Rewards">
+  @for (p of ordered(); track p.id) {
+    <hl-reward-card
+      [profile]="p"
+      [board]="boardFor(p.id)"
+      [busyId]="busyId()"
+      (edit)="editReward($event)"
+      (redeem)="redeem($event)"
+    />
+  } @empty {
+    @if (loaded()) {
+      <p class="board__empty">No profiles yet. Add one in Settings to start giving out rewards.</p>
+    }
+  }
+</section>
+
+<hl-fab icon="plus" ariaLabel="Add reward" (pressed)="addReward()" />
+<hl-reward-form-dialog [(open)]="formOpen" [rewardId]="editId()" />
+
+@if (party(); as p) {
+  <!-- A tap outside the card closes it, like Escape -->
+  <div
+    class="party"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="party-title"
+    tabindex="-1"
+    (click)="onBackdrop($event)"
+    (keydown.escape)="endParty()"
+  >
+    <hl-confetti [count]="90" [emojis]="partyEmojis()" [emojiCount]="24" />
+    <div class="party__card">
+      <div class="party__emoji" aria-hidden="true">{{ p.reward.emoji || '🎁' }}</div>
+      <h2 id="party-title" class="party__title">Congratulations, {{ p.name }}!</h2>
+      <p class="party__text">
+        You redeemed <strong>{{ p.reward.title }}</strong>
+      </p>
+      @if (p.emailed) {
+        <p class="party__note">📧 The grown-ups have been sent an email.</p>
+      }
+      <button #yay type="button" class="party__button" (click)="endParty()">Yay!</button>
+    </div>
+  </div>
+}
