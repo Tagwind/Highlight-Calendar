@@ -188,6 +188,14 @@ export class PhotoEvents {
     return `${text} · ${times.join(' – ')}`;
   }
 
+  /** Where an event came from, when it wasn't scanned in the app: Hermes passes on emails and chats. */
+  protected from(item: PendingEvent): string | null {
+    const who = item.source_detail;
+    if (item.source === 'email') return who ? `Emailed by ${who}` : 'From an email';
+    if (item.source === 'chat') return who ? `Sent by ${who}` : 'From a chat';
+    return null;
+  }
+
   /** When an event already on the calendar is, e.g. "Sat, Mar 14 · 9:00 AM". */
   protected existingWhen(ev: CalendarEvent): string {
     const start = parseEventDate(ev.start);

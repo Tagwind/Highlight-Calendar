@@ -38,6 +38,9 @@
               @if (item.location) {
                 <span class="found__where">{{ item.location }}</span>
               }
+              @if (from(item); as from) {
+                <span class="found__from">{{ from }}</span>
+              }
               @if (duplicate) {
                 <span class="found__duplicate">
                   Already on your calendar? “{{ duplicate.title }}”, {{ existingWhen(duplicate) }}

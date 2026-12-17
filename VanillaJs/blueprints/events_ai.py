@@ -18,7 +18,7 @@ from flask import Blueprint, jsonify
 
 from ai_event_pipeline import AiError, extract_events
 from api_utils import json_object
-from blueprints.pending_events import save_found
+from blueprints.pending_events import BadSource, calendar_today, save_found, source_of
 
 events_ai_bp = Blueprint("events_ai", __name__)
 
@@ -52,7 +52,7 @@ def _image_from(value):
 
 def _today_from(value):
     if not value:
-        return date.today()
+        return calendar_today()
     try:
         if isinstance(value, str):
             return date.fromisoformat(value)
@@ -64,10 +64,12 @@ def _today_from(value):
 @events_ai_bp.route("/api/events/from-image", methods=["POST"])
 def events_from_image():
     """
-    Body: {image: base64 JPEG or PNG (a data: URL is fine), today?: "YYYY-MM-DD"}
+    Body: {image: base64 JPEG or PNG (a data: URL is fine), today?: "YYYY-MM-DD",
+           source?: photo|email|chat (default photo), source_detail?: e.g. who sent the email}
 
-    `today` is the date where the calendar is (the app sends it, in the calendar's time zone), used to work out
-    dates like "next Saturday" or a date with no year. Defaults to the server's date.
+    `today` is the date where the calendar is, used to work out dates like "next Saturday" or a date with no year.
+    The app sends it; left out, it is today in the time zone chosen in Settings (or the server's, if none is).
+    Hermes passes `source` "email" and the sender, so the app can show where each event came from.
 
     Answers {events: [...]}: the pending events saved, as GET /api/pending-events lists them ({id, batch_id,
     source, title, date, end_date, start_time, end_time, location, notes, ...}). Dates are YYYY-MM-DD and times
@@ -78,10 +80,11 @@ def events_from_image():
     try:
         image = _image_from(data.get("image"))
         today = _today_from(data.get("today"))
-    except _BadRequest as exc:
+        source, detail = source_of(data, "photo")
+    except (_BadRequest, BadSource) as exc:
         return jsonify({"error": str(exc)}), 400
     try:
         drafts = extract_events(image, today)
     except AiError as exc:
         return jsonify({"error": str(exc)}), exc.status
-    return jsonify({"events": save_found(drafts, "photo")})
+    return jsonify({"events": save_found(drafts, source, detail)})

@@ -189,4 +189,18 @@ describe('PhotoEvents', () => {
     await (component as unknown as { open(): Promise<void> }).open();
     expect(view().stage()).toBe('closed');
   });
+
+  it('says who sent an event that came by email', async () => {
+    pendingItems.set([
+      { ...asPending(draft(), 'mail'), source: 'email', source_detail: 'Sam <sam@example.com>' },
+      { ...asPending(draft({ title: 'Book fair' }), 'mail'), source: 'email', source_detail: null },
+      asPending(draft({ title: 'Scanned' }), 'scan'),
+    ]);
+    await (component as unknown as { open(): Promise<void> }).open();
+    fixture.detectChanges();
+    const froms = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.found__item')].map(
+      (i) => i.querySelector('.found__from')?.textContent?.trim() ?? null,
+    );
+    expect(froms).toEqual(['Emailed by Sam <sam@example.com>', 'From an email', null]);
+  });
 });

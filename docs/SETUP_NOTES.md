@@ -139,9 +139,15 @@ The app asks for 8192 on each request and turns reasoning off, so the large defa
 Goal: email (or Telegram) a flyer from anywhere, and the events land in the app's pending list for approval.
 
 - Hermes reads a mailbox (or chat) itself, so nothing on the home network needs to accept connections from the internet.
-- Hermes calls the app's own API through MCP tools. The calendar logic stays in Flask.
+- Hermes calls the app's own API through MCP tools. The calendar logic stays in Flask. **Built:** `integrations/hermes-mcp/` (its README has the setup: a compose volume, `mcp_servers` in Hermes' config.yaml, and `platform_toolsets: email: [highlight-calendar]` so email gets only the calendar tools).
 - **Security:** only accept mail from an allowlist of senders. Turn off Hermes' terminal and web tools for this agent, since an email could try to trick it.
-- ❓ Check whether Hermes Agent supports email as a channel. Telegram and Discord are supported for certain.
+- **Email is supported** through a plugin bundled with Hermes (`/opt/hermes/plugins/platforms/email/` in the image, checked 2026-12-16). It checks an IMAP mailbox every 15s (`EMAIL_POLL_INTERVAL`) and replies over SMTP. Image attachments (jpg, png, gif, webp) are passed to the agent.
+  - Required: `EMAIL_ADDRESS`, `EMAIL_PASSWORD` (for Gmail, an app password), `EMAIL_SMTP_HOST`.
+  - Optional: `EMAIL_IMAP_HOST`, `EMAIL_SMTP_PORT`.
+  - `EMAIL_ALLOWED_USERS`: the sender allowlist, comma-separated.
+  - `EMAIL_AUTHSERV_ID`: e.g. `mx.google.com` for Gmail. Makes Hermes check the mail server's verdict that the sender is genuine, so a forged From address isn't let in. Leave `EMAIL_TRUST_FROM_HEADER` off.
+  - It ignores no-reply, bulk and auto-reply mail by itself.
+  - Set up with `docker exec -it hermes hermes gateway setup`, or put the settings in `~/.hermes/.env`.
 - Hermes' model is configured in `~/.hermes/config.yaml`. Use `http://ollama:11434/v1` when both containers are in the same compose file.
 
 ## 6. Settings inside the app (🧙 all wizard candidates)

@@ -213,4 +213,53 @@ except __import__("sqlite3").IntegrityError:
 finally:
     db.close()
 
+# --- Where it came from: Hermes passes the email's sender ---
+answer_with([{**base, "title": "Soccer"}])
+r = post({"image": b64(JPEG), "source": "email", "source_detail": "  Sam   <sam@example.com> "})
+ev = r.get_json()["events"][0]
+assert ev["source"] == "email" and ev["source_detail"] == "Sam <sam@example.com>", ev
+for body, message in [({"source": "fax"}, "source must be one of"), ({"source_detail": 5}, "must be text")]:
+    r = post({"image": b64(JPEG), **body})
+    assert r.status_code == 400 and message in r.get_json()["error"], r.get_json()
+
+# --- Without `today`, it is today in the calendar's time zone (Settings), not the server's ---
+from datetime import datetime
+from zoneinfo import ZoneInfo
+for zone in ("Pacific/Kiritimati", "Pacific/Pago_Pago"):  # UTC+14 and UTC-11: a day apart most of the time
+    db = get_db()
+    db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('time_zone', ?)", (zone,))
+    db.commit()
+    db.close()
+    answer_with([])
+    post({"image": b64(JPEG)})
+    expected = datetime.now(ZoneInfo(zone)).date().isoformat()
+    assert f"Today is {expected}" in sent[-1]["json"]["messages"][0]["content"], (zone, expected)
+db = get_db()
+db.execute("DELETE FROM app_settings WHERE key = 'time_zone'")
+db.commit()
+db.close()
+
+# --- An event written in an email's text, handed over by Hermes ---
+r = client.post("/api/pending-events", json={
+    "title": " Dinner at Joe's ", "date": "2027-01-08", "start_time": "19:00", "end_time": "18:00",
+    "location": "Joe's", "source": "email", "source_detail": "pat@example.com", "id": 999, "batch_id": "mine",
+})
+assert r.status_code == 201, r.get_json()
+dinner = r.get_json()
+assert dinner["title"] == "Dinner at Joe's" and dinner["start_time"] == "19:00", dinner
+assert dinner["end_time"] is None, "an end before the start is left off"
+assert dinner["id"] != 999 and dinner["batch_id"] != "mine", "ids are the server's own"
+assert dinner["source"] == "email" and dinner["source_detail"] == "pat@example.com", dinner
+assert pending()[0]["id"] == dinner["id"], "newest first"
+r = client.post("/api/pending-events", json={"title": "Nap"})
+assert r.status_code == 400, r.get_json()
+assert "title and a date" in r.get_json()["error"]
+for body in [{"title": "", "date": "2027-01-08"}, {"title": "X", "date": "next friday"}, {"title": "X", "date": "2027-02-30"}]:
+    r = client.post("/api/pending-events", json=body)
+    assert r.status_code == 400, (body, r.get_json())
+r = client.post("/api/pending-events", json={"title": "Nap", "date": "2027-01-09"})
+assert r.status_code == 201 and r.get_json()["source"] == "chat", r.get_json()
+r = client.post("/api/pending-events", json={"title": "Nap", "date": "2027-01-09", "source": "carrier pigeon"})
+assert r.status_code == 400, r.get_json()
+
 print("ALL PASSED")
