@@ -77,7 +77,9 @@ def events_from_image():
     `profiles` are matched to the household's profiles (pending_events.match_profiles); every event found is for
     them. Hermes passes the names listed in an email's subject.
 
-    Answers {events: [...], unknown_profiles: [names that matched no profile]}. `events` are the pending events saved, as GET /api/pending-events lists them ({id, batch_id,
+    Answers {events: [...], unknown_profiles: [names that matched no profile],
+    corrected_profiles: [{typed, profile}: names taken as a typo of a profile's]}. `events` are the pending events
+    saved, as GET /api/pending-events lists them ({id, batch_id,
     source, title, date, end_date, start_time, end_time, location, notes, ...}). Dates are YYYY-MM-DD and times
     HH:MM local to the calendar; end_date, the times, location and notes may be null (no start time means an
     all-day event). An empty list means no event was found, and nothing was saved.
@@ -87,11 +89,12 @@ def events_from_image():
         image = _image_from(data.get("image"))
         today = _today_from(data.get("today"))
         source, detail = source_of(data, "photo")
-        profile_ids, unknown = match_profiles(requested_profile_names(data))
+        profile_ids, unknown, corrected = match_profiles(requested_profile_names(data))
     except (_BadRequest, BadSource) as exc:
         return jsonify({"error": str(exc)}), 400
     try:
         drafts = extract_events(image, today)
     except AiError as exc:
         return jsonify({"error": str(exc)}), exc.status
-    return jsonify({"events": save_found(drafts, source, detail, profile_ids), "unknown_profiles": unknown})
+    return jsonify({"events": save_found(drafts, source, detail, profile_ids), "unknown_profiles": unknown,
+                    "corrected_profiles": corrected})

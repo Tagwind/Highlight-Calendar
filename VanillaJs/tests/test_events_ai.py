@@ -98,7 +98,7 @@ assert req["timeout"] < 120, "must stay under gunicorn's worker timeout"
 # A data: URL and a PNG are fine; no today means the server's date
 answer_with([])
 r = post({"image": "data:image/png;base64," + b64(PNG)})
-assert r.status_code == 200 and r.get_json() == {"events": [], "unknown_profiles": []}, r.get_json()
+assert r.status_code == 200 and r.get_json() == {"events": [], "unknown_profiles": [], "corrected_profiles": []}, r.get_json()
 assert f"Today is {date.today().isoformat()}" in sent[-1]["json"]["messages"][0]["content"]
 
 # OLLAMA_URL and OLLAMA_VISION_MODEL are used when set
@@ -283,9 +283,24 @@ r = add(profiles=["Jack  Smith", "Emma, Family", "emma"])
 assert r.get_json()["events"][0]["profile_ids"] == [ids["Jack Smith"], ids["Emma"], ids["Family"]], r.get_json()
 
 # Names that match nothing, or more than one profile by first name, come back so Hermes can say so
-r = add(profiles="Emma, Jak, Sam")
+r = add(profiles="Emma, Ghost, Sam")
 assert r.get_json()["events"][0]["profile_ids"] == [ids["Emma"]], r.get_json()
-assert r.get_json()["unknown_profiles"] == ["Jak", "Sam"], r.get_json()
+assert r.get_json()["unknown_profiles"] == ["Ghost", "Sam"], r.get_json()
+assert r.get_json()["corrected_profiles"] == [], r.get_json()
+
+# Typos: a letter missing, extra or wrong, or two swapped, when only one profile is that near
+r = add(profiles="Emmma, Jak, Famliy, jack smiht")
+assert r.get_json()["events"][0]["profile_ids"] == [ids["Emma"], ids["Jack Smith"], ids["Family"]], r.get_json()
+assert r.get_json()["unknown_profiles"] == [], r.get_json()
+assert r.get_json()["corrected_profiles"] == [
+    {"typed": "Emmma", "profile": "Emma"}, {"typed": "Jak", "profile": "Jack Smith"},
+    {"typed": "Famliy", "profile": "Family"}, {"typed": "jack smiht", "profile": "Jack Smith"},
+], r.get_json()
+# ...but not when two profiles are as near ("Sma": Sam Lee or Sam Park?), the name is too short to guess at,
+# or it's too far off
+r = add(profiles="Sma, Em, Emmmaaa, Jason")
+assert r.get_json()["events"][0]["profile_ids"] == [], r.get_json()
+assert r.get_json()["unknown_profiles"] == ["Sma", "Em", "Emmmaaa", "Jason"], r.get_json()
 r = add(profiles="Nobody")
 assert r.status_code == 201 and r.get_json()["events"][0]["profile_ids"] == [], "still saved, just for no one"
 
@@ -301,7 +316,7 @@ assert [e["profile_ids"] for e in r.get_json()["events"]] == [[ids["Jack Smith"]
 assert r.get_json()["unknown_profiles"] == ["Ghost"], r.get_json()
 answer_with([])
 r = post({"image": b64(JPEG), "profiles": "Ghost"})
-assert r.get_json() == {"events": [], "unknown_profiles": ["Ghost"]}, r.get_json()
+assert r.get_json() == {"events": [], "unknown_profiles": ["Ghost"], "corrected_profiles": []}, r.get_json()
 
 # Listed with their profiles; a profile deleted since drops out of the list
 game = next(p for p in pending() if p["title"] == "Game 1")

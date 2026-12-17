@@ -59,7 +59,8 @@ server = MCPServer(
         "sender what was found and that it is waiting for review. Don't make up details the message doesn't give.\n"
         "Profiles: an email's subject may list who the events are for, as names separated by commas (e.g. "
         "'Emma, Jack'). Pass those names as `profiles`, exactly as written. The calendar matches them to its "
-        "profiles; if a tool says some names weren't recognised, tell the sender which ones. A subject that isn't "
+        "profiles, forgiving small typos; if a tool says it took a name as a typo of a profile's, or that some names "
+        "weren't recognised, tell the sender. A subject that isn't "
         "a list of names (e.g. 'Soccer flyer') is not profiles."
     ),
 )
@@ -150,9 +151,13 @@ def _describe(event, names=None):
 
 
 def _report(heading, answer):
-    """The saved events, who they are for, and any profile names that matched no one."""
+    """The saved events, who they are for, names taken as typos, and any that matched no one."""
     names = _profile_names()
     text = heading + "\n" + "\n".join(_describe(e, names) for e in answer["events"])
+    if answer.get("corrected_profiles"):
+        text += "\nTaken as typos: " + ", ".join(
+            f"'{c['typed']}' as {c['profile']}" for c in answer["corrected_profiles"]
+        ) + "."
     if answer.get("unknown_profiles"):
         known = ", ".join(sorted(names.values(), key=str.casefold)) or "none set up yet"
         text += (

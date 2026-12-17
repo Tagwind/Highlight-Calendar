@@ -71,6 +71,7 @@ Email the Hermes address from an allowed sender, with a flyer photo attached. Wi
 
 Put profile names in the subject, separated by commas, for example **`Emma, Jack`**. The events then show "For Emma, Jack" in the review list, and those profiles are filled in when you open the event to add it.
 - Matching ignores case and extra spaces. A first name works if only one profile has it ("Emma" finds "Emma Smith").
+- Small typos are forgiven: a letter missing, extra or wrong, or two letters swapped ("Emmma", "Jakc"). One typo is allowed in names up to 5 letters, two in longer ones, none in names under 3 letters. A typo is only corrected when exactly one profile is that close, and Hermes' reply says what it assumed ("Taken as typos: 'Emmma' as Emma Smith").
 - Names that match no profile are left off, and Hermes' reply says which ones, with the list of profiles.
 - A subject that isn't a list of names (e.g. "Soccer flyer") is ignored. Leave the subject empty, or use something like that, for events that are for nobody in particular.
 

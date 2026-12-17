@@ -63,28 +63,76 @@ def requested_profile_names(data):
     return names
 
 
+def _typo_distance(a, b):
+    """How many typos apart two names are: letters missing, extra or wrong, or two neighbours swapped
+    (optimal string alignment distance)."""
+    prev2, prev = None, list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        row = [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            row[j] = min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                row[j] = min(row[j], prev2[j - 2] + 1)
+        prev2, prev = prev, row
+    return prev[-1]
+
+
+def _typos_allowed(key):
+    """Typos forgiven in a typed name: none in very short ones (too easy to land on someone else), one up to
+    5 letters, two beyond."""
+    if len(key) < 3:
+        return 0
+    return 1 if len(key) <= 5 else 2
+
+
 def match_profiles(names):
-    """(profile ids, names not matched) for names as people type them. A name matches a profile with that name,
-    ignoring case and spacing, or failing that the one profile whose first name it is ("Emma" for "Emma Smith")."""
+    """(profile ids, names not matched, corrections) for names as people type them.
+
+    A name matches, in this order:
+    - a profile with that name, ignoring case and spacing;
+    - the one profile whose first name it is ("Emma" for "Emma Smith");
+    - the one profile it is nearest to, if only a typo or two off its name or first name ("Emmma", "Jakc").
+    A name that is a first name of several profiles, or as near to two as each other, matches none. Corrections
+    are the typos, as [{"typed": "Emmma", "profile": "Emma Smith"}], so the sender can be told what was assumed."""
     if not names:
-        return [], []
+        return [], [], []
     db = get_db()
     try:
-        profiles = [(r["id"], _name_key(r["name"])) for r in db.execute("SELECT id, name FROM profiles ORDER BY id")]
+        profiles = [(r["id"], r["name"], _name_key(r["name"]))
+                    for r in db.execute("SELECT id, name FROM profiles ORDER BY id")]
     finally:
         db.close()
-    ids, unknown = [], []
+    ids, unknown, corrected = [], [], []
     for name in names:
         key = _name_key(name)
-        found = [pid for pid, pname in profiles if pname == key]
+        found = [pid for pid, _, pkey in profiles if pkey == key]
         if not found:
-            by_first = [pid for pid, pname in profiles if pname.split(" ")[0] == key]
+            by_first = [pid for pid, _, pkey in profiles if pkey.split(" ")[0] == key]
             found = by_first if len(by_first) == 1 else []
+            if not by_first:
+                nearest = _nearest_profile(key, profiles)
+                if nearest:
+                    found = [nearest[0]]
+                    corrected.append({"typed": name, "profile": nearest[1]})
         if found:
             ids.extend(i for i in found if i not in ids)
         else:
             unknown.append(name)
-    return ids, unknown
+    return ids, unknown, corrected
+
+
+def _nearest_profile(key, profiles):
+    """(id, name) of the one profile `key` is a typo or two away from, by full or first name, or None when none
+    is near enough or two are equally near."""
+    allowed = _typos_allowed(key)
+    if not allowed or not profiles:
+        return None
+    scored = [(min(_typo_distance(key, pkey), _typo_distance(key, pkey.split(" ")[0])), pid, pname)
+              for pid, pname, pkey in profiles]
+    best = min(d for d, _, _ in scored)
+    nearest = [(pid, pname) for d, pid, pname in scored if d == best]
+    return nearest[0] if best <= allowed and len(nearest) == 1 else None
 
 
 def source_of(data, default):
@@ -192,18 +240,20 @@ def add_pending():
 
     Checked the way the AI's photo answers are (ai_event_pipeline.clean_events): a bad time is dropped (making it
     all-day), and an end not after the start is left off. Answers 201 with {events: [the event, as GET lists it],
-    unknown_profiles: [names that matched no profile]}, the same shape as POST /api/events/from-image.
+    unknown_profiles: [names that matched no profile],
+    corrected_profiles: [{typed, profile}]}, the same shape as POST /api/events/from-image.
     """
     data = json_object()
     try:
         source, detail = source_of(data, "chat")
-        profile_ids, unknown = match_profiles(requested_profile_names(data))
+        profile_ids, unknown, corrected = match_profiles(requested_profile_names(data))
     except BadSource as exc:
         return jsonify({"error": str(exc)}), 400
     cleaned = clean_events({"events": [{f: data.get(f) for f in _FIELDS}]})
     if not cleaned:
         return jsonify({"error": "Give the event a title and a date as YYYY-MM-DD"}), 400
-    return jsonify({"events": save_found(cleaned, source, detail, profile_ids), "unknown_profiles": unknown}), 201
+    return jsonify({"events": save_found(cleaned, source, detail, profile_ids), "unknown_profiles": unknown,
+                    "corrected_profiles": corrected}), 201
 
 
 @pending_bp.route("/api/pending-events/<int:pending_id>", methods=["DELETE"])
