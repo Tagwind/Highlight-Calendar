@@ -1,0 +1,92 @@
+:host {
+  display: block;
+  font-family: inherit;
+  --tile-color: var(--accent);
+}
+
+.hl-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 12px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+.hl-tile:hover:not(:disabled) {
+  border-color: var(--tile-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tile-color) 20%, transparent);
+}
+
+.hl-tile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.hl-tile:focus {
+  outline: none;
+}
+
+.hl-tile:focus-visible {
+  border-color: var(--tile-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tile-color) 20%, transparent);
+}
+
+.hl-tile:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The icon sits in a soft chip of the tile's color */
+.hl-tile__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tile-color) 14%, transparent);
+  color: var(--tile-color);
+}
+
+.hl-tile__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.hl-tile__caption {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-tile {
+    transition: none;
+  }
+  .hl-tile:active:not(:disabled) {
+    transform: none;
+  }
+}

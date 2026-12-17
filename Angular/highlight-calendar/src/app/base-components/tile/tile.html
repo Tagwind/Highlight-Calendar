@@ -1,0 +1,10 @@
+<button class="hl-tile" type="button" [disabled]="disabled()">
+  @if (icon()) {
+    <span class="hl-tile__icon"><hl-icon [name]="icon()!" [size]="28" /></span>
+  }
+  <span class="hl-tile__label">{{ label() }}</span>
+  @if (caption()) {
+    <span class="hl-tile__caption">{{ caption() }}</span>
+  }
+  <ng-content />
+</button>

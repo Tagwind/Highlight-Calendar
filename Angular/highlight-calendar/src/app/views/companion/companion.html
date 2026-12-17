@@ -1,6 +1,8 @@
 <div class="companion">
   <h1 class="companion__title">{{ settings.calendarTitle() }}</h1>
   <div class="companion__tiles">
-    <!-- Tiles go here -->
+    <hl-tile icon="camera" label="Scan event" caption="From a photo" (click)="photoEvents.start()" />
   </div>
 </div>
+
+<hl-photo-events #photoEvents />

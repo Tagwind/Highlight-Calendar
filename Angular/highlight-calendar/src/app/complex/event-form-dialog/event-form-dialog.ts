@@ -16,6 +16,7 @@ import {
   CalendarAccount,
   CalendarEvent,
   DeleteScope,
+  EventDraft,
   EditScope,
   NewEventInput,
   Recurrence,
@@ -32,7 +33,7 @@ import {
   ProfileService,
   ReminderService,
 } from '../../services';
-import { isAllDay, parseEventDate, sameDay, stripTime, toISO } from '../../utils/date-utils';
+import { isAllDay, parseEventDate, parseISO, sameDay, stripTime, toISO } from '../../utils/date-utils';
 import { describeRecurrence, unitLabel, WEEKDAYS, weekdayOf } from '../../utils/recurrence';
 import { describeMinutes, MAX_REMINDER_MINUTES } from '../../utils/reminders';
 
@@ -94,6 +95,8 @@ export class EventFormDialog {
   readonly date = input<Date | null>(null);
   /** The event to edit. Leave empty to add a new one. */
   readonly event = input<CalendarEvent | null>(null);
+  /** A new event to start from instead of a blank one, e.g. one the AI read from a photo. Ignored when editing. */
+  readonly draft = input<EventDraft | null>(null);
   /** At least one event was created. */
   readonly saved = output<void>();
 
@@ -204,7 +207,9 @@ export class EventFormDialog {
     this.submitted.set(false);
     this.saving.set(false);
     this.problems.set([]);
+    const draft = this.draft();
     if (editing) this.fill(editing);
+    else if (draft) this.fillDraft(draft);
     else this.fillDefaults();
     this.profileService.profiles.reload();
   }
@@ -225,6 +230,33 @@ export class EventFormDialog {
     this.endDate.set(stripTime(end));
     this.endTime.set(toTime(end));
     this.description.set('');
+  }
+
+  /**
+   * A suggested new event. No start time makes it all-day; a start with no end lasts an hour. The location
+   * goes first in the description, since events have no field of their own for it.
+   */
+  private fillDraft(draft: EventDraft) {
+    this.fillDefaults();
+    const firstDay = parseISO(draft.date);
+    if (!firstDay) return;
+    const lastDay = (draft.end_date && parseISO(draft.end_date)) || firstDay;
+    this.title.set(draft.title);
+    this.description.set([draft.location, draft.notes].filter(Boolean).join('\n\n'));
+    this.startDate.set(firstDay);
+    this.endDate.set(lastDay);
+    if (!draft.start_time) {
+      this.allDay.set(true);
+      this.startTime.set(`${pad(DEFAULT_START_HOUR)}:00`);
+      this.endTime.set(`${pad(DEFAULT_START_HOUR + 1)}:00`);
+      return;
+    }
+    const start = combine(firstDay, draft.start_time);
+    if (!start) return;
+    this.startTime.set(draft.start_time);
+    const end = (draft.end_time && combine(lastDay, draft.end_time)) || new Date(start.getTime() + 60 * 60_000);
+    this.endDate.set(stripTime(end));
+    this.endTime.set(toTime(end));
   }
 
   /** An existing event. All-day events store an exclusive end day, so the form shows the day before it. */

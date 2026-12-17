@@ -96,3 +96,19 @@ export type EventUpdateInput = Partial<
   /** For an event that repeats. 'all' changes the title, description, time of day, calendars and profiles of all. */
   scope?: EditScope;
 };
+
+/**
+ * An event the AI read from a photo (POST /api/events/from-image). Only a suggestion: it is opened in the event
+ * form to be checked and saved. Dates are YYYY-MM-DD and times HH:MM, local to the calendar.
+ */
+export interface EventDraft {
+  title: string;
+  date: string;
+  /** Only for an event over several days. */
+  end_date: string | null;
+  /** No start time means an all-day event. */
+  start_time: string | null;
+  end_time: string | null;
+  location: string | null;
+  notes: string | null;
+}

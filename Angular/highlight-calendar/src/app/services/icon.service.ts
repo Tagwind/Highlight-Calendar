@@ -35,6 +35,7 @@ export class IconService {
       'winter',
       'pin',
       'bell',
+      'camera',
     ]) {
       fetch(`icons/${name}.svg`)
         .then((r) => r.text())

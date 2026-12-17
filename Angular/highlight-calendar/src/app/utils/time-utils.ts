@@ -49,3 +49,11 @@ export function timeFormatter(timeZone: string, format: TimeFormat): Intl.DateTi
     timeZone,
   });
 }
+
+/** Today's date in the given zone, as YYYY-MM-DD. */
+export function todayIn(timeZone: string): string {
+  // en-CA writes dates as YYYY-MM-DD
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    new Date(),
+  );
+}

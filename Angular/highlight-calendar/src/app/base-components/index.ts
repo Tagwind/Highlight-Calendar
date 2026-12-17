@@ -11,5 +11,6 @@ export * from './drawer/drawer';
 export * from './drop-down/drop-down';
 export * from './floating-action-button/floating-action-button';
 export * from './text-input/text-input';
+export * from './tile/tile';
 export * from './toast/toast';
 export * from './toggle/toggle';

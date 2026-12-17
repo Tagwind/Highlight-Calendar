@@ -1,57 +1,84 @@
 """
-Flask blueprint for AI-assisted event creation from the Pi Camera.
+Events read from a photo by the AI (see ai_event_pipeline.py).
 
-Register in your main app.py:
+POST /api/events/from-image returns DRAFTS and saves nothing: the app opens each one in the event form, where the
+user checks it and saves it through the usual POST /api/events.
 
-    from routes_events_ai import events_ai_bp
+Register with:
+    from blueprints.events_ai import events_ai_bp
     app.register_blueprint(events_ai_bp)
-
-This endpoint returns a DRAFT event -- it does not write to SQLite.
-The frontend should show it in a confirmation card and let the user
-edit/accept before calling your existing event-create endpoint.
 """
 
+import base64
+import binascii
 from datetime import date
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify
 
-from pi_camera_capture import capture_and_preprocess
-from ai_event_pipeline import extract_events_from_image
+from ai_event_pipeline import AiError, extract_events
+from api_utils import json_object
 
-events_ai_bp = Blueprint("events_ai", __name__, url_prefix="/api/events")
+events_ai_bp = Blueprint("events_ai", __name__)
+
+# The app shrinks a photo to ~1280px before sending it, which comes to a few hundred KB. This leaves plenty of room
+# while refusing anything absurd.
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+# What Ollama's vision models accept
+_SIGNATURES = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
 
 
-@events_ai_bp.route("/capture", methods=["POST"])
-def capture_and_extract():
-    """
-    Triggers the Pi Camera, captures a still, runs it through the local
-    vision + text pipeline, and returns a LIST of draft events as JSON.
+class _BadRequest(ValueError):
+    pass
 
-    Works for a single flyer (list of length 1) as well as a photo of a
-    calendar/schedule with many events on it -- the frontend should
-    render a confirm card per event so the user can review/edit/deselect
-    each one before mass-committing them.
 
-    Optional JSON body: {"reference_date": "YYYY-MM-DD"}
-    Defaults to today if omitted -- used to resolve relative dates
-    like "next Tuesday" found in the image.
-    """
-    body = request.get_json(silent=True) or {}
-    reference_date = date.today()
-    if "reference_date" in body:
-        try:
-            reference_date = date.fromisoformat(body["reference_date"])
-        except ValueError:
-            return jsonify({"error": "reference_date must be YYYY-MM-DD"}), 400
-
+def _image_from(value):
+    """The image's bytes, from base64 or a data: URL."""
+    if not isinstance(value, str) or not value:
+        raise _BadRequest("Send the photo as base64 in 'image'")
+    if value.startswith("data:"):
+        value = value.partition(",")[2]
+    if len(value) > MAX_IMAGE_BYTES * 4 // 3 + 4:
+        raise _BadRequest("The photo is too large")
     try:
-        image_path = capture_and_preprocess()
-        draft_events = extract_events_from_image(image_path, reference_date=reference_date)
-    except Exception as exc:  # noqa: BLE001 -- surface pipeline errors to the UI
-        return jsonify({"error": str(exc)}), 500
+        data = base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError):
+        raise _BadRequest("The photo isn't valid base64")
+    if not data.startswith(_SIGNATURES):
+        raise _BadRequest("The photo must be a JPEG or PNG")
+    return data
 
-    return jsonify({
-        "draft_events": draft_events,
-        "count": len(draft_events),
-        "image_path": str(image_path),
-    })
+
+def _today_from(value):
+    if not value:
+        return date.today()
+    try:
+        if isinstance(value, str):
+            return date.fromisoformat(value)
+    except ValueError:
+        pass
+    raise _BadRequest("today must be YYYY-MM-DD")
+
+
+@events_ai_bp.route("/api/events/from-image", methods=["POST"])
+def events_from_image():
+    """
+    Body: {image: base64 JPEG or PNG (a data: URL is fine), today?: "YYYY-MM-DD"}
+
+    `today` is the date where the calendar is (the app sends it, in the calendar's time zone), used to work out
+    dates like "next Saturday" or a date with no year. Defaults to the server's date.
+
+    Answers {events: [{title, date, end_date, start_time, end_time, location, notes}]}: dates are YYYY-MM-DD and
+    times HH:MM local to the calendar; end_date, the times, location and notes may be null (no start time means
+    an all-day event). An empty list means no event was found.
+    """
+    data = json_object()
+    try:
+        image = _image_from(data.get("image"))
+        today = _today_from(data.get("today"))
+    except _BadRequest as exc:
+        return jsonify({"error": str(exc)}), 400
+    try:
+        events = extract_events(image, today)
+    except AiError as exc:
+        return jsonify({"error": str(exc)}), exc.status
+    return jsonify({"events": events})

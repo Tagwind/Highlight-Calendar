@@ -1,4 +1,6 @@
 import { Component, inject } from '@angular/core';
+import { Tile } from '../../base-components';
+import { PhotoEvents } from '../../complex/photo-events/photo-events';
 import { AppSettingsService } from '../../services/app-settings.service';
 
 /**
@@ -6,7 +8,7 @@ import { AppSettingsService } from '../../services/app-settings.service';
  * each tile going somewhere or doing something.
  */
 @Component({
-  imports: [],
+  imports: [PhotoEvents, Tile],
   selector: 'hl-companion',
   styleUrl: './companion.scss',
   templateUrl: './companion.html',

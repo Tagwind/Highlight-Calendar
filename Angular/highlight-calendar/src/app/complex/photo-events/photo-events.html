@@ -1,0 +1,44 @@
+<!-- No capture attribute: the phone then offers the camera and the photo library (screenshots work too) -->
+<input #file type="file" accept="image/*" hidden (change)="onPicked(file)" />
+
+<hl-drawer
+  side="bottom"
+  [heading]="stage() === 'reading' ? 'Reading your photo' : 'Events in your photo'"
+  [open]="sheetOpen()"
+  (openChange)="setSheetOpen($event)"
+>
+  @if (stage() === 'reading') {
+    <div class="reading" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <p>Looking for events…</p>
+      <p class="hint">This can take up to half a minute the first time.</p>
+    </div>
+  } @else {
+    <p class="hint">Tap an event to check it and add it to the calendar.</p>
+    <ul class="found">
+      @for (item of found(); track $index) {
+        <li>
+          <button type="button" class="found__item" [disabled]="item.added" (click)="review(item)">
+            <span class="found__text">
+              <span class="found__title">{{ item.draft.title }}</span>
+              <span class="found__when">{{ when(item.draft) }}</span>
+              @if (item.draft.location) {
+                <span class="found__where">{{ item.draft.location }}</span>
+              }
+            </span>
+            @if (item.added) {
+              <span class="found__added">Added</span>
+            } @else {
+              <hl-icon name="chevron-right" [size]="20" />
+            }
+          </button>
+        </li>
+      }
+    </ul>
+  }
+  <div drawer-footer class="footer">
+    <hl-button [label]="stage() === 'reading' ? 'Cancel' : 'Done'" (click)="onSheetClosed()" />
+  </div>
+</hl-drawer>
+
+<hl-event-form-dialog [(open)]="formOpen" [draft]="editing()?.draft ?? null" (saved)="onSaved()" />
