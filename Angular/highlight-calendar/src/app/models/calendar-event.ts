@@ -112,3 +112,18 @@ export interface EventDraft {
   location: string | null;
   notes: string | null;
 }
+
+/**
+ * An event the AI found, saved and waiting to be checked (GET /api/pending-events). Adding it to the calendar or
+ * dismissing it removes it. Events found together (one photo, one email) share a batch_id.
+ */
+export interface PendingEvent extends EventDraft {
+  id: number;
+  batch_id: string;
+  /** Where it was found: 'photo', later 'email'. */
+  source: string;
+  /** More about where it came from, e.g. who sent the email. */
+  source_detail: string | null;
+  /** ISO, UTC. */
+  created_at: string;
+}

@@ -1,1 +1,0 @@
-import{Jt as iI,Lt as ac,on as rE,un as sc}from"./main-NTJYSJPD.js";var o=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=rE({type:t,selectors:[[`hl-rewards`]],decls:2,vars:0,template:function(e,d){e&1&&(sc(0,`p`),iI(1,`rewards works!`),ac())},encapsulation:2})};export{o as Rewards};

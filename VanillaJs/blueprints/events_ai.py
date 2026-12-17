@@ -1,8 +1,9 @@
 """
 Events read from a photo by the AI (see ai_event_pipeline.py).
 
-POST /api/events/from-image returns DRAFTS and saves nothing: the app opens each one in the event form, where the
-user checks it and saves it through the usual POST /api/events.
+POST /api/events/from-image saves what it finds as PENDING events (blueprints/pending_events.py), not calendar
+events: the app opens each one in the event form, where the user checks it and saves it through the usual
+POST /api/events. Saving them before answering means a scan isn't lost if the app is closed while it runs.
 
 Register with:
     from blueprints.events_ai import events_ai_bp
@@ -17,6 +18,7 @@ from flask import Blueprint, jsonify
 
 from ai_event_pipeline import AiError, extract_events
 from api_utils import json_object
+from blueprints.pending_events import save_found
 
 events_ai_bp = Blueprint("events_ai", __name__)
 
@@ -67,9 +69,10 @@ def events_from_image():
     `today` is the date where the calendar is (the app sends it, in the calendar's time zone), used to work out
     dates like "next Saturday" or a date with no year. Defaults to the server's date.
 
-    Answers {events: [{title, date, end_date, start_time, end_time, location, notes}]}: dates are YYYY-MM-DD and
-    times HH:MM local to the calendar; end_date, the times, location and notes may be null (no start time means
-    an all-day event). An empty list means no event was found.
+    Answers {events: [...]}: the pending events saved, as GET /api/pending-events lists them ({id, batch_id,
+    source, title, date, end_date, start_time, end_time, location, notes, ...}). Dates are YYYY-MM-DD and times
+    HH:MM local to the calendar; end_date, the times, location and notes may be null (no start time means an
+    all-day event). An empty list means no event was found, and nothing was saved.
     """
     data = json_object()
     try:
@@ -78,7 +81,7 @@ def events_from_image():
     except _BadRequest as exc:
         return jsonify({"error": str(exc)}), 400
     try:
-        events = extract_events(image, today)
+        drafts = extract_events(image, today)
     except AiError as exc:
         return jsonify({"error": str(exc)}), exc.status
-    return jsonify({"events": events})
+    return jsonify({"events": save_found(drafts, "photo")})

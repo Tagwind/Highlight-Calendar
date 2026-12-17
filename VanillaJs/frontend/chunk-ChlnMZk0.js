@@ -1,0 +1,1 @@
+import{Jt as iI,Lt as ac,on as rE,un as sc}from"./main-U2GDCIT2.js";var s=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=rE({type:t,selectors:[[`hl-smart-home`]],decls:2,vars:0,template:function(e,i){e&1&&(sc(0,`p`),iI(1,`smart-home works!`),ac())},encapsulation:2})};export{s as SmartHome};

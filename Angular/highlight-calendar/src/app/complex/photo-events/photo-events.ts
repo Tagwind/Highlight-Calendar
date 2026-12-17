@@ -1,8 +1,8 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Button, Drawer } from '../../base-components';
 import { Icon } from '../../icon';
-import { CalendarEvent, EventDraft } from '../../models';
-import { ApiClient, ApiError, AppSettingsService, EventService, ToastService } from '../../services';
+import { CalendarEvent, EventDraft, PendingEvent } from '../../models';
+import { ApiClient, ApiError, AppSettingsService, PendingEventsService, ToastService } from '../../services';
 import { isAllDay, parseEventDate, parseISO } from '../../utils/date-utils';
 import { findDuplicate } from '../../utils/duplicates';
 import { todayIn } from '../../utils/time-utils';
@@ -10,17 +10,14 @@ import { EventFormDialog } from '../event-form-dialog/event-form-dialog';
 
 type Stage = 'closed' | 'reading' | 'review';
 
-interface FoundEvent {
-  draft: EventDraft;
-  added: boolean;
-}
-
 /**
- * Turns a photo into calendar events. Call start() (from a tile or button): it asks for a photo (the camera or
- * the photo library), sends it to the AI, and lists the events found in a sheet. Each one opens in the event
- * form, filled in, to be checked and saved: nothing is added without that. An event that looks like one already on
- * the calendar (see findDuplicate) is marked, so it isn't added twice by mistake.
- *   <hl-photo-events #photo />  <hl-tile (click)="photo.start()" ... />
+ * Events found by the AI, and the photo scan that finds them. scan() asks for a photo (the camera or the photo
+ * library) and has the AI read it; what it finds is saved by the server as pending events, so nothing is lost if
+ * the app closes before they are checked. open() shows everything waiting. Each event opens in the event form,
+ * filled in, to be checked and saved: nothing is added without that. Adding one, or dismissing it, takes it off
+ * the list. An event that looks like one already on the calendar (see findDuplicate) is marked, so it isn't added
+ * twice by mistake.
+ *   <hl-photo-events #photo />  <hl-tile (click)="photo.scan()" ... />  <hl-tile (click)="photo.open()" ... />
  */
 @Component({
   selector: 'hl-photo-events',
@@ -29,35 +26,48 @@ interface FoundEvent {
   styleUrl: './photo-events.scss',
 })
 export class PhotoEvents {
-  private readonly events = inject(EventService);
+  private readonly pending = inject(PendingEventsService);
   private readonly api = inject(ApiClient);
   private readonly settings = inject(AppSettingsService);
   private readonly toasts = inject(ToastService);
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('file');
 
   protected readonly stage = signal<Stage>('closed');
-  protected readonly found = signal<FoundEvent[]>([]);
-  protected readonly addedCount = computed(() => this.found().filter((f) => f.added).length);
+  protected readonly sheetOpen = computed(() => this.stage() !== 'closed');
+  protected readonly items = this.pending.items;
+  /** The batch the last scan found, marked as new in the list. */
+  protected readonly newBatch = signal<string | null>(null);
   /** The event open in the form. */
-  protected readonly editing = signal<FoundEvent | null>(null);
+  protected readonly editing = signal<PendingEvent | null>(null);
   protected readonly formOpen = signal(false);
-  /** The calendar's events over the days the found ones are on, to spot duplicates. */
+  /** Being dismissed or taken off after adding, so it can't be tapped twice. */
+  protected readonly busy = signal<ReadonlySet<number>>(new Set());
+
+  /** The calendar's events over the days the pending ones are on, to spot duplicates. */
   private readonly existing = signal<CalendarEvent[]>([]);
-  /** For each found event, the existing event it looks like, if any. */
+  /** For each pending event (by id), the existing event it looks like, if any. */
   protected readonly duplicates = computed(() => {
     const existing = this.existing();
-    return new Map(this.found().map((f) => [f, f.added ? null : findDuplicate(f.draft, existing)]));
+    return new Map(this.items().map((p) => [p.id, findDuplicate(p, existing)]));
   });
 
   private request: AbortController | null = null;
-
   private readonly dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 
   /** Asks for a photo. Everything else follows from the one picked. */
-  start() {
+  scan() {
     const input = this.fileInput().nativeElement;
     input.value = ''; // so picking the same photo again still counts as a change
     input.click();
+  }
+
+  /** Shows the events waiting to be checked. */
+  async open() {
+    this.newBatch.set(null);
+    this.stage.set('review');
+    await this.pending.load();
+    await this.loadExisting();
+    if (!this.items().length) this.stage.set('closed');
   }
 
   protected async onPicked(input: HTMLInputElement) {
@@ -65,33 +75,27 @@ export class PhotoEvents {
     if (!photo) return;
     this.request?.abort();
     const request = (this.request = new AbortController());
-    this.found.set([]);
     this.stage.set('reading');
     try {
-      const drafts = await this.events.draftsFromImage(
-        photo,
-        todayIn(this.settings.effectiveTimeZone()),
-        request.signal,
-      );
+      const found = await this.pending.scanPhoto(photo, todayIn(this.settings.effectiveTimeZone()), request.signal);
       if (request.signal.aborted) return;
-      if (!drafts.length) {
-        this.stage.set('closed');
+      if (!found.length) {
+        this.stage.set(this.items().length ? 'review' : 'closed');
         this.toasts.show({
           title: 'No events found',
           description: 'Try a closer, sharper photo with the date and time in view.',
         });
         return;
       }
-      await this.loadExisting(drafts, request.signal);
+      this.newBatch.set(found[0].batch_id);
+      await this.loadExisting();
       if (request.signal.aborted) return;
-      this.found.set(drafts.map((draft) => ({ draft, added: false })));
       this.stage.set('review');
-      // One event: straight to the form, unless it may already be on the calendar (the warning is in the list)
-      const only = this.found()[0];
-      if (drafts.length === 1 && !this.duplicates().get(only)) this.review(only);
+      // One new event: straight to the form, unless it may already be on the calendar (the warning is in the list)
+      if (found.length === 1 && !this.duplicates().get(found[0].id)) this.review(found[0]);
     } catch (err) {
       if (request.signal.aborted) return;
-      this.stage.set('closed');
+      this.stage.set(this.items().length ? 'review' : 'closed');
       // The server can't be reached, or answered 5xx: ApiClient has already shown it
       if (err instanceof ApiError && err.reported) return;
       this.toasts.show({
@@ -104,30 +108,49 @@ export class PhotoEvents {
     }
   }
 
-  protected review(item: FoundEvent) {
+  protected review(item: PendingEvent) {
     this.editing.set(item);
     this.formOpen.set(true);
   }
 
-  protected onSaved() {
+  /** The event form saved the one being checked: it is on the calendar now, so it stops waiting. */
+  protected async onSaved() {
     const item = this.editing();
     if (!item) return;
-    this.found.update((list) => list.map((f) => (f === item ? { ...f, added: true } : f)));
+    this.toasts.show({ title: 'Added to the calendar', kind: 'success' });
+    await this.takeOff(item);
     // What was just added counts too: a photo can show the same event twice
-    void this.loadExisting(this.found().map((f) => f.draft));
-    // Once everything is added there is nothing left to do here
-    if (this.found().every((f) => f.added)) {
-      this.toasts.show({ title: this.found().length === 1 ? 'Event added' : 'Events added', kind: 'success' });
-      this.stage.set('closed');
+    await this.loadExisting();
+  }
+
+  protected async dismiss(item: PendingEvent) {
+    await this.takeOff(item);
+  }
+
+  private async takeOff(item: PendingEvent) {
+    this.busy.update((s) => new Set(s).add(item.id));
+    try {
+      await this.pending.remove(item.id);
+    } catch {
+      // Stays listed; a server failure is reported by ApiClient. If it was added, it is now marked as a duplicate.
+    } finally {
+      this.busy.update((s) => {
+        const next = new Set(s);
+        next.delete(item.id);
+        return next;
+      });
     }
+    if (!this.items().length && this.stage() === 'review') this.stage.set('closed');
   }
 
   /**
-   * Loads the events already on the calendar around the found ones' days (a day either side, for events crossing
+   * Loads the events already on the calendar around the pending ones' days (a day either side, for events crossing
    * midnight or time zones). If that fails nothing is marked: the warning is a help, not a gate.
    */
-  private async loadExisting(drafts: EventDraft[], signal?: AbortSignal) {
-    const days = drafts.flatMap((d) => [d.date, d.end_date ?? d.date]).sort();
+  private async loadExisting() {
+    const days = this.items()
+      .flatMap((d) => [d.date, d.end_date ?? d.date])
+      .sort();
     const first = parseISO(days[0]);
     const last = parseISO(days[days.length - 1]);
     if (!first || !last) return;
@@ -135,23 +158,24 @@ export class PhotoEvents {
     const end = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 2).toISOString();
     try {
       const qs = new URLSearchParams({ start, end });
-      this.existing.set(await this.api.get<CalendarEvent[]>(`/api/events?${qs}`, { signal }));
+      this.existing.set(await this.api.get<CalendarEvent[]>(`/api/events?${qs}`));
     } catch {
-      if (!signal?.aborted) this.existing.set([]);
+      this.existing.set([]);
     }
   }
 
-  /** The sheet was closed: stop reading the photo, if it still is. */
-  protected onSheetClosed() {
+  /**
+   * The sheet was closed. A photo still being read is let go: the server finishes reading it and keeps what it
+   * finds, which shows up in the list next time.
+   */
+  protected close() {
     this.request?.abort();
     this.request = null;
     this.stage.set('closed');
   }
 
-  protected sheetOpen = computed(() => this.stage() !== 'closed');
-
   protected setSheetOpen(open: boolean) {
-    if (!open) this.onSheetClosed();
+    if (!open) this.close();
   }
 
   protected when(d: EventDraft): string {
@@ -169,7 +193,8 @@ export class PhotoEvents {
     const start = parseEventDate(ev.start);
     const day = this.dayFormat.format(start);
     if (isAllDay(ev)) return `${day} · All day`;
-    return `${day} · ${this.clock(`${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`)}`;
+    const hhmm = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+    return `${day} · ${this.clock(hhmm)}`;
   }
 
   /** "14:30" in the chosen clock format. */

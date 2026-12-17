@@ -8,6 +8,7 @@ export * from './error-reporter.service';
 export * from './event.service';
 export * from './icon.service';
 export * from './notification.service';
+export * from './pending-events.service';
 export * from './profile.service';
 export * from './profile-filter.service';
 export * from './reminder.service';

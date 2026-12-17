@@ -576,6 +576,30 @@ def _v8_chosen_calendars(db):
     db.execute("UPDATE synced_calendars SET sync_cursor = NULL")
 
 
+def _v9_pending_events(db):
+    """pending_events: events the AI found (in a photo now, in an email later) waiting for someone to check them.
+    Saved as soon as they are found, so closing the app mid-scan loses nothing. Adding one to the calendar or
+    dismissing it deletes its row. batch_id groups the events found together (one photo, one email). Dates are
+    YYYY-MM-DD and times HH:MM, local to the calendar, as the AI gave them (see ai_event_pipeline.clean_events)."""
+    db.execute(
+        """CREATE TABLE pending_events (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               batch_id TEXT NOT NULL,
+               source TEXT NOT NULL,              -- 'photo' | 'email' | ...
+               source_detail TEXT,                -- e.g. who sent the email
+               title TEXT NOT NULL CHECK (title <> ''),
+               date TEXT NOT NULL,
+               end_date TEXT,
+               start_time TEXT,
+               end_time TEXT,
+               location TEXT,
+               notes TEXT,
+               created_at TEXT NOT NULL           -- ISO8601 UTC
+           )"""
+    )
+    db.execute("CREATE INDEX idx_pending_events_created ON pending_events(created_at)")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -596,6 +620,7 @@ MIGRATIONS = (
     (_v6_provider_auth, True),
     (_v7_event_reminders, False),
     (_v8_chosen_calendars, False),
+    (_v9_pending_events, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

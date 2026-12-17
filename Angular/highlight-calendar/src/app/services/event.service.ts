@@ -1,6 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { DeleteScope, EventDraft, EventUpdateInput, NewEventInput } from '../models';
-import { shrinkImage } from '../utils/image';
+import { DeleteScope, EventUpdateInput, NewEventInput } from '../models';
 import { ApiClient } from './api-client';
 
 export interface CreatedEvent {
@@ -42,21 +41,5 @@ export class EventService {
    */
   async remove(id: number | string, scope: DeleteScope = 'this'): Promise<CreatedEvent> {
     return this.api.send<CreatedEvent>('DELETE', `/api/events/${id}?scope=${scope}`);
-  }
-
-  /**
-   * Asks the AI which events a photo shows. Nothing is saved: the answer is drafts for the user to check.
-   * `today` (YYYY-MM-DD, in the calendar's zone) is used to work out dates like "next Saturday".
-   * Can take a while: up to ~30s when the model has to load first.
-   */
-  async draftsFromImage(photo: Blob, today: string, signal?: AbortSignal): Promise<EventDraft[]> {
-    const image = await shrinkImage(photo);
-    const { events } = await this.api.send<{ events: EventDraft[] }>(
-      'POST',
-      '/api/events/from-image',
-      { image, today },
-      { signal },
-    );
-    return events;
   }
 }

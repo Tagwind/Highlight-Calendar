@@ -46,6 +46,12 @@
   list-style: none;
 }
 
+.found__row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
 .found__item {
   display: flex;
   align-items: center;
@@ -105,10 +111,41 @@
   font-size: 0.8rem;
 }
 
-.found__added {
-  font-size: 0.85rem;
-  font-weight: 600;
+.found__new {
+  margin-left: 0.4rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.found__dismiss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    border-color: var(--danger);
+    color: var(--danger);
+    box-shadow: 0 0 0 3px var(--danger-ring);
+    outline: none;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
 }
 
 .footer {

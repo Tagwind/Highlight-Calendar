@@ -16,6 +16,7 @@ from scheduler import scheduler, claim_scheduler
 from blueprints.calendar_accounts import calendar_bp, run_sync
 from blueprints.events import events_bp, extend_all_series
 from blueprints.events_ai import events_ai_bp
+from blueprints.pending_events import pending_bp
 from blueprints.settings import settings_bp
 from blueprints.profiles import profiles_bp
 from blueprints.tasks import tasks_bp
@@ -26,6 +27,7 @@ app.secret_key = os.environ["FLASK_SECRET_KEY"]
 app.register_blueprint(calendar_bp)
 app.register_blueprint(events_bp)
 app.register_blueprint(events_ai_bp)
+app.register_blueprint(pending_bp)
 app.register_blueprint(settings_bp)
 app.register_blueprint(profiles_bp)
 app.register_blueprint(tasks_bp)

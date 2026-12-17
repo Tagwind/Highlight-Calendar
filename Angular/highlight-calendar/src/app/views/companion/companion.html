@@ -1,7 +1,14 @@
 <div class="companion">
   <h1 class="companion__title">{{ settings.calendarTitle() }}</h1>
   <div class="companion__tiles">
-    <hl-tile icon="camera" label="Scan event" caption="From a photo" (click)="photoEvents.start()" />
+    <hl-tile icon="camera" label="Scan event" caption="From a photo" (click)="photoEvents.scan()" />
+    <hl-tile
+      icon="tasks"
+      label="To review"
+      [caption]="reviewCaption()"
+      [disabled]="pending.loaded() && !pending.count()"
+      (click)="photoEvents.open()"
+    />
   </div>
 </div>
 

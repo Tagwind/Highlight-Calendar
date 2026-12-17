@@ -1,12 +1,16 @@
-"""Events read from a photo (POST /api/events/from-image) against a fake Ollama: what is sent to the model, how
-its answer is checked and cleaned, the photos and dates refused, and what the user is told when Ollama can't be
-reached or answers badly. Nothing here needs Ollama running."""
+"""Events read from a photo (POST /api/events/from-image) against a fake Ollama and a throwaway database: what is
+sent to the model, how its answer is checked and cleaned, the photos and dates refused, and what the user is told
+when Ollama can't be reached or answers badly. What is found is saved as pending events (GET/DELETE
+/api/pending-events), which are covered here too. Nothing here needs Ollama running."""
 import base64
 import json
 import os
 import sys
+import tempfile
 from datetime import date
 
+tmp = tempfile.mkdtemp()
+os.environ["CALENDAR_DB_PATH"] = os.path.join(tmp, "test.db")
 os.environ.setdefault("FLASK_SECRET_KEY", "test")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # VanillaJs
 sys.path.insert(0, ROOT)
@@ -17,9 +21,13 @@ from flask import Flask
 import ai_event_pipeline
 from ai_event_pipeline import clean_events
 from blueprints.events_ai import events_ai_bp
+from blueprints.pending_events import pending_bp
+from db import get_db, init_db
 
+init_db()
 app = Flask(__name__)
 app.register_blueprint(events_ai_bp)
+app.register_blueprint(pending_bp)
 client = app.test_client()
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
@@ -67,10 +75,17 @@ answer_with([{
 }])
 r = post({"image": b64(JPEG), "today": "2026-12-16"})
 assert r.status_code == 200, r.get_json()
-assert r.get_json() == {"events": [{
+found = r.get_json()["events"]
+assert len(found) == 1, found
+bake_sale = found[0]
+assert {k: bake_sale[k] for k in ("title", "date", "end_date", "start_time", "end_time", "location", "notes")} == {
     "title": "Spring Bake Sale", "date": "2026-03-14", "end_date": None, "start_time": "09:00",
     "end_time": "13:00", "location": "School Gym", "notes": "Cash or card.",
-}]}, r.get_json()
+}, bake_sale
+assert isinstance(bake_sale["id"], int) and bake_sale["batch_id"] and bake_sale["source"] == "photo", bake_sale
+assert bake_sale["created_at"].endswith("Z"), bake_sale
+# Saved before answering, so it is still there if the app closed mid-scan
+assert client.get("/api/pending-events").get_json() == [bake_sale]
 req = sent[-1]
 assert req["url"] == "http://localhost:11434/api/chat", req["url"]
 assert req["json"]["think"] is False and req["json"]["stream"] is False
@@ -161,5 +176,41 @@ assert by["x" * 200]["notes"] == "a b" and by["x" * 200]["location"] is None
 # At most MAX_EVENTS come back from one photo
 many = clean_events({"events": [ev(title=f"E{i}") for i in range(500)]})
 assert len(many) == ai_event_pipeline.MAX_EVENTS, len(many)
+
+# --- Pending events ---
+def pending():
+    return client.get("/api/pending-events").get_json()
+
+# Nothing found, or Ollama failing, saves nothing
+before = pending()
+answer_with([])
+post({"image": b64(JPEG)})
+answer_with(error=requests.ConnectionError())
+post({"image": b64(JPEG)})
+assert pending() == before, pending()
+
+# A second photo with two events: the newest batch comes first, its events in the order found
+answer_with([{**base, "title": "Book Fair"}, {**base, "title": "Pizza Night"}])
+two = post({"image": b64(JPEG)}).get_json()["events"]
+assert two[0]["batch_id"] == two[1]["batch_id"] != bake_sale["batch_id"]
+assert [p["title"] for p in pending()] == ["Book Fair", "Pizza Night", "Spring Bake Sale"], pending()
+
+# Removing one (added to the calendar, or dismissed); doing it again is a 404, which the app treats as done
+r = client.delete(f"/api/pending-events/{two[0]['id']}")
+assert r.status_code == 200 and r.get_json() == {"deleted": two[0]["id"]}, r.get_json()
+assert [p["title"] for p in pending()] == ["Pizza Night", "Spring Bake Sale"], pending()
+r = client.delete(f"/api/pending-events/{two[0]['id']}")
+assert r.status_code == 404 and "no longer waiting" in r.get_json()["error"], r.get_json()
+
+# The table refuses an empty title even if something skipped the cleaning
+db = get_db()
+try:
+    db.execute("INSERT INTO pending_events (batch_id, source, title, date, created_at) VALUES ('b', 'photo', '', "
+               "'2026-01-01', '2026-01-01T00:00:00Z')")
+    raise AssertionError("an empty title should be refused")
+except __import__("sqlite3").IntegrityError:
+    pass
+finally:
+    db.close()
 
 print("ALL PASSED")
