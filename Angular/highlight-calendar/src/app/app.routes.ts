@@ -1,4 +1,8 @@
 import { Routes } from '@angular/router';
+import { isPhoneSized } from './device';
+
+/** Where the app opens: the companion app on a phone, Home everywhere else. */
+const startPage = () => (isPhoneSized() ? 'companion' : 'home');
 
 export const routes: Routes = [
   {
@@ -6,7 +10,13 @@ export const routes: Routes = [
     pathMatch: 'full',
     // Google OAuth returns to /#calendar-accounts, which should land on Settings
     redirectTo: ({ fragment }) =>
-      fragment === 'calendar-accounts' || fragment?.startsWith('connect-wizard=') ? 'settings' : 'calendar',
+      fragment === 'calendar-accounts' || fragment?.startsWith('connect-wizard=') ? 'settings' : startPage(),
+  },
+  {
+    path: 'companion',
+    // The phone app: its own screen, without the sidebar or the header bar
+    data: { companion: true },
+    loadComponent: () => import('./views/companion/companion').then((m) => m.Companion),
   },
   {
     path: 'home',
@@ -46,5 +56,5 @@ export const routes: Routes = [
     data: { fullScreen: true },
     loadComponent: () => import('./views/settings/settings').then((m) => m.Settings),
   },
-  { path: '**', redirectTo: 'calendar' },
+  { path: '**', redirectTo: startPage },
 ];

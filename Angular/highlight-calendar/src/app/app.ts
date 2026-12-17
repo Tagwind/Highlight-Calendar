@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -66,16 +66,22 @@ export class App {
     );
   }
 
-  /** True when the current route asks to fill the screen (route data `fullScreen`): hides the header bar. */
-  protected fullScreen = toSignal(
+  /** The deepest active route's data, updated on every navigation. */
+  private routeData = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
       map(() => {
         let route = this.router.routerState.snapshot.root;
         while (route.firstChild) route = route.firstChild;
-        return route.data['fullScreen'] === true;
+        return route.data;
       }),
     ),
-    { initialValue: false },
+    { initialValue: {} as Record<string, unknown> },
   );
+
+  /** True when the current route asks to fill the screen (route data `fullScreen`): hides the header bar. */
+  protected fullScreen = computed(() => this.routeData()['fullScreen'] === true);
+
+  /** True in the companion app (route data `companion`): hides the sidebar and the header bar. */
+  protected companion = computed(() => this.routeData()['companion'] === true);
 }

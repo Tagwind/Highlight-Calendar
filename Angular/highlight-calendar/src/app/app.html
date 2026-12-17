@@ -1,39 +1,41 @@
-<nav class="sidebar" aria-label="Main">
-  <div class="sidebar__group">
-    @for (item of topNav; track item.path) {
-      <a class="sidebar__link" [routerLink]="item.path" routerLinkActive="active">
-        <hl-icon [name]="item.icon" [size]="24" />
-        <span>{{ item.label }}</span>
-      </a>
-    }
-  </div>
-  <div class="sidebar__group sidebar__group--bottom">
-    <button
-      type="button"
-      class="sidebar__link"
-      title="Notifications"
-      [class.active]="notificationsOpen()"
-      (click)="notificationsOpen.set(true)"
-    >
-      <span class="sidebar__icon">
-        <hl-icon name="bell" [size]="24" />
-        @if (notifications.unseenCount(); as count) {
-          <span class="sidebar__badge" aria-hidden="true">{{ count > 9 ? '9+' : count }}</span>
-        }
-      </span>
-      <span>Notifications</span>
-    </button>
-    @for (item of bottomNav; track item.path) {
-      <a class="sidebar__link" [routerLink]="item.path" routerLinkActive="active">
-        <hl-icon [name]="item.icon" [size]="24" />
-        <span>{{ item.label }}</span>
-      </a>
-    }
-  </div>
-</nav>
+@if (!companion()) {
+  <nav class="sidebar" aria-label="Main">
+    <div class="sidebar__group">
+      @for (item of topNav; track item.path) {
+        <a class="sidebar__link" [routerLink]="item.path" routerLinkActive="active">
+          <hl-icon [name]="item.icon" [size]="24" />
+          <span>{{ item.label }}</span>
+        </a>
+      }
+    </div>
+    <div class="sidebar__group sidebar__group--bottom">
+      <button
+        type="button"
+        class="sidebar__link"
+        title="Notifications"
+        [class.active]="notificationsOpen()"
+        (click)="notificationsOpen.set(true)"
+      >
+        <span class="sidebar__icon">
+          <hl-icon name="bell" [size]="24" />
+          @if (notifications.unseenCount(); as count) {
+            <span class="sidebar__badge" aria-hidden="true">{{ count > 9 ? '9+' : count }}</span>
+          }
+        </span>
+        <span>Notifications</span>
+      </button>
+      @for (item of bottomNav; track item.path) {
+        <a class="sidebar__link" [routerLink]="item.path" routerLinkActive="active">
+          <hl-icon [name]="item.icon" [size]="24" />
+          <span>{{ item.label }}</span>
+        </a>
+      }
+    </div>
+  </nav>
+}
 
-<div class="main-content" [class.main-content--full]="fullScreen()">
-  @if (!fullScreen()) {
+<div class="main-content" [class.main-content--full]="fullScreen() || companion()">
+  @if (!fullScreen() && !companion()) {
     <div class="header-bar"><hl-header-bar /></div>
   }
   <div class="view-container">
