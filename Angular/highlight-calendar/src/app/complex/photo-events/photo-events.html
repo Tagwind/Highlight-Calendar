@@ -17,13 +17,25 @@
     <p class="hint">Tap an event to check it and add it to the calendar.</p>
     <ul class="found">
       @for (item of found(); track $index) {
+        @let duplicate = duplicates().get(item);
         <li>
-          <button type="button" class="found__item" [disabled]="item.added" (click)="review(item)">
+          <button
+            type="button"
+            class="found__item"
+            [class.found__item--duplicate]="duplicate"
+            [disabled]="item.added"
+            (click)="review(item)"
+          >
             <span class="found__text">
               <span class="found__title">{{ item.draft.title }}</span>
               <span class="found__when">{{ when(item.draft) }}</span>
               @if (item.draft.location) {
                 <span class="found__where">{{ item.draft.location }}</span>
+              }
+              @if (duplicate) {
+                <span class="found__duplicate">
+                  Already on your calendar? “{{ duplicate.title }}”, {{ existingWhen(duplicate) }}
+                </span>
               }
             </span>
             @if (item.added) {

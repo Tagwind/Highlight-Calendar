@@ -33,6 +33,10 @@
   color: var(--text-secondary);
 }
 
+:host {
+  --warning: #d97706;
+}
+
 .found {
   display: flex;
   flex-direction: column;
@@ -85,6 +89,20 @@
 .found__where {
   font-size: 0.85rem;
   color: var(--text-secondary);
+}
+
+.found__item--duplicate {
+  border-color: color-mix(in srgb, var(--warning) 60%, var(--border-subtle));
+}
+
+/* A warning, not an error: it may be a different event that only looks alike */
+.found__duplicate {
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--text-primary);
+  font-size: 0.8rem;
 }
 
 .found__added {

@@ -1,1 +1,0 @@
-import{$t as oc,cn as rc,dn as tE,sn as rI}from"./main-YWHOXK6J.js";var i=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=tE({type:t,selectors:[[`hl-home`]],decls:2,vars:0,template:function(e,r){e&1&&(rc(0,`p`),rI(1,`home works!`),oc())},encapsulation:2})};export{i as Home};

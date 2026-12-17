@@ -1,0 +1,1 @@
+import{Jt as iI,Lt as ac,on as rE,un as sc}from"./main-NTJYSJPD.js";var i=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=rE({type:t,selectors:[[`hl-home`]],decls:2,vars:0,template:function(e,r){e&1&&(sc(0,`p`),iI(1,`home works!`),ac())},encapsulation:2})};export{i as Home};
