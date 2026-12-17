@@ -14,6 +14,8 @@ export interface Profile {
   is_multiple: boolean;
   /** Calendars of other profiles a multiple-user profile can send events to. Their events keep their owner's color. */
   shared_calendar_ids: number[];
+  /** Linked calendars (own or shared) ticked automatically when this profile is chosen for an event. */
+  primary_calendar_ids: number[];
 }
 
 export type ProfileInput = Omit<Profile, 'id'>;

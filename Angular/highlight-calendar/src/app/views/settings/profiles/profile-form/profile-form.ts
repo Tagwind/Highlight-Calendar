@@ -17,6 +17,8 @@ export interface ProfileDraft {
   multiple: boolean;
   /** Calendars linked to the profile. For a multiple-user profile that includes other profiles' calendars. */
   calendarIds: string[];
+  /** Linked calendars ticked automatically when the profile is chosen in the event form. */
+  primaryCalendarIds: string[];
 }
 
 @Component({
@@ -44,6 +46,7 @@ export class ProfileFormComponent {
   protected readonly birthDate = signal<string | null>(null);
   protected readonly multiple = signal(false);
   protected readonly calendarIds = signal<string[]>([]);
+  protected readonly primaryIds = signal<string[]>([]);
   protected readonly submitted = signal(false);
 
   /** Calendars linked to other profiles are only offered to a multiple-user profile. */
@@ -74,6 +77,7 @@ export class ProfileFormComponent {
         this.birthDate.set(i.birthDate ?? null);
         this.multiple.set(i.multiple ?? false);
         this.calendarIds.set(i.calendarIds ?? []);
+        this.primaryIds.set(i.primaryCalendarIds ?? []);
       });
     });
   }
@@ -88,6 +92,7 @@ export class ProfileFormComponent {
         .map((c) => c.id),
     );
     this.calendarIds.update((ids) => ids.filter((id) => !hidden.has(id)));
+    this.primaryIds.update((ids) => ids.filter((id) => !hidden.has(id)));
   }
 
   protected onBirthday(value: DatePickerValue) {
@@ -109,6 +114,7 @@ export class ProfileFormComponent {
       birthDate: this.multiple() ? null : this.birthDate() || null,
       multiple: this.multiple(),
       calendarIds: this.calendarIds(),
+      primaryCalendarIds: this.primaryIds().filter((id) => this.calendarIds().includes(id)),
     });
   }
 }

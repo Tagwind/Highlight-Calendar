@@ -1,1 +1,0 @@
-import{It as ac,Kt as iI,in as rE,sn as sc}from"./main-QYTNR2YE.js";var l=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=rE({type:t,selectors:[[`hl-meals`]],decls:2,vars:0,template:function(e,i){e&1&&(sc(0,`p`),iI(1,`meals works!`),ac())},encapsulation:2})};export{l as Meals};

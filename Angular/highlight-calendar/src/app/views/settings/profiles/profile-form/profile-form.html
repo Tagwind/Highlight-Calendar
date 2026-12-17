@@ -55,6 +55,7 @@
         [calendars]="offered()"
         [color]="color()"
         [(selectedIds)]="calendarIds"
+        [(primaryIds)]="primaryIds"
         (linkCalendar)="linkCalendar.emit()"
       />
       @if (multiple()) {
@@ -65,6 +66,9 @@
       } @else {
         <p class="hint">Events from linked calendars show in this profile’s color.</p>
       }
+      <p class="hint">
+        Star a calendar to make it primary: it is ticked straight away when this profile is chosen for a new event.
+      </p>
     </div>
   </div>
 

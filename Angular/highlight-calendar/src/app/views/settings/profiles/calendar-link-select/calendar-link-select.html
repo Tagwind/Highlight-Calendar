@@ -33,6 +33,17 @@
           }
         </span>
         @if (selectedIds().includes(cal.id)) {
+          <button
+            type="button"
+            class="primary"
+            [class.on]="primaryIds().includes(cal.id)"
+            [attr.aria-pressed]="primaryIds().includes(cal.id)"
+            [attr.aria-label]="'Primary calendar: ' + cal.name"
+            [title]="primaryIds().includes(cal.id) ? 'Primary: ticked when this profile is chosen for an event' : 'Make primary'"
+            (click)="togglePrimary(cal.id)"
+          >
+            <hl-icon name="star" [size]="16" />
+          </button>
           <span class="chip" [style.background]="color()" aria-hidden="true"></span>
         }
       </label>

@@ -175,6 +175,8 @@ export class EventFormDialog {
   private readonly reminders = inject(ReminderService);
   protected readonly profileIds = signal<number[]>([]);
   protected readonly calendarIds = signal<number[]>([]);
+  /** Profiles just chosen whose primary calendars are still to be ticked, once profiles and calendars are loaded. */
+  private readonly primariesFor = signal<number[]>([]);
   protected readonly description = signal('');
 
   protected readonly submitted = signal(false);
@@ -184,6 +186,21 @@ export class EventFormDialog {
   constructor() {
     effect(() => {
       if (this.open()) untracked(() => this.reset());
+    });
+    // Ticks the primary calendars of newly chosen profiles. Waits for fresh profiles and calendars, so a draft
+    // made by the AI (whose profiles are set as the form opens) gets them too.
+    effect(() => {
+      const pending = this.primariesFor();
+      if (!pending.length || !this.calendarsReady() || this.profileService.profiles.isLoading()) return;
+      const writable = new Set(this.groups().flatMap((g) => g.calendars.filter((c) => c.writable).map((c) => c.id)));
+      const primaries = this.profiles()
+        .filter((p) => pending.includes(p.id) && this.profileIds().includes(p.id))
+        .flatMap((p) => p.primary_calendar_ids ?? [])
+        .filter((id) => writable.has(id));
+      untracked(() => {
+        this.primariesFor.set([]);
+        if (primaries.length) this.calendarIds.update((ids) => [...new Set([...ids, ...primaries])]);
+      });
     });
   }
 
@@ -201,6 +218,7 @@ export class EventFormDialog {
     this.reminderMinutes.set(String(DEFAULT_REMINDER_MINUTES));
     this.profileIds.set([]);
     this.calendarIds.set([]);
+    this.primariesFor.set([]);
     this.attached.set([]);
     this.savedId.set(undefined);
     this.removed.set(false);
@@ -245,6 +263,7 @@ export class EventFormDialog {
     this.description.set([draft.location, draft.notes].filter(Boolean).join('\n\n'));
     // Who it is for, e.g. the names in an email's subject; their calendars can then be ticked
     this.profileIds.set(draft.profile_ids ?? []);
+    this.primariesFor.set(draft.profile_ids ?? []);
     this.startDate.set(firstDay);
     this.endDate.set(lastDay);
     if (!draft.start_time) {
@@ -352,7 +371,10 @@ export class EventFormDialog {
   }
 
   protected toggleProfile(id: number) {
-    this.profileIds.update((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]));
+    const adding = !this.profileIds().includes(id);
+    this.profileIds.update((ids) => (adding ? [...ids, id] : ids.filter((i) => i !== id)));
+    // A profile just chosen starts with its primary calendars ticked
+    if (adding) this.primariesFor.update((ids) => [...ids, id]);
     // Calendars of a profile that is no longer chosen are dropped
     const visible = new Set(this.groups().flatMap((g) => g.calendars.map((c) => c.id)));
     this.calendarIds.update((ids) => ids.filter((i) => visible.has(i)));

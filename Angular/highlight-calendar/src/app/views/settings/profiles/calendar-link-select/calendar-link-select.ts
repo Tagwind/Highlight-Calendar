@@ -35,6 +35,8 @@ export class CalendarLinkSelectComponent {
   readonly color = input('#6366f1');
   /** Two-way: ids of the linked calendars. */
   readonly selectedIds = model<string[]>([]);
+  /** Two-way: the linked calendars marked primary, ticked first when the profile is chosen for an event. */
+  readonly primaryIds = model<string[]>([]);
   /** Fired by the first option; the parent opens the connect calendar wizard. */
   readonly linkCalendar = output<void>();
 
@@ -50,9 +52,14 @@ export class CalendarLinkSelectComponent {
   });
 
   protected toggle(id: string) {
-    this.selectedIds.update((ids) =>
-      ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id],
-    );
+    const unlinking = this.selectedIds().includes(id);
+    this.selectedIds.update((ids) => (unlinking ? ids.filter((i) => i !== id) : [...ids, id]));
+    // A calendar that is no longer linked can't stay primary
+    if (unlinking) this.primaryIds.update((ids) => ids.filter((i) => i !== id));
+  }
+
+  protected togglePrimary(id: string) {
+    this.primaryIds.update((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]));
   }
 
   protected startLink() {

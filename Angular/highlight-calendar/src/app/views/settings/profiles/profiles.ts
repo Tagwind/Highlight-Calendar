@@ -82,6 +82,7 @@ export class Profiles {
         birthDate: p.birth_date,
         multiple: p.is_multiple,
         calendarIds: [...p.calendar_ids, ...p.shared_calendar_ids].map(String),
+        primaryCalendarIds: p.primary_calendar_ids.map(String),
       }
     );
   });
@@ -113,6 +114,7 @@ export class Profiles {
       is_multiple: draft.multiple,
       calendar_ids: ids.filter((id) => !shared.includes(id)),
       shared_calendar_ids: shared,
+      primary_calendar_ids: draft.primaryCalendarIds.map(Number),
     };
     try {
       const editing = this.editing();

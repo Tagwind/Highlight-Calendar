@@ -8,6 +8,9 @@ in blueprints/events.py when events are read, so nothing here touches events.
 A multiple-user profile (is_multiple, e.g. a family) can also send events to calendars that belong to other
 profiles (shared_calendar_ids). Those calendars keep their own profile's color for the events they bring in.
 
+Any linked calendar, own or shared, can be primary (primary_calendar_ids): choosing the profile in the event form
+ticks those calendars straight away.
+
 Register with:
     from blueprints.profiles import profiles_bp
     app.register_blueprint(profiles_bp)
@@ -37,19 +40,35 @@ def _error(message, status=400):
     return jsonify({"error": message}), status
 
 
-def _links_by_profile(db, profile_id=None, table="profile_calendars"):
+LINK_TABLES = ("profile_calendars", "profile_shared_calendars")
+
+
+def _links_by_profile(db, profile_id=None, table="profile_calendars", primary_only=False):
     query = f"SELECT profile_id, synced_calendar_id FROM {table}"
-    params = ()
+    where, params = [], []
     if profile_id is not None:
-        query += " WHERE profile_id=?"
-        params = (profile_id,)
+        where.append("profile_id=?")
+        params.append(profile_id)
+    if primary_only:
+        where.append("is_primary=1")
+    if where:
+        query += " WHERE " + " AND ".join(where)
     links = {}
     for r in db.execute(query + " ORDER BY synced_calendar_id", params):
         links.setdefault(r["profile_id"], []).append(r["synced_calendar_id"])
     return links
 
 
-def _to_dict(row, links, shared):
+def _primaries_by_profile(db, profile_id=None):
+    """Primary calendars of each profile, its own and shared ones together."""
+    primaries = {}
+    for table in LINK_TABLES:
+        for pid, ids in _links_by_profile(db, profile_id, table, primary_only=True).items():
+            primaries.setdefault(pid, []).extend(ids)
+    return {pid: sorted(ids) for pid, ids in primaries.items()}
+
+
+def _to_dict(row, links, shared, primaries):
     return {
         "id": row["id"],
         "name": row["name"],
@@ -59,6 +78,7 @@ def _to_dict(row, links, shared):
         "calendar_ids": links.get(row["id"], []),
         "is_multiple": bool(row["is_multiple"]),
         "shared_calendar_ids": shared.get(row["id"], []),
+        "primary_calendar_ids": primaries.get(row["id"], []),
     }
 
 
@@ -110,7 +130,7 @@ def _validate(data, partial):
             return None, "is_multiple must be true or false"
         clean["is_multiple"] = data["is_multiple"]
 
-    for key in ("calendar_ids", "shared_calendar_ids"):
+    for key in ("calendar_ids", "shared_calendar_ids", "primary_calendar_ids"):
         if key in data:
             ids = data[key]
             if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
@@ -148,6 +168,16 @@ def _set_shared_calendars(db, profile_id, ids):
         )
 
 
+def _set_primaries(db, profile_id, ids):
+    """Mark which of this profile's linked calendars (own or shared) are primary. Ids it isn't linked to are ignored."""
+    marks = ",".join("?" * len(ids))  # SQLite allows an empty IN (), which is false
+    for table in LINK_TABLES:
+        db.execute(
+            f"UPDATE {table} SET is_primary = (synced_calendar_id IN ({marks})) WHERE profile_id=?",
+            [*ids, profile_id],
+        )
+
+
 def _load(db, profile_id):
     row = db.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
     if row is None:
@@ -156,6 +186,7 @@ def _load(db, profile_id):
         row,
         _links_by_profile(db, profile_id),
         _links_by_profile(db, profile_id, "profile_shared_calendars"),
+        _primaries_by_profile(db, profile_id),
     )
 
 
@@ -169,8 +200,9 @@ def list_profiles():
     try:
         links = _links_by_profile(db)
         shared = _links_by_profile(db, table="profile_shared_calendars")
+        primaries = _primaries_by_profile(db)
         rows = db.execute("SELECT * FROM profiles ORDER BY name COLLATE NOCASE, id").fetchall()
-        return jsonify([_to_dict(r, links, shared) for r in rows])
+        return jsonify([_to_dict(r, links, shared, primaries) for r in rows])
     finally:
         db.close()
 
@@ -211,6 +243,7 @@ def create_profile():
         )
         _set_calendars(db, cur.lastrowid, calendar_ids)
         _set_shared_calendars(db, cur.lastrowid, shared_ids)
+        _set_primaries(db, cur.lastrowid, clean.get("primary_calendar_ids", []))
         db.commit()
         return jsonify(_load(db, cur.lastrowid)), 201
     finally:
@@ -238,6 +271,11 @@ def update_profile(profile_id):
         if clean.get("shared_calendar_ids") and clean.get("is_multiple") is False:
             return _error("Only a multiple-user profile can share other profiles' calendars")
 
+        # Replacing the links resets their flags, so the primaries are kept unless new ones are given
+        primary_ids = clean.get("primary_calendar_ids")
+        if primary_ids is None:
+            primary_ids = _primaries_by_profile(db, profile_id).get(profile_id, [])
+
         if "is_multiple" in clean:
             clean["is_multiple"] = int(clean["is_multiple"])
         columns = [c for c in ("name", "icon", "color", "birth_date", "is_multiple") if c in clean]
@@ -256,6 +294,7 @@ def update_profile(profile_id):
             _set_shared_calendars(db, profile_id, clean["shared_calendar_ids"])
         if clean.get("is_multiple") == 0:  # no longer a multiple-user profile: nothing left to share
             _set_shared_calendars(db, profile_id, [])
+        _set_primaries(db, profile_id, primary_ids)
         db.commit()
         return jsonify(_load(db, profile_id))
     finally:

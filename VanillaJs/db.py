@@ -606,6 +606,13 @@ def _v10_pending_profiles(db):
     db.execute("ALTER TABLE pending_events ADD COLUMN profile_ids TEXT")
 
 
+def _v11_primary_calendars(db):
+    """is_primary on a profile's calendar links (its own and, for a multiple-user profile, shared ones): choosing the
+    profile in the event form ticks its primary calendars straight away."""
+    for table in ("profile_calendars", "profile_shared_calendars"):
+        db.execute(f"ALTER TABLE {table} ADD COLUMN is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1))")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -628,6 +635,7 @@ MIGRATIONS = (
     (_v8_chosen_calendars, False),
     (_v9_pending_events, False),
     (_v10_pending_profiles, False),
+    (_v11_primary_calendars, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).
