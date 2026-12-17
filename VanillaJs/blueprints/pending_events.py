@@ -15,6 +15,7 @@ Register with:
     app.register_blueprint(pending_bp)
 """
 
+import json
 import uuid
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -23,7 +24,7 @@ from flask import Blueprint, jsonify
 
 from ai_event_pipeline import clean_events
 from api_utils import json_object
-from db import get_db
+from db import _json_list, get_db
 
 pending_bp = Blueprint("pending_events", __name__)
 
@@ -32,8 +33,58 @@ _FIELDS = ("title", "date", "end_date", "start_time", "end_time", "location", "n
 SOURCES = ("photo", "email", "chat")
 
 
+# Most names one request may give, and how long each may be
+MAX_PROFILE_NAMES = 20
+MAX_PROFILE_NAME_LENGTH = 60
+
+
 class BadSource(ValueError):
     pass
+
+
+def _name_key(name):
+    return " ".join(str(name).split()).casefold()
+
+
+def requested_profile_names(data):
+    """The profile names a request gives in `profiles`: a list, or one comma-separated string (as typed in an email
+    subject, "Emma, Jack"). Items may themselves hold commas. Empty when it gives none."""
+    raw = data.get("profiles")
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list) or not all(isinstance(n, str) for n in raw):
+        raise BadSource("profiles must be a list of names, or names separated by commas")
+    names = [" ".join(part.split()) for item in raw for part in item.split(",")]
+    names = list(dict.fromkeys(n for n in names if n))
+    if len(names) > MAX_PROFILE_NAMES or any(len(n) > MAX_PROFILE_NAME_LENGTH for n in names):
+        raise BadSource("Too many profile names, or one is too long")
+    return names
+
+
+def match_profiles(names):
+    """(profile ids, names not matched) for names as people type them. A name matches a profile with that name,
+    ignoring case and spacing, or failing that the one profile whose first name it is ("Emma" for "Emma Smith")."""
+    if not names:
+        return [], []
+    db = get_db()
+    try:
+        profiles = [(r["id"], _name_key(r["name"])) for r in db.execute("SELECT id, name FROM profiles ORDER BY id")]
+    finally:
+        db.close()
+    ids, unknown = [], []
+    for name in names:
+        key = _name_key(name)
+        found = [pid for pid, pname in profiles if pname == key]
+        if not found:
+            by_first = [pid for pid, pname in profiles if pname.split(" ")[0] == key]
+            found = by_first if len(by_first) == 1 else []
+        if found:
+            ids.extend(i for i in found if i not in ids)
+        else:
+            unknown.append(name)
+    return ids, unknown
 
 
 def source_of(data, default):
@@ -67,8 +118,10 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def _row(row):
+def _row(row, existing_profiles):
     return {
+        # A profile deleted since is left out
+        "profile_ids": [i for i in _json_list(row["profile_ids"]) if i in existing_profiles],
         "id": row["id"],
         "batch_id": row["batch_id"],
         "source": row["source"],
@@ -78,27 +131,35 @@ def _row(row):
     }
 
 
-def save_found(drafts, source, source_detail=None):
+def _existing_profiles(db):
+    return {r["id"] for r in db.execute("SELECT id FROM profiles")}
+
+
+def save_found(drafts, source, source_detail=None, profile_ids=None):
     """Saves events found together (one photo, one email) as one batch, and returns them as the API lists them.
-    `drafts` are already cleaned (ai_event_pipeline.clean_events). Nothing is saved for an empty list."""
+    `drafts` are already cleaned (ai_event_pipeline.clean_events). `profile_ids` (see match_profiles) says who they
+    are all for. Nothing is saved for an empty list."""
     if not drafts:
         return []
     batch_id = uuid.uuid4().hex
     created = _now()
+    profiles = json.dumps(profile_ids) if profile_ids else None
     db = get_db()
     try:
         ids = [
             db.execute(
-                f"""INSERT INTO pending_events (batch_id, source, source_detail, created_at, {", ".join(_FIELDS)})
-                    VALUES (?, ?, ?, ?, {", ".join("?" for _ in _FIELDS)})""",
-                (batch_id, source, source_detail, created, *(d.get(f) for f in _FIELDS)),
+                f"""INSERT INTO pending_events (batch_id, source, source_detail, profile_ids, created_at,
+                                                {", ".join(_FIELDS)})
+                    VALUES (?, ?, ?, ?, ?, {", ".join("?" for _ in _FIELDS)})""",
+                (batch_id, source, source_detail, profiles, created, *(d.get(f) for f in _FIELDS)),
             ).lastrowid
             for d in drafts
         ]
         db.commit()
         marks = ", ".join("?" for _ in ids)
         rows = db.execute(f"SELECT * FROM pending_events WHERE id IN ({marks}) ORDER BY id", ids).fetchall()
-        return [_row(r) for r in rows]
+        existing = _existing_profiles(db)
+        return [_row(r, existing) for r in rows]
     finally:
         db.close()
 
@@ -114,9 +175,10 @@ def list_pending():
                JOIN (SELECT batch_id, MAX(id) AS newest FROM pending_events GROUP BY batch_id) b USING (batch_id)
                ORDER BY b.newest DESC, p.id"""
         ).fetchall()
+        existing = _existing_profiles(db)
     finally:
         db.close()
-    return jsonify([_row(r) for r in rows])
+    return jsonify([_row(r, existing) for r in rows])
 
 
 @pending_bp.route("/api/pending-events", methods=["POST"])
@@ -125,20 +187,23 @@ def add_pending():
     Adds one event to check, for an event that isn't in a photo: Hermes uses it for an event written in an email.
 
     Body: {title, date: "YYYY-MM-DD", end_date?, start_time?: "HH:MM", end_time?, location?, notes?,
-           source?: photo|email|chat (default chat), source_detail?: e.g. who sent it}
+           source?: photo|email|chat (default chat), source_detail?: e.g. who sent it,
+           profiles?: names of who it is for, a list or "Emma, Jack" (see match_profiles)}
 
     Checked the way the AI's photo answers are (ai_event_pipeline.clean_events): a bad time is dropped (making it
-    all-day), and an end not after the start is left off. Answers 201 with the event as GET lists it.
+    all-day), and an end not after the start is left off. Answers 201 with {events: [the event, as GET lists it],
+    unknown_profiles: [names that matched no profile]}, the same shape as POST /api/events/from-image.
     """
     data = json_object()
     try:
         source, detail = source_of(data, "chat")
+        profile_ids, unknown = match_profiles(requested_profile_names(data))
     except BadSource as exc:
         return jsonify({"error": str(exc)}), 400
     cleaned = clean_events({"events": [{f: data.get(f) for f in _FIELDS}]})
     if not cleaned:
         return jsonify({"error": "Give the event a title and a date as YYYY-MM-DD"}), 400
-    return jsonify(save_found(cleaned, source, detail)[0]), 201
+    return jsonify({"events": save_found(cleaned, source, detail, profile_ids), "unknown_profiles": unknown}), 201
 
 
 @pending_bp.route("/api/pending-events/<int:pending_id>", methods=["DELETE"])

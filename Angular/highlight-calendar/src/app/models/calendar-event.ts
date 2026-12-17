@@ -111,6 +111,8 @@ export interface EventDraft {
   end_time: string | null;
   location: string | null;
   notes: string | null;
+  /** Who it is for (profile ids), when that was said, e.g. names in an email's subject. */
+  profile_ids?: number[];
 }
 
 /**
@@ -124,6 +126,8 @@ export interface PendingEvent extends EventDraft {
   source: string;
   /** More about where it came from, e.g. who sent the email. */
   source_detail: string | null;
+  /** Who it is for; empty when not said. */
+  profile_ids: number[];
   /** ISO, UTC. */
   created_at: string;
 }

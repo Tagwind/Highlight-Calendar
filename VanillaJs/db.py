@@ -600,6 +600,12 @@ def _v9_pending_events(db):
     db.execute("CREATE INDEX idx_pending_events_created ON pending_events(created_at)")
 
 
+def _v10_pending_profiles(db):
+    """pending_events.profile_ids: who a found event is for, as a JSON list of profile ids (NULL = not said). Hermes
+    fills it from names listed in an email's subject; the event form starts with those profiles chosen."""
+    db.execute("ALTER TABLE pending_events ADD COLUMN profile_ids TEXT")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -621,6 +627,7 @@ MIGRATIONS = (
     (_v7_event_reminders, False),
     (_v8_chosen_calendars, False),
     (_v9_pending_events, False),
+    (_v10_pending_profiles, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

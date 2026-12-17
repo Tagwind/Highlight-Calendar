@@ -1,6 +1,6 @@
 import { Component, signal, input, model, output } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ApiClient, AppSettingsService, IconService, PendingEventsService } from '../../services';
+import { ApiClient, AppSettingsService, IconService, PendingEventsService, ProfileService } from '../../services';
 import { CalendarEvent, EventDraft, PendingEvent } from '../../models';
 import { EventFormDialog } from '../event-form-dialog/event-form-dialog';
 import { PhotoEvents } from './photo-events';
@@ -42,6 +42,7 @@ describe('PhotoEvents', () => {
     batch_id: batch,
     source: 'photo',
     source_detail: null,
+    profile_ids: [],
     created_at: '2026-12-16T12:00:00Z',
   });
   const fakePending = {
@@ -93,6 +94,17 @@ describe('PhotoEvents', () => {
         // The real one fetches icons/*.svg, which there is no server for in a test
         { provide: IconService, useValue: { icons: signal({}) } },
         { provide: PendingEventsService, useValue: fakePending },
+        {
+          provide: ProfileService,
+          useValue: {
+            profiles: {
+              value: signal([
+                { id: 1, name: 'Emma', color: '#ff0000' },
+                { id: 2, name: 'Jack', color: '#0000ff' },
+              ]),
+            },
+          },
+        },
         { provide: ApiClient, useValue: { get: async () => onCalendar } },
         // The real one loads its values through ApiClient, which only answers with events here
         { provide: AppSettingsService, useValue: { effectiveTimeZone: () => 'UTC', timeFormat: () => '12' } },
@@ -202,5 +214,18 @@ describe('PhotoEvents', () => {
       (i) => i.querySelector('.found__from')?.textContent?.trim() ?? null,
     );
     expect(froms).toEqual(['Emailed by Sam <sam@example.com>', 'From an email', null]);
+  });
+
+  it('says who each event is for, skipping profiles that no longer exist', async () => {
+    pendingItems.set([
+      { ...asPending(draft(), 'mail'), profile_ids: [2, 1, 99] },
+      asPending(draft({ title: 'Nobody' }), 'mail'),
+    ]);
+    await (component as unknown as { open(): Promise<void> }).open();
+    fixture.detectChanges();
+    const fors = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.found__item')].map(
+      (i) => i.querySelector('.found__for')?.textContent?.replace(/\s+/g, ' ').trim() ?? null,
+    );
+    expect(fors).toEqual(['For Jack, Emma', null]);
   });
 });

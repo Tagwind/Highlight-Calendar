@@ -18,7 +18,9 @@ from flask import Blueprint, jsonify
 
 from ai_event_pipeline import AiError, extract_events
 from api_utils import json_object
-from blueprints.pending_events import BadSource, calendar_today, save_found, source_of
+from blueprints.pending_events import (
+    BadSource, calendar_today, match_profiles, requested_profile_names, save_found, source_of,
+)
 
 events_ai_bp = Blueprint("events_ai", __name__)
 
@@ -65,13 +67,17 @@ def _today_from(value):
 def events_from_image():
     """
     Body: {image: base64 JPEG or PNG (a data: URL is fine), today?: "YYYY-MM-DD",
-           source?: photo|email|chat (default photo), source_detail?: e.g. who sent the email}
+           source?: photo|email|chat (default photo), source_detail?: e.g. who sent the email,
+           profiles?: names of who the events are for, a list or "Emma, Jack"}
 
     `today` is the date where the calendar is, used to work out dates like "next Saturday" or a date with no year.
     The app sends it; left out, it is today in the time zone chosen in Settings (or the server's, if none is).
     Hermes passes `source` "email" and the sender, so the app can show where each event came from.
 
-    Answers {events: [...]}: the pending events saved, as GET /api/pending-events lists them ({id, batch_id,
+    `profiles` are matched to the household's profiles (pending_events.match_profiles); every event found is for
+    them. Hermes passes the names listed in an email's subject.
+
+    Answers {events: [...], unknown_profiles: [names that matched no profile]}. `events` are the pending events saved, as GET /api/pending-events lists them ({id, batch_id,
     source, title, date, end_date, start_time, end_time, location, notes, ...}). Dates are YYYY-MM-DD and times
     HH:MM local to the calendar; end_date, the times, location and notes may be null (no start time means an
     all-day event). An empty list means no event was found, and nothing was saved.
@@ -81,10 +87,11 @@ def events_from_image():
         image = _image_from(data.get("image"))
         today = _today_from(data.get("today"))
         source, detail = source_of(data, "photo")
+        profile_ids, unknown = match_profiles(requested_profile_names(data))
     except (_BadRequest, BadSource) as exc:
         return jsonify({"error": str(exc)}), 400
     try:
         drafts = extract_events(image, today)
     except AiError as exc:
         return jsonify({"error": str(exc)}), exc.status
-    return jsonify({"events": save_found(drafts, source, detail)})
+    return jsonify({"events": save_found(drafts, source, detail, profile_ids), "unknown_profiles": unknown})

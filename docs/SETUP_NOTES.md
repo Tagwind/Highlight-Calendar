@@ -134,7 +134,7 @@ The app asks for 8192 on each request and turns reasoning off, so the large defa
 - HEIC photos: an iPhone converts them to JPEG when uploading through the app. An HEIC file picked on Android may fail to open ("couldn't be opened as a picture"); ❓ untested. A script reading files straight from disk needs JPG or PNG.
 - 🧙 A wizard step could ask for the Ollama address and run a "Test connection" check: is it reachable, is the model there, is it on the GPU?
 
-## 5. AI: Hermes Agent (planned)
+## 5. AI: Hermes Agent (optional)
 
 Goal: email (or Telegram) a flyer from anywhere, and the events land in the app's pending list for approval.
 
@@ -149,6 +149,19 @@ Goal: email (or Telegram) a flyer from anywhere, and the events land in the app'
   - It ignores no-reply, bulk and auto-reply mail by itself.
   - Set up with `docker exec -it hermes hermes gateway setup`, or put the settings in `~/.hermes/.env`.
 - Hermes' model is configured in `~/.hermes/config.yaml`. Use `http://ollama:11434/v1` when both containers are in the same compose file.
+- **Working** (2026-12-16) with a dedicated Gmail account for Hermes, using 2-step verification and an app password.
+  - The app password can be pasted with or without its spaces.
+  - After changing `EMAIL_PASSWORD`, `docker restart hermes`. An `AUTHENTICATIONFAILED` in the logs usually means Hermes still has the old password.
+- Hermes adds its `mobile_device` tools to every platform, even one with an allowlist. Turned off with `agent: disabled_toolsets: [mobile_device]` in config.yaml.
+- **Profiles from the subject:** "Emma, Jack" as the subject puts the events under those profiles (names are matched to profiles; unknown names are reported back in the reply). See the MCP README.
+- **Inbox cleanup:** Hermes only marks mail as read and never deletes it. Optional tidy-up in the Hermes Gmail account: script.google.com → new project, paste the code below, then Triggers → add a daily time-driven trigger for `cleanInbox`.
+  ```js
+  function cleanInbox() {
+    // Read mail older than 30 days goes to the trash (Gmail empties the trash after 30 more days).
+    GmailApp.search('in:inbox is:read older_than:30d', 0, 100).forEach(t => t.moveToTrash());
+  }
+  ```
+  - 🧙 Wizard: offer this as an optional step.
 
 ## 6. Settings inside the app (🧙 all wizard candidates)
 

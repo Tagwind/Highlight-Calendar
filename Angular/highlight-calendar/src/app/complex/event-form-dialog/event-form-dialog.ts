@@ -243,6 +243,8 @@ export class EventFormDialog {
     const lastDay = (draft.end_date && parseISO(draft.end_date)) || firstDay;
     this.title.set(draft.title);
     this.description.set([draft.location, draft.notes].filter(Boolean).join('\n\n'));
+    // Who it is for, e.g. the names in an email's subject; their calendars can then be ticked
+    this.profileIds.set(draft.profile_ids ?? []);
     this.startDate.set(firstDay);
     this.endDate.set(lastDay);
     if (!draft.start_time) {

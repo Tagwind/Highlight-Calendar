@@ -98,7 +98,7 @@ assert req["timeout"] < 120, "must stay under gunicorn's worker timeout"
 # A data: URL and a PNG are fine; no today means the server's date
 answer_with([])
 r = post({"image": "data:image/png;base64," + b64(PNG)})
-assert r.status_code == 200 and r.get_json() == {"events": []}, r.get_json()
+assert r.status_code == 200 and r.get_json() == {"events": [], "unknown_profiles": []}, r.get_json()
 assert f"Today is {date.today().isoformat()}" in sent[-1]["json"]["messages"][0]["content"]
 
 # OLLAMA_URL and OLLAMA_VISION_MODEL are used when set
@@ -245,7 +245,8 @@ r = client.post("/api/pending-events", json={
     "location": "Joe's", "source": "email", "source_detail": "pat@example.com", "id": 999, "batch_id": "mine",
 })
 assert r.status_code == 201, r.get_json()
-dinner = r.get_json()
+dinner = r.get_json()["events"][0]
+assert r.get_json()["unknown_profiles"] == []
 assert dinner["title"] == "Dinner at Joe's" and dinner["start_time"] == "19:00", dinner
 assert dinner["end_time"] is None, "an end before the start is left off"
 assert dinner["id"] != 999 and dinner["batch_id"] != "mine", "ids are the server's own"
@@ -258,8 +259,58 @@ for body in [{"title": "", "date": "2027-01-08"}, {"title": "X", "date": "next f
     r = client.post("/api/pending-events", json=body)
     assert r.status_code == 400, (body, r.get_json())
 r = client.post("/api/pending-events", json={"title": "Nap", "date": "2027-01-09"})
-assert r.status_code == 201 and r.get_json()["source"] == "chat", r.get_json()
+assert r.status_code == 201 and r.get_json()["events"][0]["source"] == "chat", r.get_json()
 r = client.post("/api/pending-events", json={"title": "Nap", "date": "2027-01-09", "source": "carrier pigeon"})
 assert r.status_code == 400, r.get_json()
+
+# --- Who events are for: profile names, as listed in an email subject ---
+db = get_db()
+ids = {}
+for name in ("Emma", "Jack Smith", "Family", "Sam Lee", "Sam Park"):
+    ids[name] = db.execute("INSERT INTO profiles (name, color) VALUES (?, '#123456')", (name,)).lastrowid
+db.commit()
+db.close()
+
+def add(**body):
+    return client.post("/api/pending-events", json={"title": "Practice", "date": "2027-02-01", **body})
+
+# Case and spacing don't matter; a first name is enough when only one profile has it; a list works as well as text
+r = add(profiles="  emma ,JACK,  family ")
+assert r.status_code == 201, r.get_json()
+assert r.get_json()["events"][0]["profile_ids"] == [ids["Emma"], ids["Jack Smith"], ids["Family"]], r.get_json()
+assert r.get_json()["unknown_profiles"] == []
+r = add(profiles=["Jack  Smith", "Emma, Family", "emma"])
+assert r.get_json()["events"][0]["profile_ids"] == [ids["Jack Smith"], ids["Emma"], ids["Family"]], r.get_json()
+
+# Names that match nothing, or more than one profile by first name, come back so Hermes can say so
+r = add(profiles="Emma, Jak, Sam")
+assert r.get_json()["events"][0]["profile_ids"] == [ids["Emma"]], r.get_json()
+assert r.get_json()["unknown_profiles"] == ["Jak", "Sam"], r.get_json()
+r = add(profiles="Nobody")
+assert r.status_code == 201 and r.get_json()["events"][0]["profile_ids"] == [], "still saved, just for no one"
+
+# Bad lists are refused
+for bad in [5, ["Emma", 5], ["x" * 61], ", ".join(f"P{i}" for i in range(21))]:
+    r = add(profiles=bad)
+    assert r.status_code == 400 and "profile" in r.get_json()["error"].lower(), (bad if len(str(bad)) < 50 else "long", r.get_json())
+
+# A photo's events are all for the profiles given
+answer_with([{**base, "title": "Game 1"}, {**base, "title": "Game 2"}])
+r = post({"image": b64(JPEG), "source": "email", "profiles": "Jack, Ghost"})
+assert [e["profile_ids"] for e in r.get_json()["events"]] == [[ids["Jack Smith"]], [ids["Jack Smith"]]], r.get_json()
+assert r.get_json()["unknown_profiles"] == ["Ghost"], r.get_json()
+answer_with([])
+r = post({"image": b64(JPEG), "profiles": "Ghost"})
+assert r.get_json() == {"events": [], "unknown_profiles": ["Ghost"]}, r.get_json()
+
+# Listed with their profiles; a profile deleted since drops out of the list
+game = next(p for p in pending() if p["title"] == "Game 1")
+assert game["profile_ids"] == [ids["Jack Smith"]], game
+db = get_db()
+db.execute("DELETE FROM profiles WHERE id = ?", (ids["Jack Smith"],))
+db.commit()
+db.close()
+game = next(p for p in pending() if p["title"] == "Game 1")
+assert game["profile_ids"] == [], game
 
 print("ALL PASSED")

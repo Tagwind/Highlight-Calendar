@@ -38,6 +38,19 @@
               @if (item.location) {
                 <span class="found__where">{{ item.location }}</span>
               }
+              @if (forProfiles(item); as people) {
+                @if (people.length) {
+                  <span class="found__for">
+                    For
+                    @for (p of people; track p.id; let last = $last) {
+                      <span class="found__person"
+                        ><span class="found__dot" [style.background]="p.color"></span>{{ p.name
+                        }}{{ last ? '' : ', ' }}</span
+                      >
+                    }
+                  </span>
+                }
+              }
               @if (from(item); as from) {
                 <span class="found__from">{{ from }}</span>
               }

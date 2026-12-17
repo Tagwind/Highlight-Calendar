@@ -11,6 +11,7 @@ Lets Hermes Agent hand events it finds to the Highlight calendar. Email a flyer 
 | `read_events_from_image` | Reads a photo Hermes received and puts every event in it on the review list. Converts any format (HEIC, WebP, GIF...) to a small JPEG first. |
 | `add_event_for_review` | Puts one event described in words on the review list. |
 | `list_events_for_review` | What's waiting on the review list. |
+| `list_profiles` | The household's profiles, so Hermes can tell the sender which names exist. |
 | `calendar_today` | Today's date in the calendar's time zone, for "next Friday" and the like. |
 
 Photos are read only from Hermes' own image caches (`/opt/data/cache`, `/opt/data/image_cache`), so the model can't be talked into sending any other file from the container.
@@ -49,6 +50,13 @@ Hermes starts the server itself (over stdio) inside its container, using the Pyt
    ```
    A server's name in a platform's list works as an allowlist. Email then gets the calendar tools and nothing else: no terminal, web or file tools that an email could try to misuse.
 
+   Hermes also adds its `mobile_device` tools to every platform, allowlist or not. Turn them off in the same file:
+   ```yaml
+   agent:
+     disabled_toolsets: [mobile_device]
+   ```
+   This applies to every platform; nothing here uses those tools.
+
 5. **Set up the email channel**, if it isn't already: `docker exec -it hermes hermes gateway setup`, then choose Email. Set `EMAIL_ALLOWED_USERS` and `EMAIL_AUTHSERV_ID` (see `docs/SETUP_NOTES.md`, section 5).
 
 6. `docker restart hermes`, then check:
@@ -59,9 +67,17 @@ Hermes starts the server itself (over stdio) inside its container, using the Pyt
 
 Email the Hermes address from an allowed sender, with a flyer photo attached. Within a minute (more if the model has to load), Hermes should reply with what it found, and the companion app's **To review** tile should count it. Each event shows "Emailed by ...".
 
+### Who the events are for
+
+Put profile names in the subject, separated by commas, for example **`Emma, Jack`**. The events then show "For Emma, Jack" in the review list, and those profiles are filled in when you open the event to add it.
+- Matching ignores case and extra spaces. A first name works if only one profile has it ("Emma" finds "Emma Smith").
+- Names that match no profile are left off, and Hermes' reply says which ones, with the list of profiles.
+- A subject that isn't a list of names (e.g. "Soccer flyer") is ignored. Leave the subject empty, or use something like that, for events that are for nobody in particular.
+
 ## Notes
 
 - **The PC has to be on:** Ollama and Hermes run there.
 - **Moving Flask to the Pi:** set `HIGHLIGHT_URL` to the Pi's address, and make sure the Pi is reachable from the PC.
 - **Model swapping:** Hermes and the photo reading share the `qwen3.5:9b` model, but at different context sizes (64k and 8k). Ollama reloads the model when switching between them, which takes a few seconds.
+- **The inbox isn't cleaned up.** Hermes marks mail it has read as read, but never deletes it. Gmail's 15GB takes years to fill with flyer photos. To keep it tidy anyway, use a Google Apps Script in the Hermes Gmail account with a daily trigger that trashes read mail older than 30 days (see `docs/SETUP_NOTES.md`, section 5).
 - **Testing the server without Hermes running:** start a throwaway container from the Hermes image with this folder mounted at `/opt/highlight-mcp`, and connect an MCP client to `/opt/hermes/.venv/bin/python /opt/highlight-mcp/highlight_calendar_mcp.py` over stdio. This is how it was tested.

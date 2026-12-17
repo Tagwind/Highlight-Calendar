@@ -2,7 +2,14 @@ import { Component, ElementRef, computed, inject, signal, viewChild } from '@ang
 import { Button, Drawer } from '../../base-components';
 import { Icon } from '../../icon';
 import { CalendarEvent, EventDraft, PendingEvent } from '../../models';
-import { ApiClient, ApiError, AppSettingsService, PendingEventsService, ToastService } from '../../services';
+import {
+  ApiClient,
+  ApiError,
+  AppSettingsService,
+  PendingEventsService,
+  ProfileService,
+  ToastService,
+} from '../../services';
 import { isAllDay, parseEventDate, parseISO } from '../../utils/date-utils';
 import { findDuplicate } from '../../utils/duplicates';
 import { todayIn } from '../../utils/time-utils';
@@ -30,6 +37,7 @@ export class PhotoEvents {
   private readonly api = inject(ApiClient);
   private readonly settings = inject(AppSettingsService);
   private readonly toasts = inject(ToastService);
+  private readonly profiles = inject(ProfileService).profiles.value;
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('file');
 
   protected readonly stage = signal<Stage>('closed');
@@ -186,6 +194,12 @@ export class PhotoEvents {
     if (!d.start_time) return `${text} · All day`;
     const times = [d.start_time, d.end_time].filter((t): t is string => !!t).map((t) => this.clock(t));
     return `${text} · ${times.join(' – ')}`;
+  }
+
+  /** The profiles a pending event is for, for showing their names. */
+  protected forProfiles(item: PendingEvent) {
+    const byId = new Map(this.profiles().map((p) => [p.id, p]));
+    return item.profile_ids.flatMap((id) => byId.get(id) ?? []);
   }
 
   /** Where an event came from, when it wasn't scanned in the app: Hermes passes on emails and chats. */

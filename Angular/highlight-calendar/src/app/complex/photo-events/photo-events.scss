@@ -91,6 +91,28 @@
   font-weight: 600;
 }
 
+.found__for {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.found__person {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-primary);
+}
+
+.found__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
 .found__when,
 .found__where,
 .found__from {

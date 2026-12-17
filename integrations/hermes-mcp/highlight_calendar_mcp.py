@@ -56,7 +56,11 @@ server = MCPServer(
         "...]'). When they describe an event in words, call add_event_for_review once per event (use "
         "calendar_today to work out dates like 'next Friday'). These tools never put anything on the calendar: "
         "events wait in the Highlight app under 'To review' until a person checks them. Afterwards, tell the "
-        "sender what was found and that it is waiting for review. Don't make up details the message doesn't give."
+        "sender what was found and that it is waiting for review. Don't make up details the message doesn't give.\n"
+        "Profiles: an email's subject may list who the events are for, as names separated by commas (e.g. "
+        "'Emma, Jack'). Pass those names as `profiles`, exactly as written. The calendar matches them to its "
+        "profiles; if a tool says some names weren't recognised, tell the sender which ones. A subject that isn't "
+        "a list of names (e.g. 'Soccer flyer') is not profiles."
     ),
 )
 
@@ -118,7 +122,15 @@ def _as_jpeg(path):
         raise CalendarError("That file isn't a picture that can be read.")
 
 
-def _describe(event):
+def _profile_names():
+    """Profile id -> name. Best effort: only used to word replies."""
+    try:
+        return {p["id"]: p["name"] for p in _call("GET", "/api/profiles")}
+    except CalendarError:
+        return {}
+
+
+def _describe(event, names=None):
     """One line per event, for the model to pass on."""
     when = event["date"]
     if event.get("end_date"):
@@ -132,16 +144,34 @@ def _describe(event):
     line = f"- {event['title']}: {when}"
     if event.get("location"):
         line += f", at {event['location']}"
+    if event.get("profile_ids") and names is not None:
+        line += f" (for {', '.join(names.get(i, '?') for i in event['profile_ids'])})"
     return line
 
 
-def _source(channel, sender):
-    return {"source": channel, "source_detail": sender or None}
+def _report(heading, answer):
+    """The saved events, who they are for, and any profile names that matched no one."""
+    names = _profile_names()
+    text = heading + "\n" + "\n".join(_describe(e, names) for e in answer["events"])
+    if answer.get("unknown_profiles"):
+        known = ", ".join(sorted(names.values(), key=str.casefold)) or "none set up yet"
+        text += (
+            f"\nThese names didn't match a profile, so the events aren't for them: "
+            f"{', '.join(answer['unknown_profiles'])}. The profiles are: {known}."
+        )
+    return text
+
+
+def _source(channel, sender, profiles):
+    return {"source": channel, "source_detail": sender or None, "profiles": profiles or []}
 
 
 @server.tool()
 def read_events_from_image(
-    image_path: str, sender: str | None = None, channel: Literal["email", "chat"] = "email"
+    image_path: str,
+    sender: str | None = None,
+    channel: Literal["email", "chat"] = "email",
+    profiles: list[str] | str | None = None,
 ) -> str:
     """Find the events in a photo (a flyer, invitation, ticket, school calendar, screenshot...) and put them on the
     Highlight calendar's "To review" list. Nothing is added to the calendar itself until a person approves it.
@@ -150,14 +180,15 @@ def read_events_from_image(
         image_path: Where the photo is, from "[User sent an image: <path>]".
         sender: Who sent it, e.g. "Sam <sam@example.com>". Shown next to the events in the app.
         channel: How it arrived: "email" or "chat".
+        profiles: Who the events are for: the names listed in the email's subject, e.g. ["Emma", "Jack"] (a comma-separated string also works).
     """
     jpeg = _as_jpeg(_checked_path(image_path))
-    body = {"image": base64.b64encode(jpeg).decode("ascii"), **_source(channel, sender)}
-    events = _call("POST", "/api/events/from-image", json=body, timeout=SCAN_TIMEOUT)["events"]
-    if not events:
+    body = {"image": base64.b64encode(jpeg).decode("ascii"), **_source(channel, sender, profiles)}
+    answer = _call("POST", "/api/events/from-image", json=body, timeout=SCAN_TIMEOUT)
+    if not answer["events"]:
         return "No events were found in that photo. Nothing was added."
-    lines = "\n".join(_describe(e) for e in events)
-    return f"Found {len(events)} event(s), now waiting in the Highlight app under To review:\n{lines}"
+    count = len(answer["events"])
+    return _report(f"Found {count} event(s), now waiting in the Highlight app under To review:", answer)
 
 
 @server.tool()
@@ -171,6 +202,7 @@ def add_event_for_review(
     notes: str | None = None,
     sender: str | None = None,
     channel: Literal["email", "chat"] = "email",
+    profiles: list[str] | str | None = None,
 ) -> str:
     """Put one event described in a message on the Highlight calendar's "To review" list. Nothing is added to the
     calendar itself until a person approves it. Call once per event.
@@ -185,6 +217,7 @@ def add_event_for_review(
         notes: Other useful details from the message, in a sentence or two.
         sender: Who sent it, e.g. "Sam <sam@example.com>".
         channel: How it arrived: "email" or "chat".
+        profiles: Who the event is for: the names listed in the email's subject, e.g. ["Emma", "Jack"] (a comma-separated string also works).
     """
     body = {
         "title": title,
@@ -194,10 +227,9 @@ def add_event_for_review(
         "end_date": end_date,
         "location": location,
         "notes": notes,
-        **_source(channel, sender),
+        **_source(channel, sender, profiles),
     }
-    event = _call("POST", "/api/pending-events", json=body)
-    return f"Waiting in the Highlight app under To review:\n{_describe(event)}"
+    return _report("Waiting in the Highlight app under To review:", _call("POST", "/api/pending-events", json=body))
 
 
 @server.tool()
@@ -206,7 +238,15 @@ def list_events_for_review() -> str:
     events = _call("GET", "/api/pending-events")
     if not events:
         return "Nothing is waiting for review."
-    return f"{len(events)} event(s) waiting for review:\n" + "\n".join(_describe(e) for e in events)
+    names = _profile_names()
+    return f"{len(events)} event(s) waiting for review:\n" + "\n".join(_describe(e, names) for e in events)
+
+
+@server.tool()
+def list_profiles() -> str:
+    """The household's profiles (the people events can be for), by name."""
+    names = sorted(_profile_names().values(), key=str.casefold)
+    return "Profiles: " + ", ".join(names) if names else "No profiles are set up yet."
 
 
 @server.tool()
