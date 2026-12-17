@@ -10,12 +10,16 @@ reads emails and hands over what it finds through its MCP tools (integrations/he
 an event written in the email's text through POST /api/pending-events. Nothing from either is put on the calendar
 without someone checking it.
 
+While any are waiting, the notification center says so (one notification, key REVIEW_NOTIFICATION_KEY); clicking it
+opens the review list on a large screen.
+
 Register with:
     from blueprints.pending_events import pending_bp
     app.register_blueprint(pending_bp)
 """
 
 import json
+import logging
 import uuid
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -24,9 +28,17 @@ from flask import Blueprint, jsonify
 
 from ai_event_pipeline import clean_events
 from api_utils import json_object
+from blueprints.notifications import remove_notification, upsert_notification
 from db import _json_list, get_db
 
 pending_bp = Blueprint("pending_events", __name__)
+log = logging.getLogger(__name__)
+
+# The notification saying events are waiting (one at a time: each new batch replaces it), and the app action its
+# click runs, which opens the review list (registered in the Angular app.ts)
+REVIEW_NOTIFICATION_KEY = "pending-events"
+REVIEW_ACTION = "open-review"
+_FROM = {"photo": "From a scanned photo", "email": "Emailed", "chat": "Sent to Hermes"}
 
 _FIELDS = ("title", "date", "end_date", "start_time", "end_time", "location", "notes")
 # Where a pending event can come from: scanned in the app, or handed over by Hermes from an email or a chat
@@ -183,6 +195,39 @@ def _existing_profiles(db):
     return {r["id"] for r in db.execute("SELECT id FROM profiles")}
 
 
+def _waiting_title(count):
+    return f"{count} event{'' if count == 1 else 's'} ready for review"
+
+
+def _notify_waiting(db, drafts, source, source_detail):
+    """Tells the notification center there are events to check, naming the newest. Kept until dismissed, or until
+    nothing is waiting (_update_waiting). A failure here is logged, never allowed to lose the events."""
+    try:
+        count = db.execute("SELECT COUNT(*) FROM pending_events").fetchone()[0]
+        origin = _FROM.get(source, "Found")
+        if source == "email" and source_detail:
+            origin += f" by {source_detail}"
+        titles = ", ".join(d.get("title") or "Untitled" for d in drafts)
+        upsert_notification(db, _waiting_title(count), f"{origin}: {titles}", drop_off_minutes=0,
+                            action_type=REVIEW_ACTION, key=REVIEW_NOTIFICATION_KEY)
+    except Exception:
+        log.exception("Couldn't send the events-to-review notification")
+
+
+def _update_waiting(db):
+    """After one is checked: the notification's count follows, without counting as new again, and it goes once
+    nothing is waiting."""
+    try:
+        count = db.execute("SELECT COUNT(*) FROM pending_events").fetchone()[0]
+        if count:
+            db.execute("UPDATE notifications SET title = ? WHERE key = ?",
+                       (_waiting_title(count), REVIEW_NOTIFICATION_KEY))
+        else:
+            remove_notification(db, REVIEW_NOTIFICATION_KEY)
+    except Exception:
+        log.exception("Couldn't update the events-to-review notification")
+
+
 def save_found(drafts, source, source_detail=None, profile_ids=None):
     """Saves events found together (one photo, one email) as one batch, and returns them as the API lists them.
     `drafts` are already cleaned (ai_event_pipeline.clean_events). `profile_ids` (see match_profiles) says who they
@@ -203,6 +248,7 @@ def save_found(drafts, source, source_detail=None, profile_ids=None):
             ).lastrowid
             for d in drafts
         ]
+        _notify_waiting(db, drafts, source, source_detail)
         db.commit()
         marks = ", ".join("?" for _ in ids)
         rows = db.execute(f"SELECT * FROM pending_events WHERE id IN ({marks}) ORDER BY id", ids).fetchall()
@@ -263,6 +309,8 @@ def remove_pending(pending_id):
     db = get_db()
     try:
         gone = db.execute("DELETE FROM pending_events WHERE id = ?", (pending_id,)).rowcount
+        if gone:
+            _update_waiting(db)
         db.commit()
     finally:
         db.close()

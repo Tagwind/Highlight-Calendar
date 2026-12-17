@@ -328,4 +328,53 @@ db.close()
 game = next(p for p in pending() if p["title"] == "Game 1")
 assert game["profile_ids"] == [], game
 
+# --- The notification center says while events are waiting, and clicking it opens the review list ---
+def review_notifications():
+    db = get_db()
+    try:
+        return [dict(r) for r in db.execute("SELECT * FROM notifications WHERE key = 'pending-events'")]
+    finally:
+        db.close()
+
+def clear_pending():
+    for p in pending():
+        assert client.delete(f"/api/pending-events/{p['id']}").status_code == 200
+
+clear_pending()
+assert review_notifications() == [], "goes once nothing is waiting"
+
+answer_with([])
+post({"image": b64(JPEG)})
+assert review_notifications() == [], "nothing found, nothing to say"
+
+answer_with([{**base, "title": "Bake sale"}, {**base, "title": "Book fair"}])
+post({"image": b64(JPEG), "source": "email", "source_detail": "Pat <pat@example.com>"})
+[n] = review_notifications()
+assert n["title"] == "2 events ready for review", n
+assert n["description"] == "Emailed by Pat <pat@example.com>: Bake sale, Book fair", n
+assert n["action_type"] == "open-review" and n["expires_at"] is None, "clickable, and stays until dismissed"
+
+# Another batch replaces it, with the new total and the newest events
+add(title="Dentist")
+[n2] = review_notifications()
+assert n2["title"] == "3 events ready for review" and n2["description"] == "Sent to Hermes: Dentist", n2
+
+# Checking one updates the count without making it new again; checking the last takes it away
+first = pending()[0]
+client.delete(f"/api/pending-events/{first['id']}")
+[n3] = review_notifications()
+assert n3["title"] == "2 events ready for review" and n3["created_at"] == n2["created_at"], n3
+clear_pending()
+assert review_notifications() == [], "nothing left to check"
+
+# A notification that can't be sent never loses the events
+import blueprints.pending_events as pe
+real = pe.upsert_notification
+pe.upsert_notification = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
+try:
+    r = add(title="Still saved")
+    assert r.status_code == 201 and [p["title"] for p in pending()] == ["Still saved"], r.get_json()
+finally:
+    pe.upsert_notification = real
+
 print("ALL PASSED")

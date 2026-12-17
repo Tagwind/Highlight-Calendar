@@ -1,9 +1,10 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { HeaderBar } from './complex/header-bar/header-bar';
 import { NotificationCenter } from './complex/notification-center/notification-center';
+import { PhotoEvents } from './complex/photo-events/photo-events';
 import { ReminderDialog } from './complex/reminder-dialog/reminder-dialog';
 import { TodayPopup } from './complex/today-popup/today-popup';
 import { ToastHost } from './complex/toast-host/toast-host';
@@ -27,6 +28,7 @@ interface NavItem {
     ConfirmDialog,
     Icon,
     NotificationCenter,
+    PhotoEvents,
     ReminderDialog,
     TodayPopup,
     ToastHost,
@@ -58,12 +60,16 @@ export class App {
 
   private theme = inject(ThemeService);
   private router = inject(Router);
+  /** The review list for large screens (not in the companion app, which shows its own). */
+  private reviewList = viewChild(PhotoEvents);
 
   constructor() {
     // The backend's sync sends this with problems about a calendar account (sync_engine.SETTINGS_ACTION)
     this.notifications.registerAction('open-calendar-accounts', () =>
       this.router.navigate(['/settings'], { fragment: 'calendar-accounts' }),
     );
+    // The backend sends this when the AI adds events to the review list (pending_events.REVIEW_ACTION)
+    this.notifications.registerAction('open-review', () => this.reviewList()?.open());
   }
 
   /** The deepest active route's data, updated on every navigation. */

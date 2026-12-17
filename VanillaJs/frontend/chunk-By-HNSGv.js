@@ -1,1 +1,0 @@
-import{Jt as iI,Lt as ac,on as rE,un as sc}from"./main-KPR2BUNR.js";var o=class e{static ɵfac=function(t){return new(t||e)};static ɵcmp=rE({type:e,selectors:[[`hl-lists`]],decls:2,vars:0,template:function(t,m){t&1&&(sc(0,`p`),iI(1,`lists works!`),ac())},encapsulation:2})};export{o as Lists};

@@ -37,6 +37,12 @@
   --warning: #d97706;
 }
 
+// A side panel has room for a wider list than the default drawer
+:host([data-side='left']),
+:host([data-side='right']) {
+  --hl-drawer-size: 30rem;
+}
+
 .found {
   display: flex;
   flex-direction: column;

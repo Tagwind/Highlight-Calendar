@@ -18,6 +18,7 @@ Runs on the Python in Hermes' image, which has what it needs (mcp 2, requests, P
 import base64
 import io
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -47,6 +48,11 @@ MAX_SIDE = 1280
 # The app waits up to 100s for the AI (the model may have to load first)
 SCAN_TIMEOUT = 115
 API_TIMEOUT = 15
+# Most names a subject may list, and how long each may be (the calendar's own limits, pending_events.py)
+MAX_SUBJECT_NAMES = 20
+MAX_SUBJECT_NAME_LENGTH = 60
+# "Re:", "Fwd:", "FW:", repeated ("Fwd: Re: Emma")
+_REPLY_PREFIXES = re.compile(r"^(?:(?:re|fwd?)\s*:\s*)+", re.IGNORECASE)
 
 server = MCPServer(
     name="highlight-calendar",
@@ -55,13 +61,17 @@ server = MCPServer(
         "invitation for an event, call read_events_from_image with the image's path (from '[User sent an image: "
         "...]'). When they describe an event in words, call add_event_for_review once per event (use "
         "calendar_today to work out dates like 'next Friday'). These tools never put anything on the calendar: "
-        "events wait in the Highlight app under 'To review' until a person checks them. Afterwards, tell the "
-        "sender what was found and that it is waiting for review. Don't make up details the message doesn't give.\n"
-        "Profiles: an email's subject may list who the events are for, as names separated by commas (e.g. "
-        "'Emma, Jack'). Pass those names as `profiles`, exactly as written. The calendar matches them to its "
-        "profiles, forgiving small typos; if a tool says it took a name as a typo of a profile's, or that some names "
-        "weren't recognised, tell the sender. A subject that isn't "
-        "a list of names (e.g. 'Soccer flyer') is not profiles."
+        "events wait in the Highlight app under 'To review' until a person checks them there. Don't make up "
+        "details the message doesn't give.\n"
+        "Your reply: a short summary of what was added to the review list (each event's title, date, time, place "
+        "and who it is for, as the tool reported them), then one line saying they are waiting in the Highlight app "
+        "under 'To review'. That is the whole reply. You cannot approve events or put them on the calendar, so "
+        "never ask the sender to confirm or approve them, and don't offer to. If the sender asks you to approve, "
+        "add or change events on the calendar, say that is done in the Highlight app.\n"
+        "Subject: always pass the email's subject line as `subject`, copied exactly from '[Subject: ...]' (an "
+        "empty string when there is none). Don't decide what it means: the calendar works out whether it names "
+        "who the events are for. Never put the subject in `sender`. If the tool's answer says names were taken as "
+        "typos or weren't recognised, say so in the summary."
     ),
 )
 
@@ -150,7 +160,18 @@ def _describe(event, names=None):
     return line
 
 
-def _report(heading, answer):
+def _subject_names(subject):
+    """The names an email subject may list ("Emma, Jack"), for the calendar to match to its profiles. Forwarding
+    prefixes are dropped. A subject that can't be a list of names (too many parts, or long ones: a sentence) gives
+    none, rather than a request the calendar would refuse."""
+    subject = _REPLY_PREFIXES.sub("", " ".join((subject or "").split()))
+    parts = [p.strip() for p in subject.split(",") if p.strip()]
+    if not parts or len(parts) > MAX_SUBJECT_NAMES or any(len(p) > MAX_SUBJECT_NAME_LENGTH for p in parts):
+        return []
+    return parts
+
+
+def _report(heading, answer, subject_names):
     """The saved events, who they are for, names taken as typos, and any that matched no one."""
     names = _profile_names()
     text = heading + "\n" + "\n".join(_describe(e, names) for e in answer["events"])
@@ -158,42 +179,47 @@ def _report(heading, answer):
         text += "\nTaken as typos: " + ", ".join(
             f"'{c['typed']}' as {c['profile']}" for c in answer["corrected_profiles"]
         ) + "."
-    if answer.get("unknown_profiles"):
+    unknown = answer.get("unknown_profiles") or []
+    if unknown and len(unknown) == len(subject_names):
+        # Nothing in the subject named anyone: most likely it just describes the email ("Soccer flyer")
+        text += "\nThe subject doesn't name a profile, so the events aren't marked for anyone."
+    elif unknown:
         known = ", ".join(sorted(names.values(), key=str.casefold)) or "none set up yet"
         text += (
-            f"\nThese names didn't match a profile, so the events aren't for them: "
-            f"{', '.join(answer['unknown_profiles'])}. The profiles are: {known}."
+            f"\nThese names in the subject didn't match a profile, so the events aren't for them: "
+            f"{', '.join(unknown)}. The profiles are: {known}."
         )
     return text
 
 
-def _source(channel, sender, profiles):
-    return {"source": channel, "source_detail": sender or None, "profiles": profiles or []}
+def _source(channel, sender, subject_names):
+    return {"source": channel, "source_detail": sender or None, "profiles": subject_names}
 
 
 @server.tool()
 def read_events_from_image(
     image_path: str,
+    subject: str,
     sender: str | None = None,
     channel: Literal["email", "chat"] = "email",
-    profiles: list[str] | str | None = None,
 ) -> str:
     """Find the events in a photo (a flyer, invitation, ticket, school calendar, screenshot...) and put them on the
     Highlight calendar's "To review" list. Nothing is added to the calendar itself until a person approves it.
 
     Args:
-        image_path: Where the photo is, from "[User sent an image: <path>]".
-        sender: Who sent it, e.g. "Sam <sam@example.com>". Shown next to the events in the app.
+        image_path: Where the photo is, from "[Image attached at: <path>]" or "[User sent an image: <path>]".
+        subject: The email's subject line, copied exactly from "[Subject: ...]". "" when there is none.
+        sender: Who sent it (their name or address, never the subject). Shown next to the events in the app.
         channel: How it arrived: "email" or "chat".
-        profiles: Who the events are for: the names listed in the email's subject, e.g. ["Emma", "Jack"] (a comma-separated string also works).
     """
     jpeg = _as_jpeg(_checked_path(image_path))
-    body = {"image": base64.b64encode(jpeg).decode("ascii"), **_source(channel, sender, profiles)}
+    names = _subject_names(subject)
+    body = {"image": base64.b64encode(jpeg).decode("ascii"), **_source(channel, sender, names)}
     answer = _call("POST", "/api/events/from-image", json=body, timeout=SCAN_TIMEOUT)
     if not answer["events"]:
         return "No events were found in that photo. Nothing was added."
     count = len(answer["events"])
-    return _report(f"Found {count} event(s), now waiting in the Highlight app under To review:", answer)
+    return _report(f"Found {count} event(s), now waiting in the Highlight app under To review:", answer, names)
 
 
 @server.tool()
@@ -205,9 +231,9 @@ def add_event_for_review(
     end_date: str | None = None,
     location: str | None = None,
     notes: str | None = None,
+    subject: str = "",
     sender: str | None = None,
     channel: Literal["email", "chat"] = "email",
-    profiles: list[str] | str | None = None,
 ) -> str:
     """Put one event described in a message on the Highlight calendar's "To review" list. Nothing is added to the
     calendar itself until a person approves it. Call once per event.
@@ -220,10 +246,11 @@ def add_event_for_review(
         end_date: YYYY-MM-DD, only for an event over several days.
         location: Where it is, if given.
         notes: Other useful details from the message, in a sentence or two.
-        sender: Who sent it, e.g. "Sam <sam@example.com>".
+        subject: The email's subject line, copied exactly from "[Subject: ...]". "" when there is none.
+        sender: Who sent it (their name or address, never the subject).
         channel: How it arrived: "email" or "chat".
-        profiles: Who the event is for: the names listed in the email's subject, e.g. ["Emma", "Jack"] (a comma-separated string also works).
     """
+    names = _subject_names(subject)
     body = {
         "title": title,
         "date": date,
@@ -232,9 +259,10 @@ def add_event_for_review(
         "end_date": end_date,
         "location": location,
         "notes": notes,
-        **_source(channel, sender, profiles),
+        **_source(channel, sender, names),
     }
-    return _report("Waiting in the Highlight app under To review:", _call("POST", "/api/pending-events", json=body))
+    answer = _call("POST", "/api/pending-events", json=body)
+    return _report("Waiting in the Highlight app under To review:", answer, names)
 
 
 @server.tool()

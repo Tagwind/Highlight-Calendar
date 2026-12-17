@@ -2,7 +2,7 @@
 <input #file type="file" accept="image/*" hidden (change)="onPicked(file)" />
 
 <hl-drawer
-  side="bottom"
+  [side]="side()"
   [heading]="stage() === 'reading' ? 'Reading your photo' : 'Events to review'"
   [open]="sheetOpen()"
   (openChange)="setSheetOpen($event)"

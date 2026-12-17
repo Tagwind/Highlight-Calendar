@@ -1,1 +1,0 @@
-import{Jt as iI,Lt as ac,on as rE,un as sc}from"./main-KPR2BUNR.js";var l=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=rE({type:t,selectors:[[`hl-meals`]],decls:2,vars:0,template:function(e,i){e&1&&(sc(0,`p`),iI(1,`meals works!`),ac())},encapsulation:2})};export{l as Meals};

@@ -1,5 +1,5 @@
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
-import { Button, Drawer } from '../../base-components';
+import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Button, Drawer, DrawerSide } from '../../base-components';
 import { Icon } from '../../icon';
 import { CalendarEvent, EventDraft, PendingEvent } from '../../models';
 import {
@@ -25,14 +25,19 @@ type Stage = 'closed' | 'reading' | 'review';
  * the list. An event that looks like one already on the calendar (see findDuplicate) is marked, so it isn't added
  * twice by mistake.
  *   <hl-photo-events #photo />  <hl-tile (click)="photo.scan()" ... />  <hl-tile (click)="photo.open()" ... />
+ * On a large screen, slide it in from the side: <hl-photo-events side="right" />
  */
 @Component({
   selector: 'hl-photo-events',
   imports: [Button, Drawer, EventFormDialog, Icon],
   templateUrl: './photo-events.html',
   styleUrl: './photo-events.scss',
+  host: { '[attr.data-side]': 'side()' },
 })
 export class PhotoEvents {
+  /** Where the list slides in from: a sheet from the bottom on a phone, a panel from the side on a large screen. */
+  readonly side = input<DrawerSide>('bottom');
+
   private readonly pending = inject(PendingEventsService);
   private readonly api = inject(ApiClient);
   private readonly settings = inject(AppSettingsService);

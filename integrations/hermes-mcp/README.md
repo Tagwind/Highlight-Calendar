@@ -65,14 +65,17 @@ Hermes starts the server itself (over stdio) inside its container, using the Pyt
 
 ## Trying it
 
-Email the Hermes address from an allowed sender, with a flyer photo attached. Within a minute (more if the model has to load), Hermes should reply with what it found, and the companion app's **To review** tile should count it. Each event shows "Emailed by ...".
+Email the Hermes address from an allowed sender, with a flyer photo attached. Within a minute (more if the model has to load), Hermes should reply with what it found, and the companion app's **To review** tile should count it. Each event shows "Emailed by ...". On a large screen, the notification center says "N events ready for review" (within a minute); clicking it opens the list.
+
+Hermes' reply only summarises what went on the review list. It can't approve events, so it won't ask you to; approving is done in the app.
 
 ### Who the events are for
 
-Put profile names in the subject, separated by commas, for example **`Emma, Jack`**. The events then show "For Emma, Jack" in the review list, and those profiles are filled in when you open the event to add it.
+Put profile names in the subject, separated by commas, for example **`Emma, Jack`**. Hermes copies the subject to the tools as it is, and the server decides whether it names profiles: leaving that judgement to a small model proved unreliable (it sometimes put the subject in the sender field, or left it out). The events then show "For Emma, Jack" in the review list, and those profiles are filled in when you open the event to add it.
 - Matching ignores case and extra spaces. A first name works if only one profile has it ("Emma" finds "Emma Smith").
 - Small typos are forgiven: a letter missing, extra or wrong, or two letters swapped ("Emmma", "Jakc"). One typo is allowed in names up to 5 letters, two in longer ones, none in names under 3 letters. A typo is only corrected when exactly one profile is that close, and Hermes' reply says what it assumed ("Taken as typos: 'Emmma' as Emma Smith").
 - Names that match no profile are left off, and Hermes' reply says which ones, with the list of profiles.
+- "Fwd:" and "Re:" are ignored. But a *reply* in an existing thread doesn't reach Hermes with its subject at all (the email plugin drops subjects starting with "Re:"), so start a new email to name profiles.
 - A subject that isn't a list of names (e.g. "Soccer flyer") is ignored. Leave the subject empty, or use something like that, for events that are for nobody in particular.
 
 ## Notes
@@ -80,5 +83,6 @@ Put profile names in the subject, separated by commas, for example **`Emma, Jack
 - **The PC has to be on:** Ollama and Hermes run there.
 - **Moving Flask to the Pi:** set `HIGHLIGHT_URL` to the Pi's address, and make sure the Pi is reachable from the PC.
 - **Model swapping:** Hermes and the photo reading share the `qwen3.5:9b` model, but at different context sizes (64k and 8k). Ollama reloads the model when switching between them, which takes a few seconds.
+- **One conversation per sender.** Hermes keeps every email from a sender in one ongoing conversation, so it can pick up old habits from earlier replies. Email `/new` (empty subject, `/new` as the whole body) to start fresh, e.g. after changing these instructions.
 - **The inbox isn't cleaned up.** Hermes marks mail it has read as read, but never deletes it. Gmail's 15GB takes years to fill with flyer photos. To keep it tidy anyway, use a Google Apps Script in the Hermes Gmail account with a daily trigger that trashes read mail older than 30 days (see `docs/SETUP_NOTES.md`, section 5).
 - **Testing the server without Hermes running:** start a throwaway container from the Hermes image with this folder mounted at `/opt/highlight-mcp`, and connect an MCP client to `/opt/hermes/.venv/bin/python /opt/highlight-mcp/highlight_calendar_mcp.py` over stdio. This is how it was tested.

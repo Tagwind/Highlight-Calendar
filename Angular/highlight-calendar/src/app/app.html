@@ -44,6 +44,10 @@
 </div>
 
 <hl-notification-center [(open)]="notificationsOpen" />
+<!-- The AI's events waiting to be checked, opened from their notification (the companion app has its own) -->
+@if (!companion()) {
+  <hl-photo-events side="right" />
+}
 <hl-today-popup />
 <hl-reminder-dialog />
 <hl-confirm-dialog />
