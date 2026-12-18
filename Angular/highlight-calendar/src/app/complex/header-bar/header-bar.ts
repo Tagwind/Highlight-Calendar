@@ -12,10 +12,21 @@ import { timeFormatter } from '../../utils/time-utils';
 import { CalendarHeader } from '../calendar-header/calendar-header';
 import { DateLabel } from '../date-label/date-label';
 import { MajorEventChip } from '../major-event-chip/major-event-chip';
+import { WeatherForecast } from '../weather-forecast/weather-forecast';
 
 @Component({
   selector: 'hl-header-bar',
-  imports: [AvatarComponent, Button, CalendarHeader, Chip, DateLabel, DropDown, MajorEventChip, Toggle],
+  imports: [
+    AvatarComponent,
+    Button,
+    CalendarHeader,
+    Chip,
+    DateLabel,
+    DropDown,
+    MajorEventChip,
+    Toggle,
+    WeatherForecast,
+  ],
   templateUrl: './header-bar.html',
   styleUrl: './header-bar.scss',
 })

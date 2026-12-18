@@ -1,0 +1,100 @@
+<hl-dialog [(open)]="weather.forecastOpen" animation="bottom">
+  <section class="forecast" aria-labelledby="forecast-title">
+    @if (weather.current(); as now) {
+      <header class="now">
+        <div class="now__emoji" aria-hidden="true">{{ now.emoji }}</div>
+        <div class="now__main">
+          <h2 id="forecast-title" class="now__city">{{ now.city }}</h2>
+          <div class="now__temp">{{ now.temperature }}{{ now.unit }}</div>
+          <div class="now__desc">
+            {{ now.description }}
+            @if (now.feelsLike !== null && now.feelsLike !== now.temperature) {
+              · Feels like {{ now.feelsLike }}°
+            }
+          </div>
+        </div>
+        <dl class="now__facts">
+          @if (today(); as t) {
+            <div>
+              <dt>High / low</dt>
+              <dd>{{ t.high }}° / {{ t.low }}°</dd>
+            </div>
+          }
+          @if (now.humidity !== null) {
+            <div>
+              <dt>Humidity</dt>
+              <dd>{{ now.humidity }}%</dd>
+            </div>
+          }
+          @if (now.windSpeed !== null) {
+            <div>
+              <dt>Wind</dt>
+              <dd>{{ now.windSpeed }} {{ now.windUnit }}</dd>
+            </div>
+          }
+          @if (time(today()?.sunrise ?? null); as rise) {
+            <div>
+              <dt>Sunrise</dt>
+              <dd>{{ rise }}</dd>
+            </div>
+          }
+          @if (time(today()?.sunset ?? null); as set) {
+            <div>
+              <dt>Sunset</dt>
+              <dd>{{ set }}</dd>
+            </div>
+          }
+        </dl>
+      </header>
+    } @else {
+      <h2 id="forecast-title" class="now__city">Weather</h2>
+    }
+
+    <h3 class="forecast__heading">{{ rows().length }}-day forecast</h3>
+    @if (rows().length) {
+      <ol class="days">
+        @for (row of rows(); track row.day.date) {
+          <li class="day" [class.day--today]="row.today" [attr.title]="row.details">
+            <span class="day__name">
+              {{ row.name }}
+              <small>{{ row.date }}</small>
+            </span>
+            <span class="day__emoji" aria-hidden="true">{{ row.day.emoji }}</span>
+            <span class="day__rain" aria-hidden="true">
+              @if (row.day.precipitationChance !== null && row.day.precipitationChance >= 10) {
+                💧{{ row.day.precipitationChance }}%
+              }
+            </span>
+            <span class="day__low" aria-hidden="true">{{ row.day.low }}°</span>
+            <span class="day__track" aria-hidden="true">
+              <span
+                class="day__bar"
+                [style.left.%]="row.barLeft"
+                [style.width.%]="row.barWidth"
+                [style.background-size.%]="10000 / row.barWidth"
+                [style.background-position-x.%]="row.barOffset"
+              ></span>
+              @if (row.nowAt !== null) {
+                <span class="day__now" [style.left.%]="row.nowAt"></span>
+              }
+            </span>
+            <span class="day__high" aria-hidden="true">{{ row.day.high }}°</span>
+            <span class="visually-hidden">{{ row.details }}</span>
+          </li>
+        }
+      </ol>
+    } @else {
+      <p class="forecast__empty">The forecast hasn't loaded yet.</p>
+    }
+
+    <footer class="forecast__footer">
+      <span class="forecast__credit">
+        @if (updated(); as at) {
+          Updated {{ at }} ·
+        }
+        <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>
+      </span>
+      <hl-button label="Close" (click)="weather.forecastOpen.set(false)" />
+    </footer>
+  </section>
+</hl-dialog>

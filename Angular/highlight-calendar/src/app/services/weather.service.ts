@@ -1,24 +1,33 @@
-import { computed, effect, inject, Injectable, linkedSignal, resource } from '@angular/core';
+import { computed, effect, inject, Injectable, linkedSignal, resource, signal } from '@angular/core';
 import { toISO } from '../utils/date-utils';
-import { locationLabel, WeatherLocation } from '../models/weather';
+import { locationLabel, WeatherLocation, WeatherUnits } from '../models/weather';
 import { describeWeather } from '../utils/weather-codes';
+import { ApiClient } from './api-client';
 import { AppSettingsService } from './app-settings.service';
 
-// Open-Meteo needs no key or login. Weather data by Open-Meteo.com (CC BY 4.0), which asks for a visible credit link.
-const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
-const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+// The backend fetches from Open-Meteo and caches it (VanillaJs/weather.py), so every screen shares one request.
+// Weather data by Open-Meteo.com (CC BY 4.0), which asks for a visible credit link.
 const REFRESH_MS = 15 * 60_000; // Open-Meteo's current conditions come in 15-minute steps
 const RETRY_MS = 60_000; // after a failure, e.g. the Pi's network isn't up yet at boot
-/** How many days of forecast to fetch, today included (Open-Meteo gives up to 16). */
+/** How many days of forecast the backend sends, today included (FORECAST_DAYS in VanillaJs/weather.py). */
 export const FORECAST_DAYS = 14;
 
 export interface CurrentWeather {
   city: string;
   /** Rounded temperature in the chosen units. */
   temperature: number;
+  /** Rounded "feels like" temperature; null when not given. */
+  feelsLike: number | null;
   unit: '°F' | '°C';
   description: string;
   emoji: string;
+  /** Relative humidity, 0 to 100; null when not given. */
+  humidity: number | null;
+  /** Rounded, in windUnit; null when not given. */
+  windSpeed: number | null;
+  windUnit: 'mph' | 'km/h';
+  /** When the backend last got it from Open-Meteo. */
+  updatedAt: Date;
 }
 
 /** One day of the forecast, in the chosen units. */
@@ -33,6 +42,12 @@ export interface DailyForecast {
   emoji: string;
   /** Highest chance of rain or snow in the day, 0 to 100; null when not given. */
   precipitationChance: number | null;
+  /** Total rain and melted snow, in precipitationUnit; null when not given. */
+  precipitationSum: number | null;
+  precipitationUnit: 'in' | 'mm';
+  /** Strongest wind of the day, rounded, in windUnit; null when not given. */
+  windSpeedMax: number | null;
+  windUnit: 'mph' | 'km/h';
   /** Local times, as ISO without an offset, e.g. "2026-12-17T07:12". */
   sunrise: string | null;
   sunset: string | null;
@@ -44,32 +59,40 @@ interface WeatherReport {
   daily: DailyForecast[];
 }
 
-interface GeocodingResult {
-  id: number;
-  name: string;
-  latitude: number;
-  longitude: number;
-  admin1?: string;
-  country?: string;
-  timezone?: string;
+/** What /api/weather answers (VanillaJs/weather.py). Temperatures, wind and rain come in the units asked for. */
+interface ForecastResponse {
+  units: WeatherUnits;
+  fetched_at: number;
+  current: {
+    temperature: number;
+    apparent_temperature: number | null;
+    weather_code: number;
+    is_day: boolean;
+    humidity: number | null;
+    wind_speed: number | null;
+  };
+  daily: {
+    date: string;
+    weather_code: number;
+    high: number;
+    low: number;
+    precipitation_chance: number | null;
+    precipitation_sum: number | null;
+    wind_speed_max: number | null;
+    sunrise: string | null;
+    sunset: string | null;
+  }[];
 }
 
-interface ForecastResponse {
-  current: { temperature_2m: number; weather_code: number; is_day: number };
-  daily: {
-    time: string[];
-    weather_code: number[];
-    temperature_2m_max: number[];
-    temperature_2m_min: number[];
-    precipitation_probability_max: (number | null)[];
-    sunrise: string[];
-    sunset: string[];
-  };
-}
+const roundOrNull = (n: number | null | undefined) => (n == null ? null : Math.round(n));
 
 @Injectable({ providedIn: 'root' })
 export class WeatherService {
   private settings = inject(AppSettingsService);
+  private api = inject(ApiClient);
+
+  /** Whether the 14-day forecast dialog is open; any screen can open it. */
+  readonly forecastOpen = signal(false);
 
   /** What to fetch, or undefined while weather is off or no city is chosen. */
   private request = computed(() => {
@@ -85,33 +108,39 @@ export class WeatherService {
       const query = new URLSearchParams({
         latitude: String(location.latitude),
         longitude: String(location.longitude),
-        current: 'temperature_2m,weather_code,is_day',
-        daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',
-        forecast_days: String(FORECAST_DAYS),
-        // Days are counted in the city's own time zone
-        timezone: location.timezone || 'auto',
-        temperature_unit: units === 'imperial' ? 'fahrenheit' : 'celsius',
+        units,
       });
-      const res = await fetch(`${FORECAST_URL}?${query}`, { signal: abortSignal });
-      if (!res.ok) throw new Error(`Weather request failed (${res.status})`);
-      const { current, daily } = (await res.json()) as ForecastResponse;
+      if (location.timezone) query.set('timezone', location.timezone);
+      const { current, daily, fetched_at } = await this.api.get<ForecastResponse>(`/api/weather?${query}`, {
+        signal: abortSignal,
+      });
       const unit = units === 'imperial' ? '°F' : '°C';
+      const windUnit = units === 'imperial' ? 'mph' : 'km/h';
       return {
         current: {
           city: locationLabel(location),
-          temperature: Math.round(current.temperature_2m),
+          temperature: Math.round(current.temperature),
+          feelsLike: roundOrNull(current.apparent_temperature),
           unit,
-          ...describeWeather(current.weather_code, current.is_day === 1),
+          ...describeWeather(current.weather_code, current.is_day),
+          humidity: roundOrNull(current.humidity),
+          windSpeed: roundOrNull(current.wind_speed),
+          windUnit,
+          updatedAt: new Date(fetched_at * 1000),
         },
-        daily: daily.time.map((date, i) => ({
-          date,
-          high: Math.round(daily.temperature_2m_max[i]),
-          low: Math.round(daily.temperature_2m_min[i]),
+        daily: daily.map((d) => ({
+          date: d.date,
+          high: Math.round(d.high),
+          low: Math.round(d.low),
           unit,
-          ...describeWeather(daily.weather_code[i], true),
-          precipitationChance: daily.precipitation_probability_max?.[i] ?? null,
-          sunrise: daily.sunrise?.[i] ?? null,
-          sunset: daily.sunset?.[i] ?? null,
+          ...describeWeather(d.weather_code, true),
+          precipitationChance: d.precipitation_chance,
+          precipitationSum: d.precipitation_sum,
+          precipitationUnit: units === 'imperial' ? 'in' : 'mm',
+          windSpeedMax: roundOrNull(d.wind_speed_max),
+          windUnit,
+          sunrise: d.sunrise,
+          sunset: d.sunset,
         })),
       };
     },
@@ -150,20 +179,7 @@ export class WeatherService {
   }
 
   /** City autocomplete. Needs at least 2 letters; "Springfield, Illinois" narrows by state or country. */
-  async searchCities(query: string, signal: AbortSignal): Promise<WeatherLocation[]> {
-    const params = new URLSearchParams({ name: query, count: '8', language: 'en', format: 'json' });
-    const res = await fetch(`${GEOCODING_URL}?${params}`, { signal });
-    if (!res.ok) throw new Error(`City search failed (${res.status})`);
-    // "results" is missing entirely when nothing matches
-    const { results = [] } = (await res.json()) as { results?: GeocodingResult[] };
-    return results.map((r) => ({
-      id: r.id,
-      name: r.name,
-      admin1: r.admin1,
-      country: r.country,
-      latitude: r.latitude,
-      longitude: r.longitude,
-      timezone: r.timezone,
-    }));
+  searchCities(query: string, signal: AbortSignal): Promise<WeatherLocation[]> {
+    return this.api.get<WeatherLocation[]>(`/api/weather/cities?${new URLSearchParams({ q: query })}`, { signal });
   }
 }

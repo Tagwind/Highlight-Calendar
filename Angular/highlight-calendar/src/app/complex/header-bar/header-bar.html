@@ -3,10 +3,20 @@
     <div class="calendar-name">{{ settings.calendarTitle() }}</div>
     <div class="calendar-time">{{ time() }}</div>
     @if (weather.current(); as w) {
-      <hl-chip size="lg" class="calendar-weather" [emoji]="w.emoji" [attr.title]="w.city">
+      <button
+        hl-chip
+        type="button"
+        size="lg"
+        class="calendar-weather"
+        aria-haspopup="dialog"
+        [emoji]="w.emoji"
+        [attr.title]="w.city + ': see the forecast'"
+        (click)="weather.forecastOpen.set(true)"
+      >
         <span class="weather-temp">{{ w.temperature }}{{ w.unit }}</span>
         <span class="weather-desc">{{ w.description }}</span>
-      </hl-chip>
+      </button>
+      <hl-weather-forecast />
     }
   </div>
 
