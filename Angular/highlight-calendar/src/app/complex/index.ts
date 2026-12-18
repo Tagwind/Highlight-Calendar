@@ -19,3 +19,4 @@ export * from './list-card/list-card';
 export * from './list-form-dialog/list-form-dialog';
 export * from './week-glance/week-glance';
 export * from './photo-frame/photo-frame';
+export * from './major-event-chip/major-event-chip';

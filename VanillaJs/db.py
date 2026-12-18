@@ -662,6 +662,38 @@ def _v13_lists(db):
     )
 
 
+def _v14_major_events(db):
+    """major_events: the dates the home screen counts down to. kind 'holiday' is one from holidays.py (holiday holds
+    its key; its date comes from the rule there), 'birthday' is a profile's birthday (profile_id; the name and date
+    come from the profile, and the row is made when the profile first has a birth date), 'custom' is one the user
+    added (name, date, and yearly when it comes back every year). Removing a holiday or birthday hides it (hidden), so
+    it doesn't come back and can be restored; a custom one is deleted. Starts with the US holidays."""
+    db.execute(
+        """CREATE TABLE major_events (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               kind TEXT NOT NULL CHECK (kind IN ('holiday', 'birthday', 'custom')),
+               holiday TEXT UNIQUE,                        -- holidays.py key; kind 'holiday' only
+               profile_id INTEGER UNIQUE REFERENCES profiles(id) ON DELETE CASCADE,  -- kind 'birthday' only
+               name TEXT,                                  -- kind 'custom' only
+               emoji TEXT,                                 -- kind 'custom' only; NULL = the default
+               date TEXT,                                  -- YYYY-MM-DD; kind 'custom' only
+               yearly INTEGER NOT NULL DEFAULT 0 CHECK (yearly IN (0, 1)),
+               hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+               created_at TEXT NOT NULL DEFAULT (datetime('now')),
+               CHECK (kind <> 'holiday' OR holiday IS NOT NULL),
+               CHECK (kind <> 'birthday' OR profile_id IS NOT NULL),
+               CHECK (kind <> 'custom' OR (name <> '' AND date IS NOT NULL))
+           )"""
+    )
+    # The holidays as they were when this migration was written, so it stays the same if holidays.py grows
+    for key in (
+        "new_years_day", "mlk_day", "valentines_day", "presidents_day", "st_patricks_day", "easter", "mothers_day",
+        "memorial_day", "fathers_day", "juneteenth", "independence_day", "labor_day", "halloween", "veterans_day",
+        "thanksgiving", "christmas_eve", "christmas", "new_years_eve",
+    ):
+        db.execute("INSERT INTO major_events (kind, holiday) VALUES ('holiday', ?)", (key,))
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -687,6 +719,7 @@ MIGRATIONS = (
     (_v11_primary_calendars, False),
     (_v12_rewards, False),
     (_v13_lists, False),
+    (_v14_major_events, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

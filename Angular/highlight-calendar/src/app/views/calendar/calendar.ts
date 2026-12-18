@@ -17,6 +17,7 @@ import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
 import { DayCard, EventFormDialog } from '../../complex';
 import { Countdown } from '../../complex/countdown/countdown';
+import { MajorEventChip } from '../../complex/major-event-chip/major-event-chip';
 import { FloatingActionButton } from '../../base-components';
 
 const HOUR_HEIGHT = 60; // px, must match .time-slot height in the SCSS
@@ -32,7 +33,7 @@ const PHONE_QUERY = '(max-width: 600px)'; // at or below this width the month gr
 
 @Component({
   selector: 'hl-calendar',
-  imports: [Countdown, DayCard, EventFormDialog, FloatingActionButton],
+  imports: [Countdown, DayCard, EventFormDialog, FloatingActionButton, MajorEventChip],
   templateUrl: './calendar.html',
   styleUrl: './calendar.scss',
 })

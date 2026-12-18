@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { Theme, ThemeService } from '../../services/theme.service';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
+import { MajorEventsPanel } from './major-events-panel/major-events-panel';
 import { Profiles } from './profiles/profiles';
 import { DatePicker, DatePickerValue, DropDown, DropDownOption, TextInput, Toggle } from '../../base-components';
 import { deviceTimeZone, TIME_ZONE_SEARCH_NAMES, timeZoneList } from '../../utils/time-utils';
@@ -28,7 +29,7 @@ import { SLIDESHOW_SECONDS, SlideshowSeconds } from '../../models';
 /** How long typing in the reward email box pauses before it is saved. */
 const EMAIL_SAVE_DELAY_MS = 800;
 
-type SectionId = 'general' | 'profiles' | 'calendar' | 'notifications' | 'privacy';
+type SectionId = 'general' | 'profiles' | 'calendar' | 'events' | 'notifications' | 'privacy';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Days in each month of a year that isn't a leap year (a season can't start on Feb 29). */
@@ -50,7 +51,7 @@ function toCityOption(city: WeatherLocation): DropDownOption {
 
 @Component({
   selector: 'hl-settings',
-  imports: [CalendarAccountsPanel, DatePicker, DropDown, Profiles, TextInput, Toggle],
+  imports: [CalendarAccountsPanel, DatePicker, DropDown, MajorEventsPanel, Profiles, TextInput, Toggle],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })
@@ -125,6 +126,7 @@ export class Settings {
     { id: 'general', label: 'General', icon: '⚙️' },
     { id: 'profiles', label: 'Profiles', icon: '👤' },
     { id: 'calendar', label: 'Calendars', icon: '📅' },
+    { id: 'events', label: 'Major events', icon: '🎉' },
     { id: 'notifications', label: 'Notifications', icon: '🔔' },
     { id: 'privacy', label: 'Privacy', icon: '🔒' },
   ];

@@ -17,9 +17,18 @@
   min-height: 0;
 }
 
-/* Space before the grid, only while a countdown is showing */
-hl-countdown.countdown--active {
-  padding-bottom: 1rem;
+/* The event countdown and the next major event, side by side */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+
+  /* Space before the grid, only while one of them is showing */
+  &:has(> .countdown--active, > .major-chip--active) {
+    padding-bottom: 1rem;
+  }
 }
 
 .calendar-grid {

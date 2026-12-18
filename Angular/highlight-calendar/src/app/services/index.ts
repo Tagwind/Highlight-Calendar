@@ -9,6 +9,7 @@ export * from './error-reporter.service';
 export * from './event.service';
 export * from './icon.service';
 export * from './list.service';
+export * from './major-events.service';
 export * from './notification.service';
 export * from './pending-events.service';
 export * from './profile.service';

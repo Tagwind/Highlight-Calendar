@@ -6,3 +6,4 @@ export * from './reward';
 export * from './slideshow';
 export * from './task';
 export * from './weather';
+export * from './major-event';

@@ -1,0 +1,68 @@
+<form class="add" (submit)="add($event)">
+  <div class="add__emoji">
+    <hl-emoji-picker inputId="major-event-emoji" placeholder="⭐" [options]="quickEmoji" [(value)]="emoji" />
+  </div>
+  <hl-text-input
+    class="add__name"
+    placeholder="Event name"
+    ariaLabel="Event name"
+    [maxlength]="nameMax"
+    [(value)]="name"
+  />
+  <hl-date-picker
+    class="add__date"
+    ariaLabel="Date"
+    placeholder="Date"
+    [value]="date()"
+    (valueChange)="onDate($event)"
+  />
+  <hl-toggle label="Every year" [(checked)]="yearly" />
+  <button type="submit" class="add__button" [disabled]="!canAdd()">
+    <hl-icon name="plus" [size]="16" />
+    Add
+  </button>
+</form>
+
+<ul class="event-list">
+  @for (event of shown(); track event.id) {
+    <li class="event-row">
+      <span class="event-row__emoji" aria-hidden="true">{{ event.emoji }}</span>
+      <div class="event-row__text">
+        <span class="event-row__name">{{ event.name }}</span>
+        <span class="event-row__when">{{ when(event) }}</span>
+      </div>
+      <span class="event-row__countdown" [class.event-row__countdown--passed]="!event.next">
+        {{ countdown(event) }}
+      </span>
+      <button
+        type="button"
+        class="icon-btn icon-btn--danger"
+        [attr.aria-label]="(event.kind === 'custom' ? 'Delete ' : 'Remove ') + event.name"
+        [title]="event.kind === 'custom' ? 'Delete' : 'Remove (it can be restored below)'"
+        (click)="remove(event)"
+      >
+        <hl-icon name="trash" [size]="18" />
+      </button>
+    </li>
+  } @empty {
+    @if (loaded()) {
+      <li class="empty">No major events. Add one above.</li>
+    }
+  }
+</ul>
+
+@if (removed().length) {
+  <h3 class="removed-title">Removed</h3>
+  <ul class="event-list">
+    @for (event of removed(); track event.id) {
+      <li class="event-row event-row--removed">
+        <span class="event-row__emoji" aria-hidden="true">{{ event.emoji }}</span>
+        <div class="event-row__text">
+          <span class="event-row__name">{{ event.name }}</span>
+          <span class="event-row__when">{{ when(event) }}</span>
+        </div>
+        <button type="button" class="restore" (click)="restore(event)">Restore</button>
+      </li>
+    }
+  </ul>
+}

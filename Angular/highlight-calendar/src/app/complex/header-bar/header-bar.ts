@@ -11,10 +11,11 @@ import { WeatherService } from '../../services/weather.service';
 import { timeFormatter } from '../../utils/time-utils';
 import { CalendarHeader } from '../calendar-header/calendar-header';
 import { DateLabel } from '../date-label/date-label';
+import { MajorEventChip } from '../major-event-chip/major-event-chip';
 
 @Component({
   selector: 'hl-header-bar',
-  imports: [AvatarComponent, Button, CalendarHeader, DateLabel, DropDown, Toggle],
+  imports: [AvatarComponent, Button, CalendarHeader, DateLabel, DropDown, MajorEventChip, Toggle],
   templateUrl: './header-bar.html',
   styleUrl: './header-bar.scss',
 })
@@ -38,6 +39,8 @@ export class HeaderBar {
   protected onTasks = computed(() => this.path() === '/tasks');
   /** On the calendar screen the right side has the calendar's controls. */
   protected onCalendar = computed(() => this.path() === '/calendar');
+  /** On Home the right side counts down to the next major event. */
+  protected onHome = computed(() => this.path() === '/home');
 
   private now = signal(new Date());
   private formatter = computed(() => timeFormatter(this.settings.effectiveTimeZone(), this.settings.timeFormat()));
