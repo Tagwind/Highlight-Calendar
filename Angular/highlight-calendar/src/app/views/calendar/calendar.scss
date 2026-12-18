@@ -68,8 +68,8 @@
 
 .time-header {
   display: grid;
-  grid-template-columns: 60px repeat(var(--day-cols, 7), 1fr);
-  gap: 8px;
+  grid-template-columns: 60px repeat(var(--day-cols, 7), minmax(0, 1fr));
+  gap: 0; // no gap, so slot borders and event blocks reach the next column's border
   padding-bottom: 4px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--border-subtle);
@@ -81,8 +81,8 @@
 
 .time-body {
   display: grid;
-  grid-template-columns: 60px repeat(var(--day-cols, 7), 1fr);
-  gap: 8px;
+  grid-template-columns: 60px repeat(var(--day-cols, 7), minmax(0, 1fr));
+  gap: 0; // no gap, so slot borders and event blocks reach the next column's border
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -189,7 +189,6 @@
 
 .event-block {
   background: var(--event-color, var(--accent));
-  box-shadow: var(--event-shadow);
   color: white;
   font-size: 0.75rem;
   padding: 2px 4px;
@@ -231,8 +230,8 @@ button.event-chip {
 
 .time-allday {
   display: grid;
-  grid-template-columns: 60px repeat(var(--day-cols, 7), 1fr);
-  gap: 8px;
+  grid-template-columns: 60px repeat(var(--day-cols, 7), minmax(0, 1fr));
+  gap: 0; // no gap, so slot borders and event blocks reach the next column's border
   flex-shrink: 0;
   padding: 4px 0 6px;
   border-bottom: 1px solid var(--border-subtle);
@@ -248,4 +247,5 @@ button.event-chip {
 }
 .time-allday__cell {
   min-width: 0;
+  padding: 0 4px; // the grid has no gap, so space the chips here
 } // lets long titles truncate with an ellipsis
