@@ -7,6 +7,7 @@
   color: #fff;
   cursor: none;
   user-select: none;
+  touch-action: none; // swipes are ours: no scrolling, no browser back gesture
 }
 
 .slide {
@@ -103,6 +104,46 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+.arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+
+  &--visible,
+  &:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  &:hover {
+    background: rgba(0, 0, 0, 0.65);
+  }
+
+  &--back {
+    left: 24px;
+  }
+  &--next {
+    right: 24px;
+  }
+}
+
+// The mouse pointer shows while the arrows do
+:host:has(.arrow--visible) {
+  cursor: default;
 }
 
 .hint {

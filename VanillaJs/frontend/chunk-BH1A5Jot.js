@@ -1,0 +1,1 @@
+import{Kt as cI,dn as lc,qt as cc,yn as sE}from"./main-BDQY5MTI.js";var s=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=sE({type:t,selectors:[[`hl-smart-home`]],decls:2,vars:0,template:function(e,i){e&1&&(cc(0,`p`),cI(1,`smart-home works!`),lc())},encapsulation:2})};export{s as SmartHome};

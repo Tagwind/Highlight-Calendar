@@ -511,9 +511,14 @@ export class DatePicker implements OnInit {
         if (this.hourFormat() === '24') t.h = (t.h + dir + 24) % 24;
         else t.h = (((t.h % 12) + dir + 12) % 12) + (t.h >= 12 ? 12 : 0); // wraps inside AM or PM
         break;
-      case 'm':
-        t.m = (t.m + dir * Math.max(1, this.stepMinute()) + 60) % 60;
+      case 'm': {
+        // Land on the step's grid (10:43 with 5-minute steps goes up to 10:45 and down to 10:40), so a time that
+        // started from "now" doesn't stay off it (:48, :53, :58, :03...)
+        const step = Math.max(1, this.stepMinute());
+        const m = dir > 0 ? Math.floor(t.m / step) * step + step : Math.ceil(t.m / step) * step - step;
+        t.m = ((m % 60) + 60) % 60;
         break;
+      }
       case 's':
         t.s = (t.s + dir + 60) % 60;
         break;

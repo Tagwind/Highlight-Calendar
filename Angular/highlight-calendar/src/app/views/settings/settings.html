@@ -378,7 +378,6 @@
                 ariaLabel="Fall asleep at"
                 placeholder="Never"
                 [hourFormat]="appSettings.timeFormat()"
-                [stepMinute]="5"
                 [value]="sleepStartPicked()"
                 (valueChange)="onSleepStart($event)"
               />
@@ -395,7 +394,6 @@
                 ariaLabel="Wake up at"
                 placeholder="Never"
                 [hourFormat]="appSettings.timeFormat()"
-                [stepMinute]="5"
                 [value]="sleepEndPicked()"
                 (valueChange)="onSleepEnd($event)"
               />
