@@ -1,6 +1,6 @@
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Recipe } from '../models';
+import { PendingRecipe, Recipe } from '../models';
 import { ApiClient, ApiError } from './api-client';
 import { MealService } from './meal.service';
 import { NotificationService } from './notification.service';
@@ -13,6 +13,8 @@ describe('MealService', () => {
   let notificationRefreshes: number;
   /** What the fake server was sent: method and path. */
   let sent: string[];
+  /** What the fake server has waiting for review. */
+  let waiting: PendingRecipe[];
 
   const recipe = (id: number, title: string): Recipe => ({
     id,
@@ -44,18 +46,24 @@ describe('MealService', () => {
     next = [recipe(1, 'Chili')];
     notificationRefreshes = 0;
     sent = [];
+    waiting = [];
     TestBed.configureTestingModule({
       providers: [
         {
           provide: ApiClient,
           useValue: {
             get: async (url: string) => {
+              if (url.startsWith('/api/pending-recipes')) return waiting;
               if (!url.startsWith('/api/recipes')) return [];
               if (next instanceof ApiError) throw next;
               return next;
             },
             send: async (method: string, url: string) => {
               sent.push(`${method} ${url}`);
+              if (method !== 'DELETE' && url.includes('/404'))
+                throw new ApiError('That recipe is no longer waiting to be checked', 404, false);
+              if (url === '/api/recipes' && sent.includes('GONE'))
+                throw new ApiError('That recipe was already saved or discarded', 404, false);
               if (url === '/api/recipes') return recipe(9, 'Soup');
               return { id: 5, recipe: {}, duplicates: [] };
             },
@@ -102,5 +110,25 @@ describe('MealService', () => {
     await service.addRecipe({ title: 'Stew' } as never); // not from the review list: nothing to change
     expect(notificationRefreshes).toBe(4);
     expect(sent).toContain('DELETE /api/pending-recipes/5');
+  });
+
+  const waitingOne = (id: number) => ({ id, recipe: {}, duplicates: [] }) as unknown as PendingRecipe;
+
+  it("asks the server for one to review, so one checked on another screen isn't opened", async () => {
+    waiting = [waitingOne(1), waitingOne(2)];
+    service.pending.set([waitingOne(1), waitingOne(2), waitingOne(3)]); // a minute old
+    expect((await service.latestPending(2))?.id).toBe(2);
+    expect(notificationRefreshes).toBe(0);
+    expect(await service.latestPending(3)).toBeNull(); // checked on the phone meanwhile
+    expect(service.pending().map((p) => p.id)).toEqual([1, 2]);
+    expect(notificationRefreshes).toBe(1); // its notification goes too
+  });
+
+  it('takes one off the list when saving finds it was checked on another screen', async () => {
+    service.pending.set([waitingOne(6)]);
+    sent.push('GONE');
+    await expect(service.addRecipe({ title: 'Soup', pending_id: 6 } as never)).rejects.toThrow('already saved');
+    expect(service.pending()).toEqual([]);
+    expect(notificationRefreshes).toBe(1);
   });
 });

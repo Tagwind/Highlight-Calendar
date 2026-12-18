@@ -1,0 +1,1 @@
+import{An as uc,En as tE,dn as lc,xn as rI}from"./main-3EZ6Q7MK.js";var r=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=tE({type:t,selectors:[[`hl-word-game`]],decls:2,vars:0,template:function(e,s){e&1&&(lc(0,`p`),rI(1,`word-game works!`),uc())},encapsulation:2})};export{r as WordGame};

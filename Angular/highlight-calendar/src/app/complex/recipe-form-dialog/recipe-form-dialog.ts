@@ -14,7 +14,7 @@ import {
   RecipeDuplicate,
   RecipeSource,
 } from '../../models';
-import { MealService, ToastService } from '../../services';
+import { CHECKED_ELSEWHERE, isCheckedElsewhere, MealService, ToastService } from '../../services';
 import { toISO } from '../../utils/date-utils';
 
 /** Lines of a text box, tidied, blank ones dropped. */
@@ -102,8 +102,11 @@ export class RecipeFormDialog {
     ingredients: 'the same ingredients',
   };
 
-  /** How the form was last closed: saved or discarded; anything else (closed) keeps a pending recipe for later. */
-  private outcome: 'saved' | 'discarded' | null = null;
+  /**
+   * How the form was last closed: saved, discarded, or found to be already checked on another screen; anything
+   * else (closed) keeps a pending recipe for later.
+   */
+  private outcome: 'saved' | 'discarded' | 'gone' | null = null;
   /** The recipe as the form was opened with it, to tell whether anything was changed before closing it. */
   private opened = '';
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim());
@@ -178,7 +181,11 @@ export class RecipeFormDialog {
     if (JSON.stringify(draft) !== this.opened) {
       try {
         await this.meals.updatePending(pending.id, draft);
-      } catch {
+      } catch (err) {
+        if (isCheckedElsewhere(err)) {
+          this.toast.show(CHECKED_ELSEWHERE);
+          return;
+        }
         this.toast.show({
           title: "Couldn't keep your changes",
           description: 'The recipe as read is still waiting.',
@@ -289,6 +296,13 @@ export class RecipeFormDialog {
       this.saved.emit(recipe);
       this.open.set(false);
     } catch (err) {
+      // Saved or discarded on another screen while open here: nothing was added, and there is nothing to save
+      if (this.pending() && !this.recipe() && isCheckedElsewhere(err)) {
+        this.outcome = 'gone';
+        this.toast.show(CHECKED_ELSEWHERE);
+        this.open.set(false);
+        return;
+      }
       this.problem.set(err instanceof Error ? err.message : 'The recipe could not be saved.');
     } finally {
       this.saving.set(false);

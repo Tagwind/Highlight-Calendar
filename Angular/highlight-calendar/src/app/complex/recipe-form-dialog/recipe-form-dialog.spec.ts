@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PendingRecipe, RecipeDraft, RecipeInput } from '../../models';
-import { IconService, MealService } from '../../services';
+import { ApiError, IconService, MealService, ToastService } from '../../services';
 import { RecipeFormDialog } from './recipe-form-dialog';
 
 const draft: RecipeDraft = {
@@ -40,6 +40,10 @@ describe('RecipeFormDialog reviewing a recipe that waits for review', () => {
   let fixture: ComponentFixture<RecipeFormDialog>;
   let form: RecipeFormDialog;
   let inside: Inside;
+  /** Toasts shown, by title. */
+  let toasts: string[];
+  /** The recipe was saved or discarded on another screen: the server answers 404. */
+  let gone: boolean;
   let calls: unknown[][];
 
   const settle = async () => {
@@ -66,20 +70,25 @@ describe('RecipeFormDialog reviewing a recipe that waits for review', () => {
 
   beforeEach(async () => {
     calls = [];
+    toasts = [];
+    gone = false;
     await TestBed.configureTestingModule({
       imports: [RecipeFormDialog],
       providers: [
         // The real one fetches icons/*.svg, which there is no server for in a test
         { provide: IconService, useValue: { icons: signal({}) } },
+        { provide: ToastService, useValue: { show: (t: { title: string }) => toasts.push(t.title) } },
         {
           provide: MealService,
           useValue: {
             addRecipe: async (input: RecipeInput) => {
               calls.push(['addRecipe', input.title, input.pending_id, input.source]);
+              if (gone) throw new ApiError('That recipe was already saved or discarded', 404, false);
               return { ...input, id: 1 };
             },
             updatePending: async (id: number, recipe: RecipeDraft) => {
               calls.push(['updatePending', id, recipe.title]);
+              if (gone) throw new ApiError('That recipe is no longer waiting to be checked', 404, false);
               return waiting({ recipe });
             },
             discardPending: async (id: number) => {
@@ -140,5 +149,23 @@ describe('RecipeFormDialog reviewing a recipe that waits for review', () => {
     await settle();
     expect(calls).toEqual([['discardPending', 7]]);
     expect(form.open()).toBe(false);
+  });
+
+  it('closes, saying so, when it was already saved or discarded on another screen', async () => {
+    await open(waiting());
+    gone = true;
+    await inside.onSubmit(new Event('submit'), document.createElement('input'));
+    await settle();
+    expect(form.open()).toBe(false); // not left open on an error it can't get past
+    expect(toasts).toEqual(['Already checked on another screen']);
+  });
+
+  it("doesn't say changes were lost when closed after it was checked on another screen", async () => {
+    await open(waiting());
+    inside.title.set('Best chili ever');
+    gone = true;
+    form.open.set(false);
+    await settle();
+    expect(toasts).toEqual(['Already checked on another screen']);
   });
 });

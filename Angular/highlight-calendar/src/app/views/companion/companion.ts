@@ -8,6 +8,7 @@ import { PhotoEvents } from '../../complex/photo-events/photo-events';
 import { RecipeImport } from '../../complex/recipe-import/recipe-import';
 import { RewardFormDialog } from '../../complex/reward-form-dialog/reward-form-dialog';
 import { TaskFormDialog } from '../../complex/task-form-dialog/task-form-dialog';
+import { PendingRecipe } from '../../models';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { MealService } from '../../services/meal.service';
 import { PendingEventsService } from '../../services/pending-events.service';
@@ -88,6 +89,19 @@ export class Companion {
   private refreshReview() {
     void this.pending.load();
     this.meals.refreshPending();
+  }
+
+  /**
+   * A recipe picked in the To review sheet: the sheet makes way for its form. If it was checked on another screen
+   * meanwhile it has left the list (and the form says so); the sheet closes when nothing else is waiting.
+   */
+  protected async reviewRecipe(
+    recipe: PendingRecipe,
+    form: Pick<RecipeImport, 'review'>,
+    sheet: Pick<PhotoEvents, 'close'>,
+  ) {
+    const opened = await form.review(recipe);
+    if (opened || !this.reviewCount()) sheet.close();
   }
 
   protected reviewCaption(): string {

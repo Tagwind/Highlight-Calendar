@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { Drawer, FabAction, FloatingActionButton } from '../../base-components';
 import { MealFormDialog } from '../../complex/meal-form-dialog/meal-form-dialog';
 import { formatMinutes, RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-detail-dialog';
@@ -16,7 +16,7 @@ import {
   RECIPE_CATEGORY_LABELS,
   RecipeCategory,
 } from '../../models';
-import { CalendarState, MealService } from '../../services';
+import { CalendarState, CHECKED_ELSEWHERE, MealService, ToastService } from '../../services';
 import { sameDay, toISO, weekRange } from '../../utils/date-utils';
 
 /** How often the meals screen loads the plan again, for what was added elsewhere. */
@@ -48,6 +48,7 @@ type BoxSection = RecipeCategory | 'none' | 'all';
 })
 export class Meals {
   private readonly mealService = inject(MealService);
+  private readonly toast = inject(ToastService);
   private readonly calendar = inject(CalendarState);
 
   protected readonly slots = MEAL_SLOTS;
@@ -148,6 +149,8 @@ export class Meals {
   protected readonly recipeFormOpen = signal(false);
   protected readonly editingRecipe = signal<Recipe | null>(null);
   protected readonly reviewing = signal<PendingRecipe | null>(null);
+  /** A recipe to review is being asked for: a second tap meanwhile is ignored. */
+  private readonly opening = signal(false);
   protected readonly detailOpen = signal(false);
   protected readonly shownRecipe = signal<Recipe | null>(null);
 
@@ -156,20 +159,16 @@ export class Meals {
     // have been since they were last loaded, then every minute, as the calendar does, and when the screen is
     // looked at again after being hidden
     this.mealService.refresh();
-    // The review notification's click (app.ts): opens the recipe it names, once the review list has loaded (it may
-    // be newer than the copy here), or the recipe box when it has been checked meanwhile
+    // The review notification's click (app.ts): opens the recipe it names as the server has it now (review), or
+    // the recipe box when it names none
     effect(() => {
       const request = this.mealService.reviewRequest();
       if (!request) return;
-      const found = this.pending().find((p) => p.id === request.pendingId);
-      if (!found && request.pendingId !== null && !this.mealService.pendingSettled()) return;
       this.mealService.reviewRequest.set(null);
-      if (found) {
-        this.review(found);
-      } else {
-        this.section.set('all');
-        this.boxOpen.set(true);
-      }
+      untracked(() => {
+        if (request.pendingId === null) this.showBox();
+        else void this.review(request.pendingId);
+      });
     });
     const timer = setInterval(() => this.mealService.refresh(), REFRESH_MS);
     const onVisible = () => {
@@ -233,11 +232,34 @@ export class Meals {
     this.recipeFormOpen.set(true);
   }
 
-  /** Opens a recipe waiting for review in the recipe form, to save or discard (or close, to leave it waiting). */
-  protected review(pending: PendingRecipe) {
+  /**
+   * Opens a recipe waiting for review in the recipe form, to save or discard (or close, to leave it waiting). It
+   * is asked for from the server first: the list here can be a minute old, and one saved or discarded on another
+   * screen meanwhile is said to be, with the recipe box shown instead.
+   */
+  protected async review(which: PendingRecipe | number) {
+    const id = typeof which === 'number' ? which : which.id;
+    if (this.opening()) return;
+    this.opening.set(true);
+    let pending: PendingRecipe | null;
+    try {
+      pending = await this.mealService.latestPending(id);
+    } finally {
+      this.opening.set(false);
+    }
+    if (!pending) {
+      this.toast.show(CHECKED_ELSEWHERE);
+      this.showBox();
+      return;
+    }
     this.editingRecipe.set(null);
     this.reviewing.set(pending);
     this.recipeFormOpen.set(true);
+  }
+
+  private showBox() {
+    this.section.set('all');
+    this.boxOpen.set(true);
   }
 
   protected showRecipe(recipe: Recipe | number) {

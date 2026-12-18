@@ -1,7 +1,7 @@
 import { Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { Dialog } from '../../base-components';
 import { PendingRecipe, Recipe, RecipeDraft, RecipeSource } from '../../models';
-import { ApiError, MealService, ToastService } from '../../services';
+import { ApiError, CHECKED_ELSEWHERE, MealService, ToastService } from '../../services';
 import { RecipeFormDialog } from '../recipe-form-dialog/recipe-form-dialog';
 
 type Stage = 'closed' | 'link' | 'text' | 'reading';
@@ -165,8 +165,16 @@ export class RecipeImport {
     this.pageFailed.set(false);
   }
 
-  /** Opens a recipe already waiting for review (the phone's To review list) in the form. */
-  review(pending: PendingRecipe) {
+  /**
+   * Opens a recipe already waiting for review (the phone's To review list) in the form, as the server has it now.
+   * Resolves to false, having said so, when it was checked on another screen meanwhile.
+   */
+  async review(waiting: PendingRecipe): Promise<boolean> {
+    const pending = await this.meals.latestPending(waiting.id);
+    if (!pending) {
+      this.toasts.show(CHECKED_ELSEWHERE);
+      return false;
+    }
     this.request?.abort();
     this.request = null;
     this.reset();
@@ -175,6 +183,7 @@ export class RecipeImport {
     this.draft.set(pending.recipe);
     this.source.set(pending.source);
     this.formOpen.set(true);
+    return true;
   }
 
   /** Reads a recipe, then opens it in the form. On failure a link or text goes back to its box, with the reason. */

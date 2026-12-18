@@ -93,6 +93,8 @@ describe('Meals recipe box sections', () => {
             pendingSettled: signal(true),
             loadingWeek: signal(false),
             refresh: () => refreshes++,
+            // The server's list is the one here: what isn't in it was checked on another screen
+            latestPending: async (id: number) => pending().find((p) => p.id === id) ?? null,
           },
         },
       ],
@@ -100,7 +102,7 @@ describe('Meals recipe box sections', () => {
     box = TestBed.createComponent(Meals).componentInstance as unknown as Box;
   });
 
-  it("opens the recipe the review notification names, or the recipe box when it isn't waiting any more", () => {
+  it("opens the recipe the review notification names, or the recipe box when it isn't waiting any more", async () => {
     const lemon: PendingRecipe = {
       id: 7,
       recipe: { ...recipe(0, 'Lemon bars', 'dessert') },
@@ -113,12 +115,14 @@ describe('Meals recipe box sections', () => {
     pending.set([lemon]);
     reviewRequest.set({ pendingId: 7 });
     TestBed.tick();
+    await new Promise((r) => setTimeout(r));
     expect(box.reviewing()?.id).toBe(7);
     expect(box.recipeFormOpen()).toBe(true);
     expect(reviewRequest()).toBeNull();
 
     reviewRequest.set({ pendingId: 99 }); // checked on another screen meanwhile
     TestBed.tick();
+    await new Promise((r) => setTimeout(r));
     expect(box.boxOpen()).toBe(true);
     expect(reviewRequest()).toBeNull();
   });

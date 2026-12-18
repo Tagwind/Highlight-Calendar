@@ -24,6 +24,15 @@ function lastLoaded<T>(res: ResourceRef<T[]>) {
   });
 }
 
+/** What is said when a recipe waiting for review was saved or discarded on another screen first. */
+export const CHECKED_ELSEWHERE = {
+  title: 'Already checked on another screen',
+  description: 'It was saved to the recipe box or discarded there.',
+} as const;
+
+/** The server's answer for a recipe no longer waiting for review (saved or discarded elsewhere). */
+export const isCheckedElsewhere = (err: unknown) => err instanceof ApiError && err.status === 404;
+
 /**
  * The recipe box and the meal plan. `weekStart` (a Sunday) picks the week of meals loaded; the meals screen moves
  * it. Recipes are read from a web page, copied text or a photo as drafts (fromUrl, fromText, fromPhoto), which
@@ -112,7 +121,13 @@ export class MealService {
 
   /** Adds a recipe to the box. With pending_id, it is the recipe waiting for review, which leaves that list. */
   async addRecipe(input: RecipeInput): Promise<Recipe> {
-    const recipe = await this.api.send<Recipe>('POST', '/api/recipes', input);
+    let recipe: Recipe;
+    try {
+      recipe = await this.api.send<Recipe>('POST', '/api/recipes', input);
+    } catch (err) {
+      if (input.pending_id !== undefined && isCheckedElsewhere(err)) this.goneElsewhere(input.pending_id);
+      throw err;
+    }
     this.recipes.set([...this.recipes(), recipe].sort(byTitle));
     if (input.pending_id !== undefined) {
       this.dropPending(input.pending_id);
@@ -146,7 +161,13 @@ export class MealService {
 
   /** Keeps the changes made to one before its form was closed. */
   async updatePending(id: number, recipe: RecipeDraft): Promise<PendingRecipe> {
-    const pending = await this.api.send<PendingRecipe>('PATCH', `/api/pending-recipes/${id}`, { recipe });
+    let pending: PendingRecipe;
+    try {
+      pending = await this.api.send<PendingRecipe>('PATCH', `/api/pending-recipes/${id}`, { recipe });
+    } catch (err) {
+      if (isCheckedElsewhere(err)) this.goneElsewhere(id);
+      throw err;
+    }
     this.pending.set(this.pending().map((p) => (p.id === id ? pending : p)));
     this.pendingChanged();
     return pending;
@@ -159,6 +180,31 @@ export class MealService {
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 404)) throw err;
     }
+    this.dropPending(id);
+    this.pendingChanged();
+  }
+
+  /**
+   * The server's copy of one waiting for review, asked for now: the list here can be a minute old, and one
+   * checked on another screen meanwhile shouldn't open in a form that can't save it. null when it isn't waiting
+   * any more (the list and the notification center are brought up to date). If the server can't be reached,
+   * the copy here.
+   */
+  async latestPending(id: number): Promise<PendingRecipe | null> {
+    let list: PendingRecipe[];
+    try {
+      list = await this.api.get<PendingRecipe[]>('/api/pending-recipes');
+    } catch {
+      return this.pending().find((p) => p.id === id) ?? null;
+    }
+    this.pending.set(list);
+    const found = list.find((p) => p.id === id) ?? null;
+    if (!found) this.pendingChanged();
+    return found;
+  }
+
+  /** It was checked on another screen: off the list here, and the notification center catches up. */
+  private goneElsewhere(id: number) {
     this.dropPending(id);
     this.pendingChanged();
   }

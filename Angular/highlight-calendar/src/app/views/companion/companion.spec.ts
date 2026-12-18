@@ -26,8 +26,11 @@ class FakePhotoEvents {
 @Component({ selector: 'hl-recipe-import', template: '' })
 class FakeRecipeImport {
   readonly reviewed: PendingRecipe[] = [];
-  review(p: PendingRecipe) {
+  /** Whether the next one asked for is still waiting on the server. */
+  stillWaiting = true;
+  async review(p: PendingRecipe) {
     this.reviewed.push(p);
+    return this.stillWaiting;
   }
   fromShare() {}
 }
@@ -119,17 +122,33 @@ describe('Companion', () => {
     expect(reviewTile().querySelector('[disabled], [aria-disabled="true"]')).toBeNull();
   });
 
-  it('opens a waiting recipe in its form, closing the sheet', () => {
+  const parts = () => ({
+    sheet: fixture.debugElement.query((d) => d.componentInstance instanceof FakePhotoEvents)
+      .componentInstance as FakePhotoEvents,
+    form: fixture.debugElement.query((d) => d.componentInstance instanceof FakeRecipeImport)
+      .componentInstance as FakeRecipeImport,
+  });
+  const pick = async (title: string) => {
+    fixture.detectChanges();
+    [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('hl-pending-recipe-list button')]
+      .find((b) => b.textContent?.includes(title))!
+      .click();
+    await new Promise((r) => setTimeout(r)); // the review is asked for from the server first
+  };
+
+  it('opens a waiting recipe in its form, closing the sheet', async () => {
     const chili = waitingRecipe(1, 'Chili');
     recipes.set([chili]);
-    fixture.detectChanges();
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('hl-pending-recipe-list button')!.click();
-    const sheet = fixture.debugElement.query((d) => d.componentInstance instanceof FakePhotoEvents)
-      .componentInstance as FakePhotoEvents;
-    const form = fixture.debugElement.query((d) => d.componentInstance instanceof FakeRecipeImport)
-      .componentInstance as FakeRecipeImport;
-    expect(sheet.calls).toEqual(['close']);
-    expect(form.reviewed).toEqual([chili]);
+    await pick('Chili');
+    expect(parts().sheet.calls).toEqual(['close']);
+    expect(parts().form.reviewed).toEqual([chili]);
+  });
+
+  it('keeps the sheet open on one checked on another screen, while others are waiting', async () => {
+    recipes.set([waitingRecipe(1, 'Chili'), waitingRecipe(2, 'Pancakes')]);
+    parts().form.stillWaiting = false;
+    await pick('Chili');
+    expect(parts().sheet.calls).toEqual([]); // two events still wait, and Pancakes
   });
 
   it('loads the recipe list again when the app comes back into view', () => {

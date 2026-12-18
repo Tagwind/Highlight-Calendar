@@ -30,7 +30,7 @@
   @if (meals.pending().length) {
     <h3 class="review-group">Recipes</h3>
     <p class="review-hint">Tap a recipe to check it and add it to the recipe box.</p>
-    <hl-pending-recipe-list [items]="meals.pending()" (picked)="photoEvents.close(); recipeImport.review($event)" />
+    <hl-pending-recipe-list [items]="meals.pending()" (picked)="reviewRecipe($event, recipeImport, photoEvents)" />
   }
 </hl-photo-events>
 <hl-recipe-import #recipeImport />
