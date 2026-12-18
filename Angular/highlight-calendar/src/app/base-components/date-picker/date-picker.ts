@@ -62,6 +62,32 @@ const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const YEARS_PER_PAGE = 12;
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/**
+ * Reads a typed time of day: "11pm", "11:30 PM", "11.30p", "23:30", "2330", "7" (7 AM). Null when it isn't one.
+ * Without AM or PM the hour is read as 24-hour.
+ */
+export function parseTimeText(text: string): { h: number; m: number } | null {
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/([ap])\.?m?\.?$/, '$1')
+    .replace(/\./g, ':');
+  const match = /^(\d{1,2})(?::?(\d{2}))?([ap])?$/.exec(t);
+  if (!match) return null;
+  let h = Number(match[1]);
+  const m = match[2] ? Number(match[2]) : 0;
+  const half = match[3];
+  if (m > 59) return null;
+  if (half) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (half === 'p' ? 12 : 0);
+  } else if (h > 23) {
+    return null;
+  }
+  return { h, m };
+}
+
 /** A whole number per day / month / year, so selections compare and order cleanly. */
 const ord = (d: Date, g: PickerView) =>
   g === 'year'
@@ -120,6 +146,10 @@ export class DatePicker implements OnInit {
   );
 
   protected readonly isOpen = signal(false);
+  /** A time picker's field takes typing (dates are picked only: typed dates are too easy to read wrongly). */
+  protected readonly typable = computed(() => this.view() === 'time' && !this.inline());
+  /** What is being typed in the field, until it is read (Enter or leaving the field); null when not typing. */
+  protected readonly draft = signal<string | null>(null);
   /** What the grid is showing right now. Header clicks navigate between date → month → year. */
   protected readonly activeView = signal<PickerView>('date');
   /** First day of the month being browsed. */
@@ -529,8 +559,29 @@ export class DatePicker implements OnInit {
     this.applyTimes();
   }
 
+  /** Reads what was typed into the field. Something that isn't a time goes back to the time it had; empty clears. */
+  protected commitTyped() {
+    const text = this.draft();
+    if (text === null) return;
+    this.draft.set(null);
+    if (!text.trim()) {
+      this.value.set(null);
+      return;
+    }
+    const time = parseTimeText(text);
+    if (!time) {
+      // The value didn't change, so the binding won't redraw the field: put the time back by hand
+      const field = this.fieldEl()?.nativeElement;
+      if (field) field.value = this.displayText();
+      return;
+    }
+    this.startTime.set({ h: time.h, m: time.m, s: 0 });
+    this.applyTimes();
+  }
+
   /** Re-stamp the current selection with the times shown in the spinners. */
   private applyTimes() {
+    this.draft.set(null);
     if (this.view() === 'time') {
       // A time on its own has no day to pick, so use the one already chosen, or today
       this.value.set(this.compose(this.list()[0] ?? new Date(), 'start'));
@@ -560,7 +611,8 @@ export class DatePicker implements OnInit {
   }
 
   // ── Popup ─────────────────────────────────────────────────────
-  protected open() {
+  /** `focusPanel` false keeps the focus where it is: a time field opened by a click, so it can still be typed in. */
+  protected open(focusPanel = true) {
     if (this.isOpen() || this.disabled() || this.inline()) return;
     this.syncFromValue();
     this.isOpen.set(true);
@@ -572,7 +624,7 @@ export class DatePicker implements OnInit {
         popup.showPopover();
         this.place();
         document.addEventListener('scroll', this.onScroll, true);
-        this.focusDay();
+        if (focusPanel) this.focusDay();
       },
       { injector: this.injector },
     );
@@ -620,6 +672,7 @@ export class DatePicker implements OnInit {
   }
 
   protected onEscape(e: Event) {
+    this.draft.set(null); // a time being typed goes back to what it was
     if (!this.isOpen()) return;
     e.preventDefault();
     e.stopPropagation(); // don't also close a dialog the picker is inside
@@ -628,6 +681,18 @@ export class DatePicker implements OnInit {
   }
 
   protected onInputKeydown(e: KeyboardEvent) {
+    if (this.typable()) {
+      // Space and letters are typing ("11 pm"); Enter reads the time, Down opens the spinners
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.commitTyped();
+        this.close();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.open();
+      }
+      return;
+    }
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
       e.preventDefault();
       this.open();

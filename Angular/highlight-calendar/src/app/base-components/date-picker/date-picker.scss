@@ -48,6 +48,9 @@
   font-size: 0.9rem;
   cursor: pointer;
 }
+.hdp__input--typable {
+  cursor: text;
+}
 .hdp__input::placeholder {
   color: var(--text-placeholder, #9ca3af);
 }

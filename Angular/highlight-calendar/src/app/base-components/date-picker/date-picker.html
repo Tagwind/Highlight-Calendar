@@ -19,15 +19,19 @@
       #field
       class="hdp__input"
       type="text"
-      readonly
-      [value]="displayText()"
+      autocomplete="off"
+      [class.hdp__input--typable]="typable()"
+      [readOnly]="!typable()"
+      [value]="draft() ?? displayText()"
       [placeholder]="placeholder()"
       [disabled]="disabled()"
       aria-haspopup="dialog"
       [attr.aria-expanded]="isOpen()"
       [attr.aria-label]="ariaLabel()"
       [attr.aria-invalid]="invalid() || null"
-      (click)="open()"
+      (click)="open(!typable())"
+      (input)="draft.set($any($event.target).value)"
+      (blur)="commitTyped()"
       (keydown)="onInputKeydown($event)"
     />
     @if (showIcon()) {
