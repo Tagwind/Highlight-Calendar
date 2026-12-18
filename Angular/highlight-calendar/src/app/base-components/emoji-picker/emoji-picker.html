@@ -1,26 +1,144 @@
-<input
-  #box
-  type="text"
-  class="box"
-  autocomplete="off"
+<button
+  #trigger
+  type="button"
+  class="trigger"
+  [class.trigger--open]="isOpen()"
   [attr.id]="inputId()"
-  [attr.maxlength]="maxlength()"
-  [placeholder]="placeholder()"
-  [value]="value()"
-  (input)="value.set(box.value)"
-/>
-@if (options().length) {
-  <div class="picks" role="group" aria-label="Pick an emoji">
-    @for (e of options(); track e) {
-      <button
-        type="button"
-        class="pick"
-        [class.selected]="value() === e"
-        [attr.aria-pressed]="value() === e"
-        (click)="pick(e)"
-      >
-        {{ e }}
-      </button>
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="isOpen()"
+  [attr.aria-label]="value() ? 'Emoji: ' + value() + '. Change' : 'Pick an emoji'"
+  (click)="toggle()"
+  (keydown)="onTriggerKeydown($event)"
+  (pointerenter)="preload()"
+  (focus)="preload()"
+>
+  @if (value()) {
+    <span class="trigger__emoji">{{ value() }}</span>
+  } @else {
+    <span class="trigger__placeholder">{{ placeholder() }}</span>
+  }
+  <span class="trigger__arrow" aria-hidden="true">▾</span>
+</button>
+
+<div
+  #panel
+  class="panel"
+  popover="manual"
+  role="dialog"
+  aria-label="Pick an emoji"
+  tabindex="-1"
+  [style.left.px]="position()?.left"
+  [style.width.px]="position()?.width"
+  [style.height.px]="position()?.height"
+  [style.top.px]="position()?.top"
+  [style.bottom.px]="position()?.bottom"
+  (keydown)="onPanelKeydown($event)"
+>
+  @if (isOpen()) {
+    <div class="search">
+      <input
+        #search
+        class="search__input"
+        type="text"
+        autocomplete="off"
+        placeholder="Search emoji…"
+        aria-label="Search emoji"
+        [value]="query()"
+        (input)="setQuery(search.value)"
+        (keydown)="onSearchKeydown($event)"
+      />
+    </div>
+
+    @if (!query().trim()) {
+      <div class="tabs" role="tablist" aria-label="Emoji categories">
+        @for (c of categories(); track c.id) {
+          <button
+            type="button"
+            class="tab"
+            role="tab"
+            [class.tab--active]="activeCategory() === c.id"
+            [attr.aria-selected]="activeCategory() === c.id"
+            [attr.title]="c.label"
+            [attr.aria-label]="c.label"
+            (click)="jumpTo(c.id)"
+          >
+            {{ c.icon }}
+          </button>
+        }
+      </div>
     }
-  </div>
-}
+
+    <div
+      #scroller
+      class="scroller"
+      tabindex="-1"
+      (scroll)="onScroll()"
+      (keydown)="onGridKeydown($event)"
+      (pointerover)="onTileHover($event)"
+      (focusin)="onTileHover($event)"
+      (pointerleave)="preview.set(null)"
+    >
+      @if (query().trim()) {
+        @if (results().length) {
+          <div class="grid" role="group" aria-label="Search results">
+            @for (e of results(); track e.emoji) {
+              <button
+                type="button"
+                class="tile"
+                [class.tile--selected]="value() === e.emoji"
+                [attr.aria-pressed]="value() === e.emoji"
+                [attr.aria-label]="e.label || e.emoji"
+                [attr.data-emoji]="e.emoji"
+                [attr.data-label]="e.label"
+                (click)="pick(e.emoji)"
+              >
+                {{ e.emoji }}
+              </button>
+            }
+          </div>
+        } @else if (loading()) {
+          <p class="note">Loading emoji…</p>
+        } @else {
+          <p class="note">No emoji match “{{ query().trim() }}”</p>
+        }
+      } @else {
+        @for (c of categories(); track c.id) {
+          <section class="section" [attr.data-category]="c.id">
+            <h3 class="section__title">{{ c.label }}</h3>
+            <div class="grid" role="group" [attr.aria-label]="c.label">
+              @for (e of c.emoji; track e.emoji) {
+                <button
+                  type="button"
+                  class="tile"
+                  [class.tile--selected]="value() === e.emoji"
+                  [attr.aria-pressed]="value() === e.emoji"
+                  [attr.aria-label]="e.label || e.emoji"
+                  [attr.data-emoji]="e.emoji"
+                  [attr.data-label]="e.label"
+                  (click)="pick(e.emoji)"
+                >
+                  {{ e.emoji }}
+                </button>
+              }
+            </div>
+          </section>
+        }
+        @if (loading()) {
+          <p class="note">Loading emoji…</p>
+        }
+      }
+    </div>
+
+    <div class="footer">
+      @if (footer(); as f) {
+        <span class="footer__emoji">{{ f.emoji }}</span>
+        <span class="footer__label">{{ f.label }}</span>
+      } @else {
+        <span class="footer__label footer__label--muted">Pick an emoji</span>
+      }
+      @if (value()) {
+        <button type="button" class="footer__clear" (click)="clear()">Clear</button>
+      }
+    </div>
+  }
+</div>

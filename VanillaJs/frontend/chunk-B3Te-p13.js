@@ -1,1 +1,0 @@
-import{On as uI,Qt as cE,hn as lc,kn as uc}from"./main-Q7VACIY4.js";var l=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=cE({type:t,selectors:[[`hl-meals`]],decls:2,vars:0,template:function(e,i){e&1&&(lc(0,`p`),uI(1,`meals works!`),uc())},encapsulation:2})};export{l as Meals};
