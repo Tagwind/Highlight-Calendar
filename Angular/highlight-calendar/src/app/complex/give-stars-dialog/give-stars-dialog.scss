@@ -1,0 +1,280 @@
+// Laid out like the reward form, so the two feel the same
+:host {
+  display: contents;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 480px);
+  max-height: min(var(--hl-dialog-content-max-height, 90vh), 800px);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 24px 8px;
+  overflow-y: auto;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+// Give | Take away
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+
+  &__option {
+    all: unset;
+    padding: 10px;
+    text-align: center;
+    font-weight: 600;
+    color: var(--text-secondary);
+    border-radius: calc(var(--radius-md) - 2px);
+    cursor: pointer;
+
+    &--on {
+      color: var(--text-primary);
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.12));
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+// All the profiles in one row that scrolls sideways
+.profiles {
+  display: flex;
+  gap: 14px;
+  padding: 4px 4px 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.profile {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 2px;
+  width: 72px;
+  scroll-snap-align: start;
+
+  &__name {
+    max-width: 100%;
+    margin-top: 2px;
+    overflow: hidden;
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__stars {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+
+    hl-icon {
+      color: #f5b301;
+    }
+  }
+}
+
+// − [★ 5] +
+.stepper {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
+  gap: 10px;
+
+  &__button {
+    all: unset;
+    display: grid;
+    place-items: center;
+    height: 56px;
+    font-size: 1.75rem;
+    line-height: 1;
+    border: 1.5px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    user-select: none;
+
+    &:hover {
+      background: var(--accent-ring);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+  &__value {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1.5px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+
+    &:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
+    &:has(.invalid) {
+      border-color: var(--danger);
+    }
+  }
+  &__icon {
+    color: #f5b301;
+  }
+  &__input {
+    width: 4ch;
+    padding: 0;
+    font: inherit;
+    font-size: 1.5rem;
+    font-weight: 700;
+    text-align: center;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    outline: none;
+    -moz-appearance: textfield;
+    appearance: textfield;
+
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  }
+}
+
+.quick {
+  display: flex;
+  gap: 8px;
+
+  &__chip {
+    all: unset;
+    flex: 1;
+    padding: 8px 0;
+    text-align: center;
+    font-weight: 600;
+    border: 1.5px solid var(--border-subtle);
+    border-radius: 999px;
+    cursor: pointer;
+
+    &--on {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: var(--accent-ring);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.error {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--danger);
+}
+.hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.link {
+  all: unset;
+  justify-self: start;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+}
+
+.problem {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 0.875rem;
+  color: var(--danger);
+  background: var(--danger-ring);
+  border-radius: var(--radius-md);
+}
+
+.footer {
+  display: flex;
+  padding: 16px 24px max(24px, env(safe-area-inset-bottom));
+}
+.save {
+  all: unset;
+  box-sizing: border-box;
+  flex: 1;
+  padding: 16px;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--bg-surface);
+  background: var(--accent);
+  border-radius: var(--radius-md);
+
+  &:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  &--take {
+    background: var(--danger);
+
+    &:hover:not(:disabled) {
+      background: var(--danger);
+      filter: brightness(0.92);
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}

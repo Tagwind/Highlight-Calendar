@@ -192,7 +192,7 @@ CREATE TABLE IF NOT EXISTS star_ledger (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     amount INTEGER NOT NULL,
-    reason TEXT NOT NULL,              -- 'task' | 'reward' | ...
+    reason TEXT NOT NULL,              -- 'task' | 'reward' | 'manual' (given or taken away by hand)
     completion_id INTEGER REFERENCES task_completions(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

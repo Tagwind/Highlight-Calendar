@@ -19,6 +19,12 @@ export const routes: Routes = [
     loadComponent: () => import('./views/companion/companion').then((m) => m.Companion),
   },
   {
+    path: 'companion/settings',
+    // Settings inside the phone app: a back bar to the tiles instead of the sidebar
+    data: { companion: true, companionTitle: 'Settings' },
+    loadComponent: () => import('./views/settings/settings').then((m) => m.Settings),
+  },
+  {
     path: 'home',
     loadComponent: () => import('./views/home/home').then((m) => m.Home),
   },

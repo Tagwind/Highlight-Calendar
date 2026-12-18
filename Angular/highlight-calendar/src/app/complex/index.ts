@@ -21,3 +21,4 @@ export * from './week-glance/week-glance';
 export * from './photo-frame/photo-frame';
 export * from './major-event-chip/major-event-chip';
 export * from './weather-forecast/weather-forecast';
+export * from './give-stars-dialog/give-stars-dialog';

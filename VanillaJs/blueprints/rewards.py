@@ -6,6 +6,7 @@ Rewards API: things a profile saves its stars up for, and redeeming them.
   * Stars come from star_ledger (tasks.py adds them). Redeeming a reward adds a negative row for its cost (with
     reward_id set), marks it redeemed, and from then on it can't be edited. Deleting a reward, redeemed or not,
     keeps the stars as they are.
+  * Stars can also be given (or taken away) by hand, from the phone app: a 'manual' star_ledger row each.
   * Redeeming emails the addresses chosen in Settings (app_settings 'reward_email'), through Hermes (mailer.py), when
     the app knows Hermes' email route. It is sent in the background; a failure shows in the notification center.
 
@@ -28,6 +29,7 @@ rewards_bp = Blueprint("rewards", __name__)
 MAX_TITLE = 100
 MAX_EMOJI = 16
 MAX_STARS = 9999
+MAX_GIFT = 999  # stars given or taken away by hand at once
 EMAIL_KEY = "reward_email"
 MAX_EMAILS = 5
 EMAIL = re.compile(r"^[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[^@\s,;<>\"]+$")
@@ -290,6 +292,44 @@ def delete_reward(reward_id):
         if not cur.rowcount:
             return _error("Reward not found", 404)
         return jsonify({"ok": True})
+    finally:
+        db.close()
+
+
+@rewards_bp.route("/api/stars", methods=["POST"])
+def give_stars():
+    """Gives each of profile_ids `amount` stars by hand (a bonus), or takes them away when amount is negative (to fix
+    a mistake). Taking away is refused, for everyone, when a profile hasn't that many: a balance never goes below
+    zero. Answers each profile's stars afterwards."""
+    data = json_object()
+    amount = data.get("amount")
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount == 0 or abs(amount) > MAX_GIFT:
+        return _error(f"Stars must be a whole number from 1 to {MAX_GIFT}")
+    ids = data.get("profile_ids")
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+        return _error("Choose at least one profile")
+    ids = list(dict.fromkeys(ids))
+
+    db = get_db()
+    try:
+        # Takes the write lock now, so a reward redeemed at the same moment can't spend the same stars
+        db.execute("BEGIN IMMEDIATE")
+        marks = ",".join("?" * len(ids))
+        names = {r["id"]: r["name"] for r in db.execute(f"SELECT id, name FROM profiles WHERE id IN ({marks})", ids)}
+        if len(names) != len(ids):
+            db.rollback()
+            return _error("One of the profiles no longer exists", 404)
+        balances = {pid: _balance(db, pid) for pid in ids}
+        if amount < 0:
+            short = [pid for pid in ids if balances[pid] < -amount]
+            if short:
+                db.rollback()
+                have = balances[short[0]]
+                return _error(f"{names[short[0]]} only has {have} star{'s' if have != 1 else ''}", 409)
+        for pid in ids:
+            db.execute("INSERT INTO star_ledger (profile_id, amount, reason) VALUES (?, ?, 'manual')", (pid, amount))
+        db.commit()
+        return jsonify({"stars": [{"profile_id": pid, "stars": balances[pid] + amount} for pid in ids]})
     finally:
         db.close()
 

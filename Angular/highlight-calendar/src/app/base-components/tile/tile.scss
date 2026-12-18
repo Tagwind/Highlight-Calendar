@@ -82,6 +82,23 @@
   color: var(--text-secondary);
 }
 
+/* Wide: a short bar with the icon on the left, the label over the caption beside it */
+:host(.hl-tile--wide) .hl-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  justify-items: start;
+  gap: 2px 14px;
+  aspect-ratio: auto;
+  padding: 14px 16px;
+  text-align: left;
+}
+:host(.hl-tile--wide) .hl-tile__icon {
+  grid-row: 1 / span 2;
+  width: 44px;
+  height: 44px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hl-tile {
     transition: none;

@@ -13,6 +13,21 @@ import { AutoSleepService } from './services/auto-sleep.service';
 import { NotificationService } from './services/notification.service';
 import { ThemeService } from './services/theme.service';
 import { ConfirmDialog } from './base-components';
+import { isPhoneSized } from './device';
+
+/**
+ * The route data to draw the shell with before the first navigation has finished (the page's own chunk is still
+ * loading). A phone opening the start page is going to the companion app (app.routes.ts), so it starts without the
+ * sidebar and header bar instead of showing them for a moment and then snapping to the phone layout.
+ */
+function startingRouteData(): Record<string, unknown> {
+  if (typeof location === 'undefined' || !isPhoneSized()) return {};
+  const base = new URL(document.baseURI).pathname;
+  const path = location.pathname.startsWith(base) ? location.pathname.slice(base.length) : location.pathname;
+  // The start page goes to Settings instead when it carries a fragment (Google's OAuth return)
+  const toCompanion = path.startsWith('companion') || (path.replace(/\/+$/, '') === '' && !location.hash);
+  return toCompanion ? { companion: true } : {};
+}
 
 interface NavItem {
   path: string;
@@ -85,7 +100,7 @@ export class App {
         return route.data;
       }),
     ),
-    { initialValue: {} as Record<string, unknown> },
+    { initialValue: startingRouteData() },
   );
 
   /** True when the current route asks to fill the screen (route data `fullScreen`): hides the header bar. */
@@ -93,6 +108,12 @@ export class App {
 
   /** True in the companion app (route data `companion`): hides the sidebar and the header bar. */
   protected companion = computed(() => this.routeData()['companion'] === true);
+
+  /** A page inside the companion app (route data `companionTitle`): its name, on a bar with a way back to the tiles. */
+  protected companionTitle = computed(() => {
+    const title = this.routeData()['companionTitle'];
+    return this.companion() && typeof title === 'string' ? title : null;
+  });
 
   /** True when the sidebar is hidden: in the companion app, and on screens that ask (route data `bare`, e.g. Sleep). */
   protected bare = computed(() => this.companion() || this.routeData()['bare'] === true);

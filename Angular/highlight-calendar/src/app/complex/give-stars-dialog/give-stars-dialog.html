@@ -1,0 +1,116 @@
+<hl-dialog [(open)]="open" [animation]="'bottom'">
+  <form class="form" novalidate (submit)="onSubmit($event)">
+    <div class="body">
+      <h2 class="heading">{{ mode() === 'give' ? 'Give stars' : 'Take away stars' }}</h2>
+
+      <fieldset class="fields" [disabled]="saving()">
+        <div class="modes" role="radiogroup" aria-label="Give or take away">
+          <button
+            type="button"
+            role="radio"
+            class="modes__option"
+            [class.modes__option--on]="mode() === 'give'"
+            [attr.aria-checked]="mode() === 'give'"
+            (click)="setMode('give')"
+          >
+            Give
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="modes__option"
+            [class.modes__option--on]="mode() === 'take'"
+            [attr.aria-checked]="mode() === 'take'"
+            (click)="setMode('take')"
+          >
+            Take away
+          </button>
+        </div>
+
+        <div class="group">
+          <span id="stars-profiles-label" class="label">Who</span>
+          <div class="profiles" role="group" aria-labelledby="stars-profiles-label">
+            @for (p of profiles(); track p.id) {
+              <div class="profile">
+                <hl-avatar
+                  size="lg"
+                  [clickable]="true"
+                  [icon]="p.icon"
+                  [color]="p.color"
+                  [label]="firstLetter(p.name)"
+                  [ariaLabel]="p.name + ', ' + starsOf(p.id) + ' stars'"
+                  [selected]="profileIds().includes(p.id)"
+                  (avatarClick)="toggleProfile(p.id)"
+                />
+                <span class="profile__name">{{ p.name }}</span>
+                <span class="profile__stars" aria-hidden="true">
+                  <hl-icon name="star" [size]="12" />
+                  {{ starsOf(p.id) }}
+                </span>
+              </div>
+            } @empty {
+              <p class="hint">No profiles yet. Add one in Settings.</p>
+            }
+          </div>
+          @if (profiles().length > 1) {
+            <button type="button" class="link" (click)="toggleAll()">
+              {{ allPicked() ? 'Clear all' : 'Choose everyone' }}
+            </button>
+          }
+          @if (profilesError()) {
+            <p class="error" role="alert">Choose at least one profile.</p>
+          }
+        </div>
+
+        <div class="group">
+          <label class="label" for="stars-amount">How many</label>
+          <div class="stepper">
+            <button type="button" class="stepper__button" aria-label="One less" (click)="step(-1)">−</button>
+            <div class="stepper__value">
+              <hl-icon class="stepper__icon" name="star" [size]="22" />
+              <input
+                #amountInput
+                id="stars-amount"
+                type="number"
+                min="1"
+                [attr.max]="maxStars"
+                inputmode="numeric"
+                class="stepper__input"
+                [value]="amount()"
+                [class.invalid]="amountError()"
+                [attr.aria-invalid]="amountError() || null"
+                (input)="setAmount(amountInput.value)"
+              />
+            </div>
+            <button type="button" class="stepper__button" aria-label="One more" (click)="step(1)">+</button>
+          </div>
+          <div class="quick">
+            @for (n of quickAmounts; track n) {
+              <button
+                type="button"
+                class="quick__chip"
+                [class.quick__chip--on]="amount() === '' + n"
+                (click)="setAmount('' + n)"
+              >
+                {{ n }}
+              </button>
+            }
+          </div>
+          @if (amountError()) {
+            <p class="error" role="alert">Stars must be a whole number from 1 to {{ maxStars }}.</p>
+          }
+        </div>
+      </fieldset>
+
+      @if (problem(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      }
+    </div>
+
+    <div class="footer">
+      <button type="submit" class="save" [class.save--take]="mode() === 'take'" [disabled]="saving()">
+        {{ saving() ? 'Saving…' : actionLabel() }}
+      </button>
+    </div>
+  </form>
+</hl-dialog>

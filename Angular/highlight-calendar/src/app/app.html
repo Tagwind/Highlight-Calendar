@@ -38,6 +38,14 @@
   @if (!fullScreen() && !companion()) {
     <div class="header-bar"><hl-header-bar /></div>
   }
+  @if (companionTitle(); as title) {
+    <header class="companion-bar">
+      <a class="companion-bar__back" routerLink="/companion" aria-label="Back to the home tiles">
+        <hl-icon name="chevron-left" [size]="24" />
+      </a>
+      <h1 class="companion-bar__title">{{ title }}</h1>
+    </header>
+  }
   <div class="view-container">
     <div class="view-content"><router-outlet /></div>
   </div>

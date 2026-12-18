@@ -1,5 +1,7 @@
 import { inject, Injectable, resource } from '@angular/core';
 import {
+  GiveStarsInput,
+  GiveStarsResult,
   NewRewardInput,
   RedeemResult,
   Reward,
@@ -58,6 +60,17 @@ export class RewardService {
             },
       ),
     );
+    this.tasks.boards.reload();
+    return result;
+  }
+
+  /**
+   * Gives stars to profiles by hand, or takes them away (a negative amount). Rejects with the server's reason when
+   * someone hasn't enough to take away. The rewards and task screens' star counts are refreshed.
+   */
+  async giveStars(input: GiveStarsInput): Promise<GiveStarsResult> {
+    const result = await this.api.send<GiveStarsResult>('POST', '/api/stars', input);
+    this.boards.reload();
     this.tasks.boards.reload();
     return result;
   }

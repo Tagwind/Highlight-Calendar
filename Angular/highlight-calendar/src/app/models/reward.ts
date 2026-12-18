@@ -37,6 +37,18 @@ export interface RedeemResult {
   emailed: boolean;
 }
 
+/** Body for POST /api/stars: stars given to each profile by hand, or taken away when amount is negative. */
+export interface GiveStarsInput {
+  profile_ids: number[];
+  /** -999 to 999, never 0. */
+  amount: number;
+}
+
+/** What POST /api/stars answers: each profile's stars afterwards. */
+export interface GiveStarsResult {
+  stars: { profile_id: number; stars: number }[];
+}
+
 /** GET/PATCH /api/settings/rewards. */
 export interface RewardSettings {
   /** Comma-separated addresses told when a reward is redeemed; '' for none. */

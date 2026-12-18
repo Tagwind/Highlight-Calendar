@@ -91,6 +91,28 @@ assert c.delete(f"/api/rewards/{emma_ice}").status_code == 404
 assert board(emma)["stars"] == 5
 print("4 ok: deleting a redeemed reward keeps the stars spent")
 
+# --- giving and taking away stars by hand ----------------------------------------------------------------------
+r = c.post("/api/stars", json={"profile_ids": [emma, jack], "amount": 3})
+assert r.status_code == 200, r.get_json()
+assert r.get_json()["stars"] == [{"profile_id": emma, "stars": 8}, {"profile_id": jack, "stars": 4}], r.get_json()
+assert board(emma)["stars"] == 8 and board(jack)["stars"] == 4
+# Taking away more than one of them has changes no one's stars
+r = c.post("/api/stars", json={"profile_ids": [emma, jack], "amount": -5})
+assert r.status_code == 409 and r.get_json()["error"] == "Jack only has 4 stars", r.get_json()
+assert board(emma)["stars"] == 8
+r = c.post("/api/stars", json={"profile_ids": [emma], "amount": -5})
+assert r.status_code == 200 and r.get_json()["stars"] == [{"profile_id": emma, "stars": 3}], r.get_json()
+for bad in ({"profile_ids": [emma], "amount": 0}, {"profile_ids": [emma], "amount": 1000},
+            {"profile_ids": [emma], "amount": True}, {"profile_ids": [emma], "amount": "2"},
+            {"profile_ids": [], "amount": 1}):
+    assert c.post("/api/stars", json=bad).status_code == 400, bad
+assert c.post("/api/stars", json={"profile_ids": [999], "amount": 1}).status_code == 404
+assert board(emma)["stars"] == 3 and board(jack)["stars"] == 4
+# Put back what the next scenarios expect
+c.post("/api/stars", json={"profile_ids": [emma], "amount": 2})
+c.post("/api/stars", json={"profile_ids": [jack], "amount": -3})
+print("4b ok: stars are given and taken away by hand, never below zero")
+
 # --- handing the email to Hermes -----------------------------------------------------------------------------
 import hashlib  # noqa: E402
 import hmac  # noqa: E402
