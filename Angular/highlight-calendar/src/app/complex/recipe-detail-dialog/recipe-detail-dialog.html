@@ -1,0 +1,74 @@
+<hl-dialog [(open)]="open" [animation]="'bottom'">
+  @if (recipe(); as r) {
+    <article class="recipe">
+      <div class="body">
+        @if (r.image_url && !imageFailed()) {
+          <img
+            class="picture"
+            alt=""
+            referrerpolicy="no-referrer"
+            [src]="r.image_url"
+            (error)="imageFailed.set(true)"
+          />
+        }
+        <h2 class="title">{{ r.title }}</h2>
+        @if (details().length) {
+          <p class="details">{{ details().join(' · ') }}</p>
+        }
+        @if (r.description) {
+          <p class="description">{{ r.description }}</p>
+        }
+
+        <div class="columns">
+          @if (r.ingredients.length) {
+            <section>
+              <h3 class="section">Ingredients</h3>
+              <ul class="ingredients">
+                @for (item of r.ingredients; track $index) {
+                  <li>{{ item }}</li>
+                }
+              </ul>
+            </section>
+          }
+          @if (r.steps.length) {
+            <section>
+              <h3 class="section">Steps</h3>
+              <ol class="steps">
+                @for (step of r.steps; track $index) {
+                  <li>{{ step }}</li>
+                }
+              </ol>
+            </section>
+          }
+        </div>
+
+        @if (r.notes) {
+          <section>
+            <h3 class="section">Notes</h3>
+            <p class="notes">{{ r.notes }}</p>
+          </section>
+        }
+
+        @if (site() || from()) {
+          <p class="source">
+            @if (site(); as host) {
+              From <a [href]="r.source_url" target="_blank" rel="noopener noreferrer">{{ host }}</a>
+            }
+            @if (from(); as from) {
+              <span>{{ from }}</span>
+            }
+          </p>
+        }
+      </div>
+
+      <div class="footer">
+        <button type="button" class="action action--primary" [disabled]="busy()" (click)="onPlan()">Plan it</button>
+        @if (r.ingredients.length) {
+          <button type="button" class="action" [disabled]="busy()" (click)="toGroceries()">Add to Groceries</button>
+        }
+        <button type="button" class="action" [disabled]="busy()" (click)="onEdit()">Edit</button>
+        <button type="button" class="action action--danger" [disabled]="busy()" (click)="remove()">Delete</button>
+      </div>
+    </article>
+  }
+</hl-dialog>

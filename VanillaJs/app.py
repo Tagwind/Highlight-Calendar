@@ -22,6 +22,7 @@ from blueprints.profiles import profiles_bp
 from blueprints.tasks import tasks_bp
 from blueprints.rewards import rewards_bp
 from blueprints.lists import lists_bp
+from blueprints.meals import meals_bp
 from blueprints.major_events import major_events_bp
 from blueprints.notifications import notifications_bp
 from blueprints.slideshow import slideshow_bp
@@ -38,6 +39,7 @@ app.register_blueprint(profiles_bp)
 app.register_blueprint(tasks_bp)
 app.register_blueprint(rewards_bp)
 app.register_blueprint(lists_bp)
+app.register_blueprint(meals_bp)
 app.register_blueprint(major_events_bp)
 app.register_blueprint(notifications_bp)
 app.register_blueprint(slideshow_bp)

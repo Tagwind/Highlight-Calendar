@@ -694,6 +694,45 @@ def _v14_major_events(db):
         db.execute("INSERT INTO major_events (kind, holiday) VALUES ('holiday', ?)", (key,))
 
 
+def _v15_meals(db):
+    """recipes and meals: the meal planner. A recipe is kept in the recipe box (typed in, or read from a web page or
+    a photo by recipe_import.py); ingredients and steps are JSON lists of strings. A meal is one thing planned for a
+    day and slot; it may point at a recipe, and keeps its own title so it stays on the plan if the recipe is
+    deleted."""
+    db.execute(
+        """CREATE TABLE recipes (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               title TEXT NOT NULL CHECK (title <> ''),
+               description TEXT,
+               ingredients TEXT NOT NULL DEFAULT '[]',   -- JSON list of strings
+               steps TEXT NOT NULL DEFAULT '[]',         -- JSON list of strings
+               servings TEXT,                            -- as written: "4", "Makes 24 cookies"
+               prep_minutes INTEGER CHECK (prep_minutes IS NULL OR prep_minutes >= 0),
+               cook_minutes INTEGER CHECK (cook_minutes IS NULL OR cook_minutes >= 0),
+               image_url TEXT,
+               source_url TEXT,                          -- the web page it was read from
+               source TEXT NOT NULL DEFAULT 'manual',    -- 'manual' | 'url' | 'photo' | 'email' | 'chat'
+               source_detail TEXT,                       -- e.g. who emailed it
+               notes TEXT,
+               created_at TEXT NOT NULL DEFAULT (datetime('now')),
+               updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+           )"""
+    )
+    db.execute(
+        """CREATE TABLE meals (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               date TEXT NOT NULL,                       -- YYYY-MM-DD
+               slot TEXT NOT NULL CHECK (slot IN ('breakfast', 'lunch', 'dinner', 'snack')),
+               title TEXT NOT NULL CHECK (title <> ''),
+               recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL,
+               notes TEXT,
+               created_at TEXT NOT NULL DEFAULT (datetime('now'))
+           )"""
+    )
+    db.execute("CREATE INDEX idx_meals_date ON meals(date)")
+    db.execute("CREATE INDEX idx_meals_recipe ON meals(recipe_id)")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -720,6 +759,7 @@ MIGRATIONS = (
     (_v12_rewards, False),
     (_v13_lists, False),
     (_v14_major_events, False),
+    (_v15_meals, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

@@ -39,7 +39,8 @@ Python app in `VanillaJs/`.
 | `ALLOWED_ORIGINS` | Sometimes | Extra origins allowed to send changes, comma-separated, e.g. `http://localhost:4200` for the Angular dev server. |
 | `CALENDAR_DB_PATH` | No | Where the database lives. Default: `calendar.db` next to `app.py`. |
 | `FLASK_DEBUG` | No | `1` turns on the debugger. **Development only, never on the Pi**: it runs any code it's sent. |
-| `OLLAMA_URL` | For Scan event | Where Ollama listens. Default `http://localhost:11434`. On the Pi: the PC's address, e.g. `http://192.168.1.20:11434`. |
+| `RECIPE_FETCH_ALLOW_PRIVATE` | No | `1` lets "Recipe from link" read pages on the home network too (e.g. a recipe server of your own). Off by default: only public web pages are fetched. |
+| `OLLAMA_URL` | For Scan event / Scan recipe | Where Ollama listens. Default `http://localhost:11434`. On the Pi: the PC's address, e.g. `http://192.168.1.20:11434`. |
 | `OLLAMA_VISION_MODEL` | No | Default `qwen3.5:9b`. Must be a model with vision. |
 | `HERMES_WEBHOOK_URL` | For reward emails | Hermes' email route (section 5, "Sending email through Hermes"), e.g. `http://localhost:8644/webhooks/highlight-email`. On the Pi: the PC's address. |
 | `HERMES_WEBHOOK_SECRET` | For reward emails | The secret that route was made with. |
@@ -272,7 +273,8 @@ Settings → Calendars: connect accounts (existing wizard), pick calendars, pull
 ## 8. Phone (companion app)
 
 - Open the app's address on the phone (the Pi, e.g. `http://highlight:5000` or `http://192.168.1.144:5000`). Phone-sized screens open the companion app automatically.
-- ❓ Later: "Add to Home Screen" (a web app manifest and icon) so it opens like an app.
+- Recipes: **Scan recipe** reads a photo with Ollama (section 4). **Recipe from link** needs no AI for most recipe sites (they include recipe data); pages without it fall back to Ollama. The Paste button only appears on https or localhost (browsers keep the clipboard from plain-http pages); long-press → Paste in the box works everywhere.
+- ❓ Later: "Add to Home Screen" (a web app manifest and icon) so it opens like an app. With a manifest `share_target`, a recipe page could be shared straight from the phone's browser into "Recipe from link".
 
 ---
 

@@ -61,11 +61,18 @@ EVENTS_SCHEMA = {
 
 
 class AiError(Exception):
-    """Something the user should be told. `status` is the HTTP status to answer with."""
+    """Something the user should be told. `status` says what went wrong as an HTTP status (502 a bad answer, 503 no
+    Ollama, 504 too slow); answer with `http_status`."""
 
     def __init__(self, message, status):
         super().__init__(message)
         self.status = status
+
+    @property
+    def http_status(self):
+        """The status to answer with. The app takes 502-504 to mean the calendar server itself can't be reached and
+        shows that instead of the message, so those are sent as a 500, which it reports with the message."""
+        return 500 if 502 <= self.status <= 504 else self.status
 
 
 def ollama_url():
@@ -148,21 +155,21 @@ def clean_events(raw):
     return drafts
 
 
-def extract_events(image_bytes, today=None):
-    """Draft events found in a JPEG or PNG image. Raises AiError for anything the user should see."""
-    today = today or date.today()
+def ask_ollama(prompt, schema, image_bytes=None, *, what="the photo"):
+    """The model's answer to one prompt (with an optional JPEG or PNG image), as the JSON object `schema` describes.
+    `what` names what it was reading, for the messages. Raises AiError for anything the user should see.
+    Shared with recipe_import.py."""
     url = f"{ollama_url()}/api/chat"
+    message = {"role": "user", "content": prompt}
+    if image_bytes is not None:
+        message["images"] = [base64.b64encode(image_bytes).decode("ascii")]
     payload = {
         "model": vision_model(),
         "stream": False,
         "think": False,  # reasoning first makes it several times slower, and reading a flyer doesn't need it
-        "format": EVENTS_SCHEMA,
+        "format": schema,
         "options": {"num_ctx": NUM_CTX, "temperature": 0},
-        "messages": [{
-            "role": "user",
-            "content": _prompt(today),
-            "images": [base64.b64encode(image_bytes).decode("ascii")],
-        }],
+        "messages": [message],
     }
     try:
         response = requests.post(url, json=payload, timeout=TIMEOUT_SECONDS)
@@ -171,17 +178,22 @@ def extract_events(image_bytes, today=None):
         raise AiError(f"Couldn't reach Ollama at {ollama_url()}. Check that the computer running it is on "
                       "and its container is started.", 503)
     except requests.Timeout:
-        raise AiError("The AI took too long to read the photo. Try again: the first photo after a break is "
+        raise AiError(f"The AI took too long to read {what}. Try again: the first try after a break is "
                       "slower while the model loads.", 504)
     if response.status_code == 404:
         raise AiError(f"Ollama doesn't have the model {vision_model()}. Pull it with "
                       f"'ollama pull {vision_model()}', or set OLLAMA_VISION_MODEL.", 503)
     if not response.ok:
         logger.warning("Ollama answered %s: %s", response.status_code, response.text[:500])
-        raise AiError("The AI couldn't read the photo. The details are in the server's log.", 502)
+        raise AiError(f"The AI couldn't read {what}. The details are in the server's log.", 502)
     try:
-        content = response.json()["message"]["content"]
-        return clean_events(json.loads(content))
+        return json.loads(response.json()["message"]["content"])
     except (ValueError, KeyError, TypeError):
         logger.warning("Ollama's answer wasn't JSON: %s", response.text[:500])
         raise AiError("The AI's answer couldn't be read. Try again.", 502)
+
+
+def extract_events(image_bytes, today=None):
+    """Draft events found in a JPEG or PNG image. Raises AiError for anything the user should see."""
+    today = today or date.today()
+    return clean_events(ask_ollama(_prompt(today), EVENTS_SCHEMA, image_bytes))

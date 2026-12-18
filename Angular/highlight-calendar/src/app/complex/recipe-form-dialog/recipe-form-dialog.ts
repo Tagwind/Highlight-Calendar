@@ -1,0 +1,158 @@
+import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
+import { DatePicker, DatePickerValue, Dialog } from '../../base-components';
+import { MEAL_SLOT_LABELS, MEAL_SLOTS, MealSlot, Recipe, RecipeDraft, RecipeSource } from '../../models';
+import { MealService, ToastService } from '../../services';
+import { toISO } from '../../utils/date-utils';
+
+/** Lines of a text box, tidied, blank ones dropped. */
+const lines = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+/** A whole number of minutes from a box, null when empty, NaN when it isn't one. */
+const minutes = (text: string) => (text.trim() ? (/^\d{1,5}$/.test(text.trim()) ? Number(text) : NaN) : null);
+
+/**
+ * Dialog for a recipe: typing one in, changing one, or checking one read from a web page or a photo before it is
+ * saved. A new recipe can be put on the meal plan as it is saved.
+ *   new:      <hl-recipe-form-dialog [(open)]="open" />
+ *   imported: <hl-recipe-form-dialog [(open)]="open" [draft]="draft" source="url" />
+ *   edit:     <hl-recipe-form-dialog [(open)]="open" [recipe]="recipe" />
+ */
+@Component({
+  selector: 'hl-recipe-form-dialog',
+  imports: [DatePicker, Dialog],
+  templateUrl: './recipe-form-dialog.html',
+  styleUrl: './recipe-form-dialog.scss',
+})
+export class RecipeFormDialog {
+  readonly open = model(false);
+  /** The recipe being changed; null for a new one. */
+  readonly recipe = input<Recipe | null>(null);
+  /** For a new recipe: what to start with, e.g. what was read from a web page. */
+  readonly draft = input<RecipeDraft | null>(null);
+  /** For a new recipe: where it came from. */
+  readonly source = input<RecipeSource>('manual');
+
+  readonly saved = output<Recipe>();
+
+  private readonly meals = inject(MealService);
+  private readonly toast = inject(ToastService);
+
+  protected readonly slots = MEAL_SLOTS;
+  protected readonly slotLabels = MEAL_SLOT_LABELS;
+
+  protected readonly title = signal('');
+  protected readonly servings = signal('');
+  protected readonly prep = signal('');
+  protected readonly cook = signal('');
+  protected readonly ingredients = signal('');
+  protected readonly steps = signal('');
+  protected readonly description = signal('');
+  protected readonly notes = signal('');
+  protected readonly sourceUrl = signal('');
+  protected readonly imageUrl = signal<string | null>(null);
+  /** For a new recipe: the day to put it on the plan (null: not now), and the slot. */
+  protected readonly planDay = signal<Date | null>(null);
+  protected readonly planSlot = signal<MealSlot>('dinner');
+
+  protected readonly saving = signal(false);
+  protected readonly submitted = signal(false);
+  protected readonly problem = signal<string | null>(null);
+  protected readonly editing = computed(() => this.recipe() !== null);
+  protected readonly imported = computed(() => !this.editing() && this.source() !== 'manual');
+  protected readonly titleError = computed(() => this.submitted() && !this.title().trim());
+  protected readonly timeError = computed(
+    () => this.submitted() && (Number.isNaN(minutes(this.prep())) || Number.isNaN(minutes(this.cook()))),
+  );
+  protected readonly urlError = computed(() => {
+    const url = this.sourceUrl().trim();
+    return this.submitted() && !!url && !/^https?:\/\//i.test(url);
+  });
+
+  constructor() {
+    effect(() => {
+      if (this.open()) untracked(() => this.reset());
+    });
+  }
+
+  private reset() {
+    const r: RecipeDraft | null = this.recipe() ?? this.draft();
+    this.title.set(r?.title ?? '');
+    this.servings.set(r?.servings ?? '');
+    this.prep.set(r?.prep_minutes != null ? String(r.prep_minutes) : '');
+    this.cook.set(r?.cook_minutes != null ? String(r.cook_minutes) : '');
+    this.ingredients.set((r?.ingredients ?? []).join('\n'));
+    this.steps.set((r?.steps ?? []).join('\n'));
+    this.description.set(r?.description ?? '');
+    this.notes.set(r?.notes ?? '');
+    this.sourceUrl.set(r?.source_url ?? '');
+    this.imageUrl.set(r?.image_url ?? null);
+    this.planDay.set(null);
+    this.planSlot.set('dinner');
+    this.submitted.set(false);
+    this.saving.set(false);
+    this.problem.set(null);
+  }
+
+  protected onPlanDay(value: DatePickerValue) {
+    this.planDay.set(value instanceof Date ? value : null);
+  }
+
+  /** A picture that won't load (moved, or the site won't share it) is left out rather than shown broken. */
+  protected onImageError() {
+    this.imageUrl.set(null);
+  }
+
+  protected async onSubmit(event: Event, titleInput: HTMLInputElement) {
+    event.preventDefault();
+    if (this.saving()) return;
+    this.submitted.set(true);
+    this.problem.set(null);
+    if (this.titleError()) {
+      titleInput.focus();
+      return;
+    }
+    if (this.timeError() || this.urlError()) return;
+    const input = {
+      title: this.title().trim(),
+      servings: this.servings().trim() || null,
+      prep_minutes: minutes(this.prep()),
+      cook_minutes: minutes(this.cook()),
+      ingredients: lines(this.ingredients()),
+      steps: lines(this.steps()),
+      description: this.description().trim() || null,
+      notes: this.notes().trim() || null,
+      source_url: this.sourceUrl().trim() || null,
+      image_url: this.imageUrl(),
+    };
+    this.saving.set(true);
+    try {
+      const existing = this.recipe();
+      const recipe = existing
+        ? await this.meals.updateRecipe(existing.id, input)
+        : await this.meals.addRecipe({ ...input, source: this.source() });
+      const day = this.planDay();
+      if (!existing && day) {
+        try {
+          await this.meals.addMeal({ date: toISO(day), slot: this.planSlot(), recipe_id: recipe.id });
+        } catch (err) {
+          // The recipe is saved; only planning it failed. Close anyway (saving again would make a second copy).
+          this.toast.show({
+            title: 'Recipe saved, but not put on the plan',
+            description: err instanceof Error ? err.message : undefined,
+            kind: 'error',
+          });
+        }
+      }
+      this.saved.emit(recipe);
+      this.open.set(false);
+    } catch (err) {
+      this.problem.set(err instanceof Error ? err.message : 'The recipe could not be saved.');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}

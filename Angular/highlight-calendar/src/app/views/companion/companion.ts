@@ -4,6 +4,7 @@ import { Tile } from '../../base-components';
 import { EventFormDialog } from '../../complex/event-form-dialog/event-form-dialog';
 import { GiveStarsDialog } from '../../complex/give-stars-dialog/give-stars-dialog';
 import { PhotoEvents } from '../../complex/photo-events/photo-events';
+import { RecipeImport } from '../../complex/recipe-import/recipe-import';
 import { RewardFormDialog } from '../../complex/reward-form-dialog/reward-form-dialog';
 import { TaskFormDialog } from '../../complex/task-form-dialog/task-form-dialog';
 import { AppSettingsService } from '../../services/app-settings.service';
@@ -15,7 +16,7 @@ import { ToastService } from '../../services/toast.service';
  * each tile going somewhere or doing something.
  */
 @Component({
-  imports: [EventFormDialog, GiveStarsDialog, PhotoEvents, RewardFormDialog, TaskFormDialog, Tile],
+  imports: [EventFormDialog, GiveStarsDialog, PhotoEvents, RecipeImport, RewardFormDialog, TaskFormDialog, Tile],
   selector: 'hl-companion',
   styleUrl: './companion.scss',
   templateUrl: './companion.html',

@@ -1,0 +1,118 @@
+<hl-dialog [(open)]="open" [animation]="'bottom'">
+  <form class="form" novalidate (submit)="onSubmit($event)">
+    <div class="body">
+      <h2 class="heading">{{ editing() ? 'Change meal' : 'Plan a meal' }}</h2>
+
+      <fieldset class="fields" [disabled]="saving()">
+        @if (recipeOptions().length > 1) {
+          <div class="row">
+            <span class="label">Recipe</span>
+            <div class="control">
+              <hl-drop-down
+                searchable
+                placeholder="No recipe"
+                searchPlaceholder="Search recipes…"
+                [options]="recipeOptions()"
+                [value]="recipe() ?? ''"
+                (valueChange)="onRecipe($event)"
+              />
+              @if (recipe()) {
+                <button type="button" class="link" (click)="openRecipe()">View recipe</button>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="row">
+          <label class="label" for="meal-title">Meal</label>
+          <div class="control">
+            <input
+              #titleInput
+              id="meal-title"
+              type="text"
+              class="text"
+              autocomplete="off"
+              maxlength="200"
+              placeholder="e.g. Tacos"
+              [value]="title()"
+              [class.invalid]="titleError()"
+              [attr.aria-invalid]="titleError() || null"
+              [attr.aria-describedby]="titleError() ? 'meal-title-error' : null"
+              (input)="title.set(titleInput.value)"
+            />
+            @if (titleError()) {
+              <p id="meal-title-error" class="error">Enter what the meal is, or choose a recipe.</p>
+            }
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="label">Day</span>
+          <div class="control">
+            <hl-date-picker
+              ariaLabel="Day"
+              placeholder="Choose a day"
+              [invalid]="dayError()"
+              [value]="day()"
+              (valueChange)="onDay($event)"
+            />
+            @if (dayError()) {
+              <p class="error">Choose the day.</p>
+            }
+          </div>
+        </div>
+
+        <div class="row">
+          <span id="meal-slot-label" class="label">Slot</span>
+          <div class="control">
+            <div class="modes" role="radiogroup" aria-labelledby="meal-slot-label">
+              @for (s of slots; track s) {
+                <button
+                  type="button"
+                  role="radio"
+                  class="modes__option"
+                  [class.modes__option--on]="chosenSlot() === s"
+                  [attr.aria-checked]="chosenSlot() === s"
+                  (click)="chosenSlot.set(s)"
+                >
+                  {{ slotLabels[s] }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="row row--top">
+          <label class="label" for="meal-notes">Notes</label>
+          <div class="control">
+            <textarea
+              #notesInput
+              id="meal-notes"
+              class="text"
+              rows="2"
+              maxlength="2000"
+              placeholder="e.g. Double it for leftovers"
+              [value]="notes()"
+              (input)="notes.set(notesInput.value)"
+            ></textarea>
+          </div>
+        </div>
+      </fieldset>
+
+      @if (problem(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      }
+    </div>
+
+    <div class="footer">
+      @if (editing()) {
+        <button type="button" class="secondary secondary--danger" [disabled]="saving()" (click)="remove()">
+          Remove
+        </button>
+      }
+      <button type="submit" class="save" [disabled]="saving()">
+        {{ saving() ? 'Saving…' : editing() ? 'Save' : 'Add to plan' }}
+      </button>
+    </div>
+  </form>
+</hl-dialog>

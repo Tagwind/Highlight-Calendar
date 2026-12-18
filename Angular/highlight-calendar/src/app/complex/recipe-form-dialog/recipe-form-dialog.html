@@ -1,0 +1,210 @@
+<hl-dialog [(open)]="open" [animation]="'bottom'">
+  <form class="form" novalidate (submit)="onSubmit($event, titleInput)">
+    <div class="body">
+      <h2 class="heading">{{ editing() ? 'Change recipe' : imported() ? 'Check the recipe' : 'New recipe' }}</h2>
+      @if (imported()) {
+        <p class="hint">Check what was read and fix anything that came out wrong before saving it.</p>
+      }
+
+      @if (imageUrl(); as src) {
+        <img class="picture" alt="" referrerpolicy="no-referrer" [src]="src" (error)="onImageError()" />
+      }
+
+      <fieldset class="fields" [disabled]="saving()">
+        <div class="row">
+          <label class="label" for="recipe-title">Name</label>
+          <div class="control">
+            <input
+              #titleInput
+              id="recipe-title"
+              type="text"
+              class="text"
+              autocomplete="off"
+              maxlength="200"
+              placeholder="e.g. Grandma's chili"
+              [value]="title()"
+              [class.invalid]="titleError()"
+              [attr.aria-invalid]="titleError() || null"
+              [attr.aria-describedby]="titleError() ? 'recipe-title-error' : null"
+              (input)="title.set(titleInput.value)"
+            />
+            @if (titleError()) {
+              <p id="recipe-title-error" class="error">Enter a name for the recipe.</p>
+            }
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="label">Details</span>
+          <div class="control">
+            <div class="pair">
+              <input
+                #servingsInput
+                type="text"
+                class="text"
+                autocomplete="off"
+                maxlength="60"
+                placeholder="Serves"
+                aria-label="Serves"
+                [value]="servings()"
+                (input)="servings.set(servingsInput.value)"
+              />
+              <input
+                #prepInput
+                type="text"
+                inputmode="numeric"
+                class="text"
+                autocomplete="off"
+                placeholder="Prep (min)"
+                aria-label="Prep time in minutes"
+                [value]="prep()"
+                [class.invalid]="timeError()"
+                (input)="prep.set(prepInput.value)"
+              />
+              <input
+                #cookInput
+                type="text"
+                inputmode="numeric"
+                class="text"
+                autocomplete="off"
+                placeholder="Cook (min)"
+                aria-label="Cook time in minutes"
+                [value]="cook()"
+                [class.invalid]="timeError()"
+                (input)="cook.set(cookInput.value)"
+              />
+            </div>
+            @if (timeError()) {
+              <p class="error">Times are whole minutes, e.g. 45.</p>
+            }
+          </div>
+        </div>
+
+        <div class="row row--top">
+          <label class="label" for="recipe-ingredients">Ingredients</label>
+          <div class="control">
+            <textarea
+              #ingredientsInput
+              id="recipe-ingredients"
+              class="text"
+              rows="6"
+              placeholder="One per line, e.g. 2 cups flour"
+              [value]="ingredients()"
+              (input)="ingredients.set(ingredientsInput.value)"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="row row--top">
+          <label class="label" for="recipe-steps">Steps</label>
+          <div class="control">
+            <textarea
+              #stepsInput
+              id="recipe-steps"
+              class="text"
+              rows="6"
+              placeholder="One step per line"
+              [value]="steps()"
+              (input)="steps.set(stepsInput.value)"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="row row--top">
+          <label class="label" for="recipe-description">About</label>
+          <div class="control">
+            <textarea
+              #descriptionInput
+              id="recipe-description"
+              class="text"
+              rows="2"
+              maxlength="2000"
+              placeholder="A line or two about it"
+              [value]="description()"
+              (input)="description.set(descriptionInput.value)"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="row row--top">
+          <label class="label" for="recipe-notes">Notes</label>
+          <div class="control">
+            <textarea
+              #notesInput
+              id="recipe-notes"
+              class="text"
+              rows="2"
+              maxlength="2000"
+              placeholder="Tips, swaps, what the kids thought"
+              [value]="notes()"
+              (input)="notes.set(notesInput.value)"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="row">
+          <label class="label" for="recipe-url">Web page</label>
+          <div class="control">
+            <input
+              #urlInput
+              id="recipe-url"
+              type="url"
+              class="text"
+              autocomplete="off"
+              maxlength="2000"
+              placeholder="https://…"
+              [value]="sourceUrl()"
+              [class.invalid]="urlError()"
+              (input)="sourceUrl.set(urlInput.value)"
+            />
+            @if (urlError()) {
+              <p class="error">A web address starts with http:// or https://</p>
+            }
+          </div>
+        </div>
+
+        @if (!editing()) {
+          <div class="row row--top plan">
+            <span class="label">Plan it</span>
+            <div class="control">
+              <hl-date-picker
+                ariaLabel="Day to plan it for"
+                placeholder="Not now"
+                [value]="planDay()"
+                (valueChange)="onPlanDay($event)"
+              />
+              @if (planDay()) {
+                <div class="modes" role="radiogroup" aria-label="Slot">
+                  @for (s of slots; track s) {
+                    <button
+                      type="button"
+                      role="radio"
+                      class="modes__option"
+                      [class.modes__option--on]="planSlot() === s"
+                      [attr.aria-checked]="planSlot() === s"
+                      (click)="planSlot.set(s)"
+                    >
+                      {{ slotLabels[s] }}
+                    </button>
+                  }
+                </div>
+              } @else {
+                <p class="hint">Choose a day to put it on the meal plan too.</p>
+              }
+            </div>
+          </div>
+        }
+      </fieldset>
+
+      @if (problem(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      }
+    </div>
+
+    <div class="footer">
+      <button type="submit" class="save" [disabled]="saving()">
+        {{ saving() ? 'Saving…' : editing() ? 'Save' : planDay() ? 'Save and plan' : 'Save recipe' }}
+      </button>
+    </div>
+  </form>
+</hl-dialog>

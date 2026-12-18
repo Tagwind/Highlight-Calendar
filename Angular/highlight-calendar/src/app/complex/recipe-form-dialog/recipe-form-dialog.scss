@@ -1,0 +1,15 @@
+@use '../form-dialog';
+
+.picture {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+}
+
+// Planning is optional: set apart from the recipe itself
+.plan {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}

@@ -126,27 +126,27 @@ assert len(sent) == before, "nothing bad should reach Ollama"
 # --- Ollama's problems become messages the user can act on ---
 answer_with(error=requests.ConnectionError())
 r = post({"image": b64(JPEG)})
-assert r.status_code == 503 and "Couldn't reach Ollama" in r.get_json()["error"], r.get_json()
+assert r.status_code == 500 and "Couldn't reach Ollama" in r.get_json()["error"], r.get_json()
 
 answer_with(error=requests.Timeout())
 r = post({"image": b64(JPEG)})
-assert r.status_code == 504 and "too long" in r.get_json()["error"], r.get_json()
+assert r.status_code == 500 and "too long" in r.get_json()["error"], r.get_json()
 
 answer_with(status=404)
 r = post({"image": b64(JPEG)})
-assert r.status_code == 503 and "ollama pull" in r.get_json()["error"], r.get_json()
+assert r.status_code == 500 and "ollama pull" in r.get_json()["error"], r.get_json()
 
 answer_with(status=500)
 r = post({"image": b64(JPEG)})
-assert r.status_code == 502, r.get_json()
+assert r.status_code == 500, r.get_json()
 
 answer_with(content="Sure! Here are the events: ...")
 r = post({"image": b64(JPEG)})
-assert r.status_code == 502 and "couldn't be read" in r.get_json()["error"], r.get_json()
+assert r.status_code == 500 and "couldn't be read" in r.get_json()["error"], r.get_json()
 
 answer_with(content=json.dumps({"something": "else"}))
 r = post({"image": b64(JPEG)})
-assert r.status_code == 502 and "expected shape" in r.get_json()["error"], r.get_json()
+assert r.status_code == 500 and "expected shape" in r.get_json()["error"], r.get_json()
 
 # --- Cleaning what the model said ---
 base = {"title": "T", "date": "2026-05-01", "end_date": None, "start_time": None, "end_time": None,

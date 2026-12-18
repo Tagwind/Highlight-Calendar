@@ -95,6 +95,6 @@ def events_from_image():
     try:
         drafts = extract_events(image, today)
     except AiError as exc:
-        return jsonify({"error": str(exc)}), exc.status
+        return jsonify({"error": str(exc)}), exc.http_status
     return jsonify({"events": save_found(drafts, source, detail, profile_ids), "unknown_profiles": unknown,
                     "corrected_profiles": corrected})

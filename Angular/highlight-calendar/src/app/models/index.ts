@@ -7,3 +7,4 @@ export * from './slideshow';
 export * from './task';
 export * from './weather';
 export * from './major-event';
+export * from './meal';

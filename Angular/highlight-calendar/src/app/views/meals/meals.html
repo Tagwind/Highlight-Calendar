@@ -1,1 +1,130 @@
-<p>meals works!</p>
+<header class="toolbar">
+  <div class="week-nav">
+    <button type="button" class="nav-btn" aria-label="Previous week" (click)="moveWeek(-1)">
+      <hl-icon name="chevron-left" [size]="20" />
+    </button>
+    <h2 class="week-nav__label" aria-live="polite">{{ weekLabel() }}</h2>
+    <button type="button" class="nav-btn" aria-label="Next week" (click)="moveWeek(1)">
+      <hl-icon name="chevron-right" [size]="20" />
+    </button>
+    @if (!isThisWeek()) {
+      <button type="button" class="pill" (click)="thisWeek()">This week</button>
+    }
+  </div>
+  <button type="button" class="pill pill--strong" (click)="boxOpen.set(true)">
+    <hl-icon name="lists" [size]="18" />
+    Recipes
+    @if (recipes().length) {
+      <span class="count">{{ recipes().length }}</span>
+    }
+  </button>
+</header>
+
+<section class="grid" aria-label="Meal plan" [class.grid--loading]="loading()">
+  <div class="corner" aria-hidden="true"></div>
+  @for (day of days(); track day.iso) {
+    <div class="day" [class.day--today]="day.today">
+      <span class="day__name">{{ dayName(day.date) }}</span>
+      <span class="day__num">{{ day.date.getDate() }}</span>
+    </div>
+  }
+
+  @for (slot of slots; track slot) {
+    <div class="slot">{{ slotLabels[slot] }}</div>
+    @for (day of days(); track day.iso) {
+      @let meals = mealsIn(day.iso, slot);
+      <div class="cell" [class.cell--today]="day.today">
+        @for (meal of meals; track meal.id) {
+          @let recipe = recipeOf(meal);
+          <button
+            type="button"
+            class="meal"
+            [class.meal--recipe]="!!recipe"
+            [attr.aria-label]="meal.title + ', ' + slotLabels[slot] + ' ' + dayName(day.date)"
+            (click)="editMeal(meal)"
+          >
+            @if (recipe?.image_url) {
+              <img class="meal__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="recipe!.image_url" />
+            }
+            <span class="meal__title">{{ meal.title }}</span>
+          </button>
+        }
+        <button
+          type="button"
+          class="add"
+          [class.add--empty]="!meals.length"
+          [attr.aria-label]="'Plan ' + slotLabels[slot].toLowerCase() + ' for ' + dayName(day.date)"
+          (click)="planMeal(day.iso, slot)"
+        >
+          <hl-icon name="plus" [size]="16" />
+        </button>
+      </div>
+    }
+  }
+</section>
+
+<hl-fab icon="plus" ariaLabel="Add" [actions]="fabActions" (actionPressed)="onFab($event)" />
+
+<hl-drawer heading="Recipes" [(open)]="boxOpen">
+  <div class="box">
+    <input
+      #searchInput
+      type="search"
+      class="box__search"
+      placeholder="Search recipes or ingredients"
+      aria-label="Search recipes"
+      [value]="search()"
+      (input)="search.set(searchInput.value)"
+    />
+    <ul class="box__list">
+      @for (r of foundRecipes(); track r.id) {
+        <li>
+          <button type="button" class="recipe" (click)="showRecipe(r)">
+            @if (r.image_url) {
+              <img class="recipe__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="r.image_url" />
+            } @else {
+              <span class="recipe__img recipe__img--blank"><hl-icon name="meals" [size]="22" /></span>
+            }
+            <span class="recipe__text">
+              <span class="recipe__title">{{ r.title }}</span>
+              @if (recipeMeta(r); as meta) {
+                <span class="recipe__meta">{{ meta }}</span>
+              }
+            </span>
+            <hl-icon name="chevron-right" [size]="18" />
+          </button>
+        </li>
+      } @empty {
+        <li class="box__empty">
+          @if (recipes().length) {
+            No recipe matches “{{ search() }}”.
+          } @else {
+            No recipes yet. Add one with + here, or from a link or a photo in the phone app.
+          }
+        </li>
+      }
+    </ul>
+  </div>
+  <div drawer-footer class="box__footer">
+    <button type="button" class="pill pill--strong" (click)="newRecipe()">
+      <hl-icon name="plus" [size]="18" />
+      New recipe
+    </button>
+  </div>
+</hl-drawer>
+
+<hl-meal-form-dialog
+  [(open)]="mealFormOpen"
+  [meal]="editingMeal()"
+  [date]="newMeal().date"
+  [slot]="newMeal().slot"
+  [recipeId]="newMeal().recipeId"
+  (viewRecipe)="showRecipe($event)"
+/>
+<hl-recipe-form-dialog [(open)]="recipeFormOpen" [recipe]="editingRecipe()" (saved)="onRecipeSaved($event)" />
+<hl-recipe-detail-dialog
+  [(open)]="detailOpen"
+  [recipe]="shownRecipe()"
+  (plan)="planMeal(null, null, $event.id)"
+  (edit)="editRecipe($event)"
+/>

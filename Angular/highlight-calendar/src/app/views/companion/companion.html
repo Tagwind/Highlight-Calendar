@@ -13,6 +13,8 @@
     <hl-tile icon="plus" label="Add task" caption="Chore or routine" (click)="taskFormOpen.set(true)" />
     <hl-tile icon="rewards" label="Add reward" caption="To save stars for" (click)="rewardFormOpen.set(true)" />
     <hl-tile icon="star" color="#f5b301" label="Give stars" caption="Or take some away" (click)="starsOpen.set(true)" />
+    <hl-tile icon="meals" label="Scan recipe" caption="From a photo" (click)="recipeImport.scan()" />
+    <hl-tile icon="link" label="Recipe from link" caption="Paste a web page" (click)="recipeImport.fromLink()" />
     <hl-tile
       class="companion__wide"
       wide
@@ -25,6 +27,7 @@
 </div>
 
 <hl-photo-events #photoEvents />
+<hl-recipe-import #recipeImport />
 <hl-event-form-dialog [(open)]="eventFormOpen" (saved)="onEventSaved()" />
 <hl-task-form-dialog [(open)]="taskFormOpen" (saved)="onTaskSaved()" />
 <hl-reward-form-dialog [(open)]="rewardFormOpen" />

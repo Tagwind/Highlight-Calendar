@@ -1,0 +1,52 @@
+<!-- No capture attribute: the phone then offers the camera and the photo library (screenshots work too) -->
+<input #file type="file" accept="image/*" hidden (change)="onPicked(file)" />
+
+<hl-dialog [open]="stage() !== 'closed'" [animation]="'bottom'" (openChange)="setOpen($event)">
+  @if (stage() === 'reading') {
+    <div class="reading" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      @if (reading() === 'photo') {
+        <p>Reading the recipe in your photo…</p>
+        <p class="hint">This can take up to half a minute the first time.</p>
+      } @else {
+        <p>Reading the recipe on that page…</p>
+        <p class="hint">Pages without recipe data take a little longer.</p>
+      }
+      <button type="button" class="secondary" (click)="setOpen(false)">Cancel</button>
+    </div>
+  } @else if (stage() === 'link') {
+    <form class="form" novalidate (submit)="readLink($event)">
+      <div class="body">
+        <h2 class="heading">Recipe from a link</h2>
+        <p class="hint">Copy the address of a recipe page (Share → Copy link) and paste it here.</p>
+        <div class="field">
+          <input
+            #urlInput
+            type="url"
+            class="text"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="https://…"
+            aria-label="Web address of the recipe"
+            [value]="url()"
+            [class.invalid]="submitted() && !!problem()"
+            (input)="url.set(urlInput.value)"
+          />
+          @if (canPaste) {
+            <button type="button" class="secondary" (click)="paste()">Paste</button>
+          }
+        </div>
+        @if (problem(); as message) {
+          <p class="problem" role="alert">{{ message }}</p>
+        }
+      </div>
+      <div class="footer">
+        <button type="submit" class="save">Read recipe</button>
+      </div>
+    </form>
+  }
+</hl-dialog>
+
+<hl-recipe-form-dialog [(open)]="formOpen" [draft]="draft()" [source]="source()" (saved)="onSaved($event)" />
