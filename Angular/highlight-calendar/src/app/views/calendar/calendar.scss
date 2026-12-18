@@ -1,6 +1,8 @@
 :host {
   // A small lift so events don't look flat. Set to `none` to turn it off.
   --event-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 2px 5px rgb(0 0 0 / 0.14);
+  // The line marking the current time in the day and week views
+  --now-line: var(--danger);
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -113,6 +115,29 @@
   height: 60px;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
+}
+
+/* The current time, across today's column, with a dot where it meets the column's left edge */
+.now-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin-top: -1px; // centre the line on the exact time
+  background: var(--now-line);
+  z-index: 1; // above the event blocks
+  pointer-events: none; // events under it stay clickable
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: -5px;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--now-line);
+  }
 }
 
 .day-chip {

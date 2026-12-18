@@ -82,7 +82,7 @@
               }
             </div>
           }
-          <div class="time-body" [style.--day-cols]="timeColumns().length">
+          <div #timeBody class="time-body" [style.--day-cols]="timeColumns().length">
             <div class="time-gutter">
               @for (label of hourLabels; track $index) {
                 <div class="time-label">{{ label }}</div>
@@ -109,6 +109,9 @@
                   >
                     {{ b.ev.title }}
                   </button>
+                }
+                @if (col.today) {
+                  <div class="now-line" [style.top.px]="nowTop()" aria-hidden="true"></div>
                 }
               </div>
             }

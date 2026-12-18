@@ -1,6 +1,7 @@
 import {
   Component,
   DestroyRef,
+  afterRenderEffect,
   ElementRef,
   computed,
   effect,
@@ -8,6 +9,7 @@ import {
   linkedSignal,
   resource,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { ApiClient } from '../../services/api-client';
@@ -30,6 +32,7 @@ const CELL_CHROME = 62; // day card padding + date header + spacing, in px
 const CHIP_HEIGHT = 22; // one event chip including its margin, in px
 const MIN_BLOCK_MIN = 15; // shortest a block is drawn, in minutes
 const PHONE_QUERY = '(max-width: 600px)'; // at or below this width the month grid opens the day instead
+const RECENTER_IDLE_MS = 3 * 60_000; // the day and week views scroll back to the current time after this long untouched
 
 @Component({
   selector: 'hl-calendar',
@@ -49,6 +52,13 @@ export class Calendar {
   protected readonly dayNames = DAY_NAMES;
   protected readonly hours = HOURS;
   protected readonly hourLabels = HOUR_LABELS;
+  /** The current time, ticking so the now line in the day and week views keeps moving. */
+  private readonly now = signal(new Date());
+  /** How far down the time grid the now line sits, in px. */
+  protected readonly nowTop = computed(() => {
+    const n = this.now();
+    return ((n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60) / 60) * HOUR_HEIGHT;
+  });
 
   // ---- Month grid (same week-count rule as the original) ----
   private monthGrid = computed(() => {
@@ -100,6 +110,9 @@ export class Calendar {
   );
   private grid = viewChild<ElementRef<HTMLElement>>('grid');
   private gridHeight = signal(0);
+  private timeBody = viewChild<ElementRef<HTMLElement>>('timeBody');
+  /** When someone last touched the time grid (scrolled, tapped, clicked), for the idle re-centre. */
+  private lastGridTouch = 0;
   protected maxChips = computed(() => {
     if (!this.gridHeight()) return 99; // until the first measurement
     const weeks = this.monthGrid().weeks;
@@ -137,10 +150,40 @@ export class Calendar {
     const timer = setInterval(() => this.eventsRes.reload(), 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
 
+    // Move the now line; 30s keeps it within half a pixel of the real time (60px per hour)
+    // and once the grid has been left alone for a while, bring the current time back to the middle
+    const nowTimer = setInterval(() => {
+      this.now.set(new Date());
+      if (Date.now() - this.lastGridTouch >= RECENTER_IDLE_MS) this.centerOnNow('smooth');
+    }, 30_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(nowTimer));
+
     const phone = window.matchMedia(PHONE_QUERY);
     const onPhoneChange = (e: MediaQueryListEvent) => this.isPhone.set(e.matches);
     phone.addEventListener('change', onPhoneChange);
     inject(DestroyRef).onDestroy(() => phone.removeEventListener('change', onPhoneChange));
+    // Day and week views: scroll so the current time is in the middle (the browser stops at the top or bottom).
+    // Runs when the time grid appears and on each move to another day or week, but not on the clock's tick, so it
+    // never yanks the grid back while someone is scrolling it.
+    afterRenderEffect(() => {
+      const el = this.timeBody()?.nativeElement;
+      this.state.view();
+      this.state.date();
+      if (!el) return;
+      untracked(() => this.centerOnNow('instant'));
+    });
+
+    // Note when someone uses the time grid, so the idle re-centre leaves them alone. These are the user's own
+    // actions only: listening for `scroll` would also catch the grid's own re-centring.
+    effect((onCleanup) => {
+      const el = this.timeBody()?.nativeElement;
+      if (!el) return;
+      const touched = () => (this.lastGridTouch = Date.now());
+      const kinds = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+      for (const kind of kinds) el.addEventListener(kind, touched, { passive: true });
+      onCleanup(() => kinds.forEach((kind) => el.removeEventListener(kind, touched)));
+    });
+
     effect((onCleanup) => {
       const el = this.grid()?.nativeElement;
       if (!el) return;
@@ -148,6 +191,13 @@ export class Calendar {
       observer.observe(el);
       onCleanup(() => observer.disconnect());
     });
+  }
+
+  /** Scrolls the time grid so the current time is in the middle; the browser stops it at the top or bottom. */
+  private centerOnNow(behavior: ScrollBehavior) {
+    const el = this.timeBody()?.nativeElement;
+    if (!el) return;
+    el.scrollTo({ top: this.nowTop() - el.clientHeight / 2, behavior });
   }
 
   protected addEvent() {
