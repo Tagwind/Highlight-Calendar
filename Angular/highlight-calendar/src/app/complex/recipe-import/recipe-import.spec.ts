@@ -19,6 +19,7 @@ const draft: RecipeDraft = {
   description: null,
   ingredients: ['3 lemons'],
   steps: ['Bake.'],
+  category: null,
   servings: null,
   prep_minutes: null,
   cook_minutes: null,

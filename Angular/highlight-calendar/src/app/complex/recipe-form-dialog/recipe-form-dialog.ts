@@ -1,6 +1,16 @@
 import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { DatePicker, DatePickerValue, Dialog } from '../../base-components';
-import { MEAL_SLOT_LABELS, MEAL_SLOTS, MealSlot, Recipe, RecipeDraft, RecipeSource } from '../../models';
+import {
+  MEAL_SLOT_LABELS,
+  MEAL_SLOTS,
+  MealSlot,
+  Recipe,
+  RECIPE_CATEGORIES,
+  RECIPE_CATEGORY_LABELS,
+  RecipeCategory,
+  RecipeDraft,
+  RecipeSource,
+} from '../../models';
 import { MealService, ToastService } from '../../services';
 import { toISO } from '../../utils/date-utils';
 
@@ -43,8 +53,11 @@ export class RecipeFormDialog {
 
   protected readonly slots = MEAL_SLOTS;
   protected readonly slotLabels = MEAL_SLOT_LABELS;
+  protected readonly categories = RECIPE_CATEGORIES;
+  protected readonly categoryLabels = RECIPE_CATEGORY_LABELS;
 
   protected readonly title = signal('');
+  protected readonly category = signal<RecipeCategory | null>(null);
   protected readonly servings = signal('');
   protected readonly prep = signal('');
   protected readonly cook = signal('');
@@ -81,6 +94,7 @@ export class RecipeFormDialog {
   private reset() {
     const r: RecipeDraft | null = this.recipe() ?? this.draft();
     this.title.set(r?.title ?? '');
+    this.category.set(r?.category ?? null);
     this.servings.set(r?.servings ?? '');
     this.prep.set(r?.prep_minutes != null ? String(r.prep_minutes) : '');
     this.cook.set(r?.cook_minutes != null ? String(r.cook_minutes) : '');
@@ -91,10 +105,22 @@ export class RecipeFormDialog {
     this.sourceUrl.set(r?.source_url ?? '');
     this.imageUrl.set(r?.image_url ?? null);
     this.planDay.set(null);
-    this.planSlot.set('dinner');
+    this.planSlot.set(this.slotFor(r?.category ?? null));
     this.submitted.set(false);
     this.saving.set(false);
     this.problem.set(null);
+  }
+
+  /** The meal slot a recipe in this section is planned for: its own, or dinner (desserts, and none). */
+  private slotFor(category: RecipeCategory | null): MealSlot {
+    return MEAL_SLOTS.find((s) => s === category) ?? 'dinner';
+  }
+
+  /** Picks a section, or takes the recipe out of it when it is picked again. */
+  protected toggleCategory(category: RecipeCategory) {
+    const next = this.category() === category ? null : category;
+    this.category.set(next);
+    if (!this.planDay()) this.planSlot.set(this.slotFor(next));
   }
 
   protected onPlanDay(value: DatePickerValue) {
@@ -118,6 +144,7 @@ export class RecipeFormDialog {
     if (this.timeError() || this.urlError()) return;
     const input = {
       title: this.title().trim(),
+      category: this.category(),
       servings: this.servings().trim() || null,
       prep_minutes: minutes(this.prep()),
       cook_minutes: minutes(this.cook()),

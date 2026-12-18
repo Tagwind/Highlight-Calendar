@@ -9,6 +9,18 @@ export const MEAL_SLOT_LABELS: Record<MealSlot, string> = {
   snack: 'Snack',
 };
 
+/** The recipe box's sections, in the order they are shown. A meal slot of the same name plans from it first. */
+export const RECIPE_CATEGORIES = ['breakfast', 'lunch', 'dinner', 'snack', 'dessert'] as const;
+export type RecipeCategory = (typeof RECIPE_CATEGORIES)[number];
+
+export const RECIPE_CATEGORY_LABELS: Record<RecipeCategory, string> = {
+  breakfast: 'Breakfast',
+  lunch: 'Lunch',
+  dinner: 'Dinner',
+  snack: 'Snacks',
+  dessert: 'Dessert',
+};
+
 /** Where a recipe came from. */
 export type RecipeSource = 'manual' | 'url' | 'photo' | 'email' | 'chat';
 
@@ -23,6 +35,8 @@ export interface RecipeDraft {
   ingredients: string[];
   /** The method, one line per step, in order. */
   steps: string[];
+  /** Its section of the recipe box; null when it is in none. */
+  category: RecipeCategory | null;
   /** As written: "4", "Makes 24 cookies". */
   servings: string | null;
   prep_minutes: number | null;

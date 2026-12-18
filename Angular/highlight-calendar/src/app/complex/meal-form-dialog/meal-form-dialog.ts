@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { DatePicker, DatePickerValue, Dialog, DropDown, DropDownOption } from '../../base-components';
-import { Meal, MEAL_SLOT_LABELS, MEAL_SLOTS, MealSlot } from '../../models';
+import { Meal, MEAL_SLOT_LABELS, MEAL_SLOTS, MealSlot, RECIPE_CATEGORY_LABELS } from '../../models';
 import { MealService } from '../../services';
 import { parseISO, toISO } from '../../utils/date-utils';
 
@@ -47,10 +47,20 @@ export class MealFormDialog {
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim() && !this.recipe());
   protected readonly dayError = computed(() => this.submitted() && !this.day());
 
-  protected readonly recipeOptions = computed<DropDownOption[]>(() => [
-    { value: '', label: 'No recipe' },
-    ...this.meals.recipes.value().map((r) => ({ value: String(r.id), label: r.title })),
-  ]);
+  /** The recipe box, the slot's own section first (breakfasts for breakfast), each found by its section's name too. */
+  protected readonly recipeOptions = computed<DropDownOption[]>(() => {
+    const slot = this.chosenSlot();
+    const recipes = this.meals.recipes.value();
+    const ordered = [...recipes.filter((r) => r.category === slot), ...recipes.filter((r) => r.category !== slot)];
+    return [
+      { value: '', label: 'No recipe' },
+      ...ordered.map((r) => ({
+        value: String(r.id),
+        label: r.title,
+        keywords: r.category ? RECIPE_CATEGORY_LABELS[r.category] : undefined,
+      })),
+    ];
+  });
 
   constructor() {
     effect(() => {

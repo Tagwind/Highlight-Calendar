@@ -76,34 +76,61 @@
       [value]="search()"
       (input)="search.set(searchInput.value)"
     />
-    <ul class="box__list">
-      @for (r of foundRecipes(); track r.id) {
-        <li>
-          <button type="button" class="recipe" (click)="showRecipe(r)">
-            @if (r.image_url) {
-              <img class="recipe__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="r.image_url" />
-            } @else {
-              <span class="recipe__img recipe__img--blank"><hl-icon name="meals" [size]="22" /></span>
-            }
-            <span class="recipe__text">
-              <span class="recipe__title">{{ r.title }}</span>
-              @if (recipeMeta(r); as meta) {
-                <span class="recipe__meta">{{ meta }}</span>
-              }
-            </span>
-            <hl-icon name="chevron-right" [size]="18" />
-          </button>
-        </li>
-      } @empty {
-        <li class="box__empty">
-          @if (recipes().length) {
-            No recipe matches “{{ search() }}”.
-          } @else {
-            No recipes yet. Add one with + here, or from a link or a photo in the phone app.
-          }
-        </li>
+    <div class="chips" role="radiogroup" aria-label="Section">
+      @for (chip of sectionChips(); track chip.key) {
+        <button
+          type="button"
+          role="radio"
+          class="chip"
+          [class.chip--on]="section() === chip.key"
+          [attr.aria-checked]="section() === chip.key"
+          (click)="section.set(chip.key)"
+        >
+          {{ chip.label }}
+          <span class="chip__count">{{ chip.count }}</span>
+        </button>
       }
-    </ul>
+    </div>
+
+    @let box = boxGroups();
+    @for (group of box.groups; track group.key) {
+      <section class="box__group" [attr.aria-label]="group.label">
+        @if (box.headings) {
+          <h3 class="box__heading">{{ group.label }}</h3>
+        }
+        <ul class="box__list">
+          @for (r of group.recipes; track r.id) {
+            <li>
+              <button type="button" class="recipe" (click)="showRecipe(r)">
+                @if (r.image_url) {
+                  <img class="recipe__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="r.image_url" />
+                } @else {
+                  <span class="recipe__img recipe__img--blank"><hl-icon name="meals" [size]="22" /></span>
+                }
+                <span class="recipe__text">
+                  <span class="recipe__title">{{ r.title }}</span>
+                  @if (recipeMeta(r); as meta) {
+                    <span class="recipe__meta">{{ meta }}</span>
+                  }
+                </span>
+                <hl-icon name="chevron-right" [size]="18" />
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+    @if (box.empty) {
+      <p class="box__empty">
+        @if (!recipes().length) {
+          No recipes yet. Add one with + here, or from a link or a photo in the phone app.
+        } @else if (search()) {
+          No recipe matches “{{ search() }}”{{ section() === 'all' ? '' : ' here' }}.
+        } @else {
+          Nothing in this section yet. Pick it when you add or change a recipe.
+        }
+      </p>
+    }
   </div>
   <div drawer-footer class="box__footer">
     <button type="button" class="pill pill--strong" (click)="newRecipe()">
@@ -125,6 +152,6 @@
 <hl-recipe-detail-dialog
   [(open)]="detailOpen"
   [recipe]="shownRecipe()"
-  (plan)="planMeal(null, null, $event.id)"
+  (plan)="planRecipe($event)"
   (edit)="editRecipe($event)"
 />

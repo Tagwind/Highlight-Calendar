@@ -17,8 +17,9 @@ Only public web pages are fetched: an address on the home network (the router, t
 server would otherwise open pages for whoever can reach the app that they couldn't open themselves. Set
 RECIPE_FETCH_ALLOW_PRIVATE=1 in .env to allow them (e.g. a recipe server of your own on the network).
 
-The draft's shape is the recipe API's: {title, description, ingredients: [str], steps: [str], servings,
-prep_minutes, cook_minutes, image_url, source_url, notes}. Anything not found is null (or an empty list).
+The draft's shape is the recipe API's: {title, description, ingredients: [str], steps: [str], category, servings,
+prep_minutes, cook_minutes, image_url, source_url, notes}. category is the recipe box's section, guessed from what
+the page calls the recipe (recipeCategory: "Dessert", "Main Course", ...) or by the AI. Anything not found is null (or an empty list).
 """
 
 import ipaddress
@@ -64,6 +65,9 @@ MIN_MAIN_TEXT = 500
 # Pasted text: more than any recipe, less than a whole book
 MAX_PASTED_TEXT = 100_000
 
+# The recipe box's sections. A meal slot's name is the same word (dessert has no slot of its own).
+RECIPE_CATEGORIES = ("breakfast", "lunch", "dinner", "snack", "dessert")
+
 MAX_TITLE = 200
 MAX_TEXT = 2000
 MAX_LINE = 500
@@ -82,10 +86,11 @@ RECIPE_SCHEMA = {
         "cook_minutes": {"type": ["integer", "null"]},
         "ingredients": {"type": "array", "items": {"type": "string"}},
         "steps": {"type": "array", "items": {"type": "string"}},
+        "category": {"type": ["string", "null"], "enum": [*RECIPE_CATEGORIES, None]},
         "notes": {"type": ["string", "null"]},
     },
     "required": ["title", "description", "servings", "prep_minutes", "cook_minutes", "ingredients", "steps",
-                 "notes"],
+                 "category", "notes"],
 }
 
 _RECIPE_RULES = (
@@ -95,6 +100,8 @@ _RECIPE_RULES = (
     "- prep_minutes / cook_minutes: whole minutes, else null.\n"
     "- ingredients: one entry per ingredient, with its amount, as written.\n"
     "- steps: the method, one entry per step, in order, without step numbers.\n"
+    "- category: when it is usually eaten: breakfast, lunch, dinner (a main dish), snack (or a starter or a "
+    "drink), dessert (or a sweet bake), else null.\n"
     "- notes: tips, variations or storage notes worth keeping, in a sentence or two, else null.\n"
     "Only use what is given. If there is no recipe, return an empty title and empty lists."
 )
@@ -145,6 +152,36 @@ def _http_url(value):
     return value if len(value) <= MAX_URL and urlsplit(value).scheme in ("http", "https") else None
 
 
+# What sites call a recipe (schema.org recipeCategory), to a section. Checked in this order, so "Dessert" or
+# "Breakfast Cookies" is placed before a vaguer word like "Main" could place it.
+_CATEGORY_WORDS = (
+    ("dessert", re.compile(r"dessert|pudding|\bcakes?\b|cupcake|cookie|brownie|\bpies?\b|\btarts?\b|\bsweets\b|candy|ice cream",
+                           re.IGNORECASE)),  # whole words: not the cake in pancakes, the tart in starter
+    ("breakfast", re.compile(r"breakfast|brunch|pancake|waffle|porridge|oatmeal", re.IGNORECASE)),
+    ("snack", re.compile(r"snack|appeti[sz]er|starter|\bdips?\b|finger food|drink|beverage|smoothie",
+                         re.IGNORECASE)),
+    ("lunch", re.compile(r"lunch|sandwich", re.IGNORECASE)),
+    ("dinner", re.compile(r"dinner|supper|\bmains?\b|main (?:course|dish)|entr[eé]e", re.IGNORECASE)),
+)
+
+
+def category_from(value):
+    """A recipe box section from a category as given: one of ours, or what a page calls it ("Main Course",
+    ["Dessert", "Baking"]). None when it says nothing we can place (e.g. "Side Dish")."""
+    if isinstance(value, str):
+        value = re.split(r"[,;/|]", value)
+    if not isinstance(value, list):
+        return None
+    texts = [v.strip() for v in value if isinstance(v, str) and v.strip()]
+    for text in texts:
+        if text.lower() in RECIPE_CATEGORIES:
+            return text.lower()
+    for category, words in _CATEGORY_WORDS:
+        if any(words.search(text) for text in texts):
+            return category
+    return None
+
+
 def clean_draft(raw):
     """A draft in the recipe API's shape, from what a page or the AI gave. Never raises."""
     raw = raw if isinstance(raw, dict) else {}
@@ -154,6 +191,7 @@ def clean_draft(raw):
         "description": _text(raw.get("description"), MAX_TEXT),
         "ingredients": _lines(raw.get("ingredients")),
         "steps": [s for s in steps if s],
+        "category": category_from(raw.get("category")),
         "servings": _text(raw.get("servings"), MAX_SERVINGS),
         "prep_minutes": _minutes(raw.get("prep_minutes")),
         "cook_minutes": _minutes(raw.get("cook_minutes")),
@@ -422,6 +460,7 @@ def recipe_from_json_ld(blocks):
             "description": recipe.get("description"),
             "ingredients": recipe.get("recipeIngredient") or recipe.get("ingredients"),
             "steps": _steps_from(recipe.get("recipeInstructions")),
+            "category": recipe.get("recipeCategory"),
             "servings": _servings_from(recipe.get("recipeYield")),
             "prep_minutes": _duration_minutes(recipe.get("prepTime")),
             "cook_minutes": _duration_minutes(recipe.get("cookTime")),
@@ -458,6 +497,7 @@ def recipe_from_scraper(html, url):
         "description": _scraped(scraper, "description"),
         "ingredients": _scraped(scraper, "ingredients"),
         "steps": _scraped(scraper, "instructions_list"),
+        "category": _scraped(scraper, "category"),
         "servings": _scraped(scraper, "yields"),
         "prep_minutes": _scraped(scraper, "prep_time"),
         "cook_minutes": _scraped(scraper, "cook_time"),

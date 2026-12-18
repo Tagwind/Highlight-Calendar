@@ -4,13 +4,26 @@ import { MealFormDialog } from '../../complex/meal-form-dialog/meal-form-dialog'
 import { formatMinutes, RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-detail-dialog';
 import { RecipeFormDialog } from '../../complex/recipe-form-dialog/recipe-form-dialog';
 import { Icon } from '../../icon';
-import { Meal, MEAL_SLOT_LABELS, MEAL_SLOTS, MealSlot, Recipe } from '../../models';
+import {
+  Meal,
+  MEAL_SLOT_LABELS,
+  MEAL_SLOTS,
+  MealSlot,
+  Recipe,
+  RECIPE_CATEGORIES,
+  RECIPE_CATEGORY_LABELS,
+  RecipeCategory,
+} from '../../models';
 import { CalendarState, MealService } from '../../services';
 import { sameDay, toISO, weekRange } from '../../utils/date-utils';
 
+/** A section of the recipe box to show: one of them, the recipes in none, or all. */
+type BoxSection = RecipeCategory | 'none' | 'all';
+
 /**
  * The week's meals as a grid: a column a day (Sunday first), a row a slot. Tapping an empty cell plans a meal
- * there; tapping a meal changes it. The + button adds a meal or a recipe, and Recipes opens the recipe box.
+ * there; tapping a meal changes it. The + button adds a meal or a recipe, and Recipes opens the recipe box, in
+ * sections (breakfast, lunch, dinner, snacks, dessert, and the recipes in none).
  * Reading recipes from links and photos is on the phone (the companion app), where they are easier to come by.
  */
 @Component({
@@ -71,6 +84,8 @@ export class Meals {
   // --- the recipe box ---
   protected readonly boxOpen = signal(false);
   protected readonly search = signal('');
+  /** The section shown: one of them, those in none ('none'), or all of them, each under its heading. */
+  protected readonly section = signal<BoxSection>('all');
   protected readonly foundRecipes = computed(() => {
     const words = this.search().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return this.recipes();
@@ -78,6 +93,33 @@ export class Meals {
       const text = `${r.title} ${r.ingredients.join(' ')}`.toLowerCase();
       return words.every((w) => text.includes(w));
     });
+  });
+
+  /** The section chips, each with how many recipes it holds. "Unsorted" only shows when some are in none. */
+  protected readonly sectionChips = computed(() => {
+    const recipes = this.recipes();
+    const count = (key: RecipeCategory | null) => recipes.filter((r) => r.category === key).length;
+    const chips: { key: BoxSection; label: string; count: number }[] = [
+      { key: 'all', label: 'All', count: recipes.length },
+      ...RECIPE_CATEGORIES.map((c) => ({ key: c, label: RECIPE_CATEGORY_LABELS[c], count: count(c) })),
+    ];
+    const unsorted = count(null);
+    if (unsorted || this.section() === 'none') chips.push({ key: 'none', label: 'Unsorted', count: unsorted });
+    return chips;
+  });
+
+  /** What the box lists: the found recipes by section (headings only when showing all of them). */
+  protected readonly boxGroups = computed(() => {
+    const found = this.foundRecipes();
+    const shown = this.section();
+    const groups = [
+      ...RECIPE_CATEGORIES.map((c) => ({ key: c as BoxSection, label: RECIPE_CATEGORY_LABELS[c] })),
+      { key: 'none' as BoxSection, label: 'Unsorted' },
+    ]
+      .filter((g) => shown === 'all' || shown === g.key)
+      .map((g) => ({ ...g, recipes: found.filter((r) => (r.category ?? 'none') === g.key) }))
+      .filter((g) => g.recipes.length);
+    return { headings: shown === 'all', groups, empty: !groups.length };
   });
 
   // --- dialogs ---
@@ -120,6 +162,11 @@ export class Meals {
   private defaultDay(): string {
     const today = this.days().find((d) => d.today);
     return (today ?? this.days()[0]).iso;
+  }
+
+  /** Plans a recipe from the box: in its own section's slot when it has one (dinner for desserts and the rest). */
+  protected planRecipe(recipe: Recipe) {
+    this.planMeal(null, MEAL_SLOTS.find((s) => s === recipe.category) ?? null, recipe.id);
   }
 
   protected planMeal(date: string | null = null, slot: MealSlot | null = null, recipeId: number | null = null) {

@@ -44,7 +44,17 @@ r = c.patch(f"/api/recipes/{pancakes['id']}", json={"servings": "6", "notes": "A
 assert r.status_code == 200 and r.get_json()["servings"] == "6" and r.get_json()["title"] == "Pancakes"
 assert c.patch(f"/api/recipes/{pancakes['id']}", json={"title": " "}).status_code == 400
 assert c.patch("/api/recipes/999", json={"notes": "x"}).status_code == 404
-print("1 ok: recipes are saved, listed by name, changed, and bad ones refused")
+# Sections of the recipe box
+assert pancakes["category"] is None
+r = c.patch(f"/api/recipes/{pancakes['id']}", json={"category": "breakfast"})
+assert r.status_code == 200 and r.get_json()["category"] == "breakfast", r.get_json()
+assert c.patch(f"/api/recipes/{pancakes['id']}", json={"category": "brunch"}).status_code == 400
+assert c.post("/api/recipes", json={"title": "X", "category": "Dessert"}).status_code == 400  # ours, as given
+assert c.get(f"/api/recipes/{pancakes['id']}").get_json()["category"] == "breakfast"
+r = c.patch(f"/api/recipes/{pancakes['id']}", json={"category": None})
+assert r.status_code == 200 and r.get_json()["category"] is None
+c.patch(f"/api/recipes/{pancakes['id']}", json={"category": "breakfast"})
+print("1 ok: recipes are saved, listed by name, changed, put in sections, and bad ones refused")
 
 # --- meals -------------------------------------------------------------------------------------------------------
 r = c.post("/api/meals", json={"date": "2026-12-14", "slot": "breakfast", "recipe_id": pancakes["id"]})
@@ -83,6 +93,7 @@ LD_PAGE = """<!doctype html><html><head><title>Best Chili | Site</title>
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
   {"@type": "WebPage", "name": "Best Chili"},
   {"@type": ["Recipe"], "name": "Best Chili &amp; Beans", "description": "<p>Hearty.</p>",
+   "recipeCategory": ["Main Course", "Soup"],
    "recipeIngredient": ["1 lb beef", "2 cans beans"], "recipeYield": ["6", "6 servings"],
    "prepTime": "PT15M", "cookTime": "PT1H30M", "image": {"url": "https://cdn.example.com/chili.jpg"},
    "recipeInstructions": [
@@ -93,7 +104,8 @@ LD_PAGE = """<!doctype html><html><head><title>Best Chili | Site</title>
 draft = recipe_import.recipe_from_html(LD_PAGE, "https://example.com/chili")
 assert draft == {
     "title": "Best Chili & Beans", "description": "Hearty.", "ingredients": ["1 lb beef", "2 cans beans"],
-    "steps": ["Brown:", "Brown the beef.", "Add the beans and simmer."], "servings": "6 servings",
+    "steps": ["Brown:", "Brown the beef.", "Add the beans and simmer."], "category": "dinner",
+    "servings": "6 servings",
     "prep_minutes": 15, "cook_minutes": 90, "image_url": "https://cdn.example.com/chili.jpg",
     "source_url": "https://example.com/chili", "notes": None,
 }, draft
@@ -102,6 +114,11 @@ text_steps = recipe_import.recipe_from_json_ld(['{"@type": "Recipe", "name": "To
                                                 '"recipeInstructions": "<p>Toast the bread.</p><p>Butter it.</p>"}'])
 assert text_steps["steps"] == ["Toast the bread.", "Butter it."] and text_steps["cook_minutes"] == 5, text_steps
 assert recipe_import.recipe_from_json_ld(["not json", '{"@type": "Article"}']) is None
+# What sites call a recipe, to a section: whole words, so pancakes aren't cake and a starter isn't a tart
+for given, section in (("Dessert", "dessert"), ("Pancakes", "breakfast"), ("Starter", "snack"),
+                       ("Lunch, Sandwiches", "lunch"), ("Main Course", "dinner"), ("Side Dish", None),
+                       (["Dinner Party", "Dessert"], "dessert"), ("snack", "snack"), (42, None)):
+    assert recipe_import.category_from(given) == section, (given, recipe_import.category_from(given))
 print("4 ok: a page's schema.org recipe is read: sections, HTML, durations, yields and images")
 
 
@@ -206,7 +223,7 @@ MICRODATA = """<html><head><title>Flapjacks</title></head><body>
 <div itemscope itemtype="https://schema.org/Recipe">
   <h1 itemprop="name">Oat flapjacks</h1>
   <meta itemprop="prepTime" content="PT10M"><meta itemprop="cookTime" content="PT25M">
-  <span itemprop="recipeYield">12 squares</span>
+  <span itemprop="recipeYield">12 squares</span><meta itemprop="recipeCategory" content="Snacks">
   <ul><li itemprop="recipeIngredient">250 g oats</li><li itemprop="recipeIngredient">125 g butter</li></ul>
   <ol itemprop="recipeInstructions"><li>Melt the butter.</li><li>Stir in the oats and bake.</li></ol>
 </div></body></html>"""
@@ -217,6 +234,7 @@ assert r.status_code == 200, r.get_json()
 flapjacks = r.get_json()["recipe"]
 assert flapjacks["title"] == "Oat flapjacks" and flapjacks["ingredients"] == ["250 g oats", "125 g butter"], flapjacks
 assert flapjacks["steps"] and flapjacks["prep_minutes"] == 10 and flapjacks["cook_minutes"] == 25, flapjacks
+assert flapjacks["category"] == "snack", flapjacks
 assert len(ollama_calls) == calls_before, "microdata needs no AI"
 
 # The AI is given the page's main part, without menus, sidebars and comments
@@ -237,10 +255,13 @@ print("6b ok: microdata is read without the AI, and the AI gets only the page's 
 
 # Text copied from a page the app couldn't open
 ollama_answers({"title": "Lemon bars", "description": None, "servings": None, "prep_minutes": None,
-                "cook_minutes": None, "ingredients": ["3 lemons"], "steps": ["Bake."], "notes": None})
+                "cook_minutes": None, "ingredients": ["3 lemons"], "steps": ["Bake."], "category": "dessert",
+                "notes": None})
 r = c.post("/api/recipes/from-text", json={"text": "Lemon bars\n3 lemons\nBake.", "url": "https://example.com/bars"})
 assert r.status_code == 200, r.get_json()
 assert r.get_json()["recipe"]["source_url"] == "https://example.com/bars", r.get_json()
+assert r.get_json()["recipe"]["category"] == "dessert", r.get_json()
+assert ollama_calls[-1]["format"]["properties"]["category"]["enum"][:5] == list(recipe_import.RECIPE_CATEGORIES)
 assert "3 lemons" in ollama_calls[-1]["messages"][0]["content"]
 r = c.post("/api/recipes/from-text", json={"text": "Lemon bars", "url": "javascript:alert(1)"})
 assert r.status_code == 200 and r.get_json()["recipe"]["source_url"] is None, r.get_json()

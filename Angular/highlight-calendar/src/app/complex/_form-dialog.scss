@@ -108,6 +108,12 @@ textarea.text {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
 
+  // More choices than fit in one row on a phone: they wrap
+  &--wrap {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  }
+
   &__option {
     all: unset;
     padding: 9px 4px;

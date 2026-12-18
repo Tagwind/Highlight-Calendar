@@ -34,6 +34,26 @@
           </div>
         </div>
 
+        <div class="row row--top">
+          <span class="label" id="recipe-section-label">Section</span>
+          <div class="control">
+            <div class="modes modes--wrap" role="radiogroup" aria-labelledby="recipe-section-label">
+              @for (c of categories; track c) {
+                <button
+                  type="button"
+                  role="radio"
+                  class="modes__option"
+                  [class.modes__option--on]="category() === c"
+                  [attr.aria-checked]="category() === c"
+                  (click)="toggleCategory(c)"
+                >
+                  {{ categoryLabels[c] }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+
         <div class="row">
           <span class="label">Details</span>
           <div class="control">

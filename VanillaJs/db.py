@@ -733,6 +733,14 @@ def _v15_meals(db):
     db.execute("CREATE INDEX idx_meals_recipe ON meals(recipe_id)")
 
 
+def _v16_recipe_categories(db):
+    """recipes.category: the recipe box's section (breakfast, lunch, dinner, snack, dessert), or null for none."""
+    db.execute(
+        "ALTER TABLE recipes ADD COLUMN category TEXT "
+        "CHECK (category IS NULL OR category IN ('breakfast', 'lunch', 'dinner', 'snack', 'dessert'))"
+    )
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -760,6 +768,7 @@ MIGRATIONS = (
     (_v13_lists, False),
     (_v14_major_events, False),
     (_v15_meals, False),
+    (_v16_recipe_categories, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

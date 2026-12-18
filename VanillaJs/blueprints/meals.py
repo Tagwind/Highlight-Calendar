@@ -1,7 +1,8 @@
 """
 Meals API: the recipe box and the week's meal plan (the recipes and meals tables, db.py _v15_meals).
 
-  * A recipe has a title, ingredients and steps (lists of lines) and a few optional details. It is typed in, or read
+  * A recipe has a title, ingredients and steps (lists of lines) and a few optional details, among them its section
+    of the recipe box (category: breakfast, lunch, dinner, snack, dessert, or null). It is typed in, or read
     from a web page, copied text or a photo (POST /api/recipes/from-url, /from-text, /from-image; recipe_import.py),
     which only gives a draft: the app opens it in the recipe form, and saving it there is what adds it
     (POST /api/recipes).
@@ -26,8 +27,8 @@ from api_utils import json_object
 from blueprints.events_ai import _BadRequest, _image_from
 from db import _json_list, get_db
 from recipe_import import (
-    MAX_LINE, MAX_LINES, MAX_MINUTES, MAX_SERVINGS, MAX_TEXT, MAX_TITLE, MAX_URL, recipe_from_image, recipe_from_text,
-    recipe_from_url,
+    MAX_LINE, MAX_LINES, MAX_MINUTES, MAX_SERVINGS, MAX_TEXT, MAX_TITLE, MAX_URL, RECIPE_CATEGORIES,
+    recipe_from_image, recipe_from_text, recipe_from_url,
 )
 
 meals_bp = Blueprint("meals", __name__)
@@ -98,6 +99,15 @@ def _minutes(data, key, label):
     return value
 
 
+def _category(data):
+    value = data.get("category")
+    if value in (None, ""):
+        return None
+    if value not in RECIPE_CATEGORIES:
+        raise _Bad(f"category must be one of {', '.join(RECIPE_CATEGORIES)}, or null")
+    return value
+
+
 def _url(data, key, label):
     value = _optional_text(data, key, MAX_URL, label)
     if value and not value.lower().startswith(("http://", "https://")):
@@ -110,6 +120,7 @@ _RECIPE_FIELDS = {
     "description": lambda d: _optional_text(d, "description", MAX_TEXT, "Description"),
     "ingredients": lambda d: json.dumps(_line_list(d, "ingredients", "Ingredients")),
     "steps": lambda d: json.dumps(_line_list(d, "steps", "Steps")),
+    "category": _category,
     "servings": lambda d: _optional_text(d, "servings", MAX_SERVINGS, "Servings"),
     "prep_minutes": lambda d: _minutes(d, "prep_minutes", "Prep time"),
     "cook_minutes": lambda d: _minutes(d, "cook_minutes", "Cook time"),
@@ -131,6 +142,7 @@ def _recipe(row):
         "description": row["description"],
         "ingredients": _json_list(row["ingredients"]),
         "steps": _json_list(row["steps"]),
+        "category": row["category"],
         "servings": row["servings"],
         "prep_minutes": row["prep_minutes"],
         "cook_minutes": row["cook_minutes"],

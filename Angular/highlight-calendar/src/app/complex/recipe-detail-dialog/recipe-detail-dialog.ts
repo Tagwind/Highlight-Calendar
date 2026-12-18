@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { Dialog } from '../../base-components';
-import { Recipe } from '../../models';
+import { Recipe, RECIPE_CATEGORY_LABELS } from '../../models';
 import { ConfirmService, ListService, MealService, ToastService } from '../../services';
 
 /** "1 hr 15 min" from minutes. */
@@ -40,6 +40,7 @@ export class RecipeDetailDialog {
     const r = this.recipe();
     if (!r) return [];
     const out: string[] = [];
+    if (r.category) out.push(RECIPE_CATEGORY_LABELS[r.category]);
     if (r.servings) out.push(/^\d+$/.test(r.servings) ? `Serves ${r.servings}` : r.servings);
     if (r.prep_minutes != null) out.push(`Prep ${formatMinutes(r.prep_minutes)}`);
     if (r.cook_minutes != null) out.push(`Cook ${formatMinutes(r.cook_minutes)}`);
