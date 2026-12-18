@@ -1,0 +1,82 @@
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.game {
+  position: relative; // for the confetti
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  min-height: 0;
+  padding: 8px 16px 16px;
+  overflow: hidden;
+
+  &__header {
+    text-align: center;
+  }
+  &__title {
+    margin: 0;
+    font-size: 1.75rem;
+  }
+  &__status {
+    min-height: 1.5em;
+    margin: 4px 0 0;
+    color: var(--text-secondary);
+
+    strong {
+      color: var(--text-primary);
+    }
+  }
+  &__answer {
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  // The grid takes whatever height the header and keyboard leave
+  &__board {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+  }
+  &__keyboard {
+    width: 100%;
+  }
+
+  &__legend {
+    display: flex;
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    list-style: none;
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+  }
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+
+  &--correct {
+    background: var(--accent);
+  }
+  &--present {
+    background: #f5a623;
+  }
+  &--absent {
+    background: color-mix(in srgb, var(--text-secondary) 70%, var(--bg-card));
+  }
+}

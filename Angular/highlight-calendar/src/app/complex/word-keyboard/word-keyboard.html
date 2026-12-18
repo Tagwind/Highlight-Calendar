@@ -1,0 +1,30 @@
+<div class="keyboard" role="group" aria-label="Keyboard">
+  @for (row of rows; track $index) {
+    <div class="keyboard__row">
+      @for (key of row; track key) {
+        <button
+          type="button"
+          class="key"
+          [class.key--wide]="key.length > 1"
+          [class]="states().get(key) ? 'key--' + states().get(key) : ''"
+          [disabled]="disabled()"
+          [attr.aria-label]="label(key)"
+          (mousedown)="$event.preventDefault()"
+          (click)="pressed.emit(key)"
+        >
+          @switch (key) {
+            @case ('enter') {
+              Enter
+            }
+            @case ('backspace') {
+              ⌫
+            }
+            @default {
+              {{ key }}
+            }
+          }
+        </button>
+      }
+    </div>
+  }
+</div>

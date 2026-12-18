@@ -26,3 +26,5 @@ export * from './meal-form-dialog/meal-form-dialog';
 export * from './recipe-form-dialog/recipe-form-dialog';
 export * from './recipe-detail-dialog/recipe-detail-dialog';
 export * from './recipe-import/recipe-import';
+export * from './word-board/word-board';
+export * from './word-keyboard/word-keyboard';

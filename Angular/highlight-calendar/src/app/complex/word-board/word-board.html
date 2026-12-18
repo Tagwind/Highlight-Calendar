@@ -1,0 +1,23 @@
+<div class="board" role="grid" aria-label="Guesses">
+  @for (row of rows(); track $index) {
+    <div
+      class="row"
+      role="row"
+      [class.row--shake]="row.current && shake() % 2 === 1"
+      [class.row--shake-again]="row.current && shake() !== 0 && shake() % 2 === 0"
+    >
+      @for (cell of row.cells; track $index) {
+        <div
+          class="tile"
+          role="gridcell"
+          [class.tile--filled]="!!cell.letter"
+          [class]="cell.state ? 'tile--' + cell.state : ''"
+          [style.--i]="$index"
+          [attr.aria-label]="stateLabel(cell) || null"
+        >
+          {{ cell.letter }}
+        </div>
+      }
+    </div>
+  }
+</div>

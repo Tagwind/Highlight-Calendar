@@ -1,1 +1,34 @@
-<p>word-game works!</p>
+<section class="game" aria-label="Word game">
+  <header class="game__header">
+    <h1 class="game__title">Daily Word</h1>
+    <p class="game__status" aria-live="polite">
+      @if (won()) {
+        <strong>{{ winWord() }}</strong> Solved in {{ guesses().length }} of 6. New word tomorrow.
+      } @else if (lost()) {
+        The word was <strong class="game__answer">{{ answer() }}</strong>. New word tomorrow.
+      } @else {
+        Guess the five-letter word in six tries.
+      }
+    </p>
+  </header>
+
+  <hl-word-board
+    class="game__board"
+    [guesses]="guesses()"
+    [answer]="answer()"
+    [current]="current()"
+    [shake]="shake()"
+  />
+
+  <hl-word-keyboard class="game__keyboard" [states]="keys()" [disabled]="over()" (pressed)="onKey($event)" />
+
+  <ul class="game__legend" aria-label="What the colors mean">
+    <li><span class="swatch swatch--correct"></span>Right spot</li>
+    <li><span class="swatch swatch--present"></span>In the word</li>
+    <li><span class="swatch swatch--absent"></span>Not in the word</li>
+  </ul>
+
+  @if (celebrate()) {
+    <hl-confetti [emojis]="emojis" [emojiCount]="8" [repeat]="false" />
+  }
+</section>
