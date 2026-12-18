@@ -110,6 +110,16 @@
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
+  &__weather {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
   &__count {
     padding: 2px 4px 8px;
     font-size: 0.75rem;
@@ -224,5 +234,47 @@
     font-size: 0.75rem;
     color: var(--text-secondary);
     text-decoration: none;
+  }
+}
+
+.week-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  &__arrow,
+  &__today {
+    all: unset;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    height: 36px;
+    border-radius: 999px;
+    color: var(--text-primary);
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:hover {
+      background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+  }
+  &__arrow {
+    width: 36px;
+  }
+  &__today {
+    padding: 0 14px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--text-primary) 6%, var(--bg-surface));
+
+    // Already on this week: shown as the current choice
+    &--current {
+      background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface));
+      color: var(--accent);
+    }
   }
 }

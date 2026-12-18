@@ -6,6 +6,23 @@
     <hl-icon name="plus" [size]="16" />
     Add event
   </button>
+  <nav class="week-nav" aria-label="Week">
+    <button type="button" class="week-nav__arrow" aria-label="Previous week" (click)="step(-1)">
+      <hl-icon name="chevron-left" [size]="18" />
+    </button>
+    <button
+      type="button"
+      class="week-nav__today"
+      [class.week-nav__today--current]="offset() === 0"
+      [attr.aria-pressed]="offset() === 0"
+      (click)="offset.set(0)"
+    >
+      Today
+    </button>
+    <button type="button" class="week-nav__arrow" aria-label="Next week" (click)="step(1)">
+      <hl-icon name="chevron-right" [size]="18" />
+    </button>
+  </nav>
 </header>
 
 <div class="grid">
@@ -14,9 +31,20 @@
       <div class="day__head">
         <span class="day__name">{{ day.name }}</span>
         <span class="day__number">{{ day.date.getDate() }}</span>
+        @if (day.weather; as w) {
+          <span
+            class="day__weather"
+            [attr.title]="w.description + ', high ' + w.high + w.unit + ', low ' + w.low + w.unit"
+          >
+            <span aria-hidden="true">{{ w.emoji }}</span>
+            {{ w.high }}°
+          </span>
+        }
       </div>
       <div class="day__count">
-        {{ day.events.length ? day.events.length + (day.events.length === 1 ? ' event' : ' events') : 'Nothing planned' }}
+        {{
+          day.events.length ? day.events.length + (day.events.length === 1 ? ' event' : ' events') : 'Nothing planned'
+        }}
       </div>
       <div class="day__events">
         @for (item of day.events; track $index) {

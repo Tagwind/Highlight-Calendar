@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, linkedSignal, resource, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, linkedSignal, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../icon';
 import { CalendarEvent } from '../../models/calendar-event';
@@ -6,6 +6,7 @@ import { ApiClient } from '../../services/api-client';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { CalendarState } from '../../services/calendar-state';
 import { ProfileFilter } from '../../services/profile-filter.service';
+import { WeatherService } from '../../services/weather.service';
 import { isAllDay, parseEventDate, sameDay } from '../../utils/date-utils';
 import { deviceTimeZone, timeFormatter } from '../../utils/time-utils';
 import { EventFormDialog } from '../event-form-dialog/event-form-dialog';
@@ -15,6 +16,8 @@ const DAYS = 7;
 /** How many of the following week's events the last tile lists before "+N more". */
 const NEXT_WEEK_ROWS = 6;
 const REFRESH_MS = 60_000;
+/** After this long on another week, the panel goes back to this one: Home should show what's coming up. */
+const SNAP_BACK_MS = 5 * 60_000;
 
 const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const MONTH_DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -28,8 +31,9 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 
 /**
  * The week at a glance, for Home: a tile for today and each of the six days after it, and an eighth tile listing
- * what comes in the week after that. Tapping an event opens it in the event form; Add event makes a new one. Follows
- * the calendar's profile Filter, and refreshes every minute.
+ * what comes in the week after that. The arrows move a week at a time, and Today comes back (as does leaving it alone
+ * for a few minutes). Each day shows its forecast while it is within the weather's reach. Tapping an event opens it in
+ * the event form; Add event makes a new one. Follows the calendar's profile Filter, and refreshes every minute.
  */
 @Component({
   selector: 'hl-week-glance',
@@ -42,6 +46,10 @@ export class WeekGlance {
   private readonly calendar = inject(CalendarState);
   private readonly filter = inject(ProfileFilter);
   private readonly settings = inject(AppSettingsService);
+  protected readonly weather = inject(WeatherService);
+
+  /** How many weeks forward (or back, when negative) from this one the panel shows. */
+  protected readonly offset = signal(0);
 
   protected readonly formOpen = signal(false);
   /** The event open in the form, or null when adding one. */
@@ -49,10 +57,10 @@ export class WeekGlance {
   /** The day a new event starts on. */
   protected readonly formDate = signal<Date | null>(null);
 
-  /** Today and the 13 days after it: this week's tiles and the next week's summary. */
+  /** Seven days from today (moved by whole weeks), and the 7 after: the day tiles and the next week's summary. */
   private readonly range = computed(
     () => {
-      const start = this.calendar.today();
+      const start = addDays(this.calendar.today(), this.offset() * DAYS);
       return { start, end: addDays(start, DAYS * 2) };
     },
     { equal: (a, b) => a.start.getTime() === b.start.getTime() },
@@ -89,10 +97,17 @@ export class WeekGlance {
 
   protected readonly days = computed(() => {
     const first = this.range().start;
+    const today = this.calendar.today();
     return Array.from({ length: DAYS }, (_, i) => {
       const date = addDays(first, i);
       const events: DayEvent[] = this.on(date, addDays(date, 1)).map((ev) => ({ ev, time: this.timeOn(ev, date) }));
-      return { date, name: WEEKDAY.format(date), today: i === 0, events };
+      return {
+        date,
+        name: WEEKDAY.format(date),
+        today: sameDay(date, today),
+        events,
+        weather: this.weather.forDay(date),
+      };
     });
   });
 
@@ -115,6 +130,17 @@ export class WeekGlance {
   constructor() {
     const timer = setInterval(() => this.eventsRes.reload(), REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+
+    // Each move starts the wait over; the form being open holds it
+    effect((onCleanup) => {
+      if (this.offset() === 0 || this.formOpen()) return;
+      const snap = setTimeout(() => this.offset.set(0), SNAP_BACK_MS);
+      onCleanup(() => clearTimeout(snap));
+    });
+  }
+
+  protected step(dir: 1 | -1) {
+    this.offset.update((n) => n + dir);
   }
 
   protected add() {

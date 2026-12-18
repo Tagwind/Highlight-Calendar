@@ -1,8 +1,8 @@
-// The week on the left, half the screen; lists over photos on the right
+// The week on the left, 60% of the screen; lists over photos on the right
 :host {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas:
     'week lists'

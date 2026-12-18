@@ -1,1 +1,0 @@
-import{En as uc,Tn as uI,Yt as cE,fn as lc}from"./main-IEP6GHLV.js";var s=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=cE({type:t,selectors:[[`hl-smart-home`]],decls:2,vars:0,template:function(e,i){e&1&&(lc(0,`p`),uI(1,`smart-home works!`),uc())},encapsulation:2})};export{s as SmartHome};
