@@ -1,5 +1,10 @@
 .hl-dialog {
+  // Of the screen as it is seen (dvh): on a phone, vh is the height with the browser's address bar hidden, so a
+  // dialog 90vh tall runs off the top while the bar shows, and its bottom (the save button) off the bottom.
   --hl-dialog-max-height: 90vh;
+  @supports (height: 1dvh) {
+    --hl-dialog-max-height: 90dvh;
+  }
   --hl-dialog-border: 1.5px;
   // The room inside the panel, after its border. A form that scrolls its own body should be no taller than
   // this (max-height: var(--hl-dialog-content-max-height)), or the panel gets a second scrollbar of its own.

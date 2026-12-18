@@ -52,9 +52,11 @@ describe('Meals recipe box sections', () => {
     boxGroups(): { headings: boolean; empty: boolean; groups: { key: string; recipes: Recipe[] }[] };
   }
   let box: Box;
+  let refreshes: number;
   const recipes = signal<Recipe[]>([]);
 
   beforeEach(async () => {
+    refreshes = 0;
     recipes.set([
       recipe(1, 'Apple pie', 'dessert'),
       recipe(2, 'Pancakes', 'breakfast'),
@@ -69,8 +71,10 @@ describe('Meals recipe box sections', () => {
           provide: MealService,
           useValue: {
             weekStart: signal(weekRange(new Date()).start),
-            meals: { value: signal([]), isLoading: () => false, reload: () => undefined },
-            recipes: { value: recipes, reload: () => undefined },
+            meals: signal([]),
+            recipes,
+            loadingWeek: signal(false),
+            refresh: () => refreshes++,
           },
         },
       ],
@@ -95,6 +99,12 @@ describe('Meals recipe box sections', () => {
     expect(counts()).toEqual({ all: 5, breakfast: 2, lunch: 0, dinner: 1, snack: 0, dessert: 1, none: 1 });
     recipes.update((list) => list.filter((r) => r.category));
     expect(box.sectionChips().some((c) => c.key === 'none')).toBe(false);
+  });
+
+  it('loads again when shown, and when looked at again, for what was added on another screen', () => {
+    expect(refreshes).toBe(1);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(refreshes).toBe(2);
   });
 
   it('shows one section without headings, and searches within it', () => {

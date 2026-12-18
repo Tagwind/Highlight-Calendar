@@ -206,11 +206,20 @@ textarea.text {
 }
 
 @media (max-width: 520px) {
+  // Shorter than the screen, so there is backdrop above (and below) to tap to close it. The body scrolls; the
+  // footer, with the save button, stays put below it.
+  .form {
+    max-height: min(var(--hl-dialog-content-max-height, 90vh), 80vh);
+    @supports (height: 1dvh) {
+      max-height: min(var(--hl-dialog-content-max-height, 90dvh), 80dvh);
+    }
+  }
   .body {
     padding: 20px 18px 8px;
   }
   .footer {
     padding: 14px 18px 20px;
+    border-top: 1px solid var(--border-subtle);
   }
   .row {
     grid-template-columns: 1fr;

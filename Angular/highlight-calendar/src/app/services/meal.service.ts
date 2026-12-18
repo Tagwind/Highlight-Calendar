@@ -1,4 +1,4 @@
-import { inject, Injectable, resource, signal } from '@angular/core';
+import { computed, inject, Injectable, linkedSignal, resource, ResourceRef, signal } from '@angular/core';
 import { Meal, MealInput, Recipe, RecipeDraft, RecipeInput } from '../models';
 import { toISO, weekRange } from '../utils/date-utils';
 import { shrinkImage } from '../utils/image';
@@ -12,9 +12,21 @@ const byTitle = (a: Recipe, b: Recipe) =>
   a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || a.id - b.id;
 
 /**
+ * What a resource last loaded, kept through a failed reload: a kiosk left on the meals screen refreshes it every
+ * minute, and one missed refresh (the server restarting) shouldn't empty it, or throw, as reading a resource in its
+ * error state does. Writable, for the changes made here, until the next load brings the server's own copy.
+ */
+function lastLoaded<T>(res: ResourceRef<T[]>) {
+  return linkedSignal<T[] | undefined, T[]>({
+    source: () => (res.status() === 'error' ? undefined : res.value()),
+    computation: (value, previous) => value ?? previous?.value ?? [],
+  });
+}
+
+/**
  * The recipe box and the meal plan. `weekStart` (a Sunday) picks the week of meals loaded; the meals screen moves
  * it. Recipes are read from a web page, copied text or a photo as drafts (fromUrl, fromText, fromPhoto), which
- * the recipe form saves.
+ * the recipe form saves. refresh() loads both again, for what was added on another screen (e.g. from the phone).
  */
 @Injectable({ providedIn: 'root' })
 export class MealService {
@@ -23,8 +35,7 @@ export class MealService {
   /** The Sunday the loaded week starts on. */
   readonly weekStart = signal(weekRange(new Date()).start);
 
-  /** The meals planned for the week starting on weekStart. */
-  readonly meals = resource({
+  private readonly mealsRes = resource({
     params: () => this.weekStart(),
     loader: ({ params: start, abortSignal }) => {
       const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
@@ -34,51 +45,63 @@ export class MealService {
     defaultValue: [],
   });
 
-  /** Every recipe, by name. */
-  readonly recipes = resource({
+  private readonly recipesRes = resource({
     loader: ({ abortSignal }) => this.api.get<Recipe[]>('/api/recipes', { signal: abortSignal }),
     defaultValue: [],
   });
+
+  /** The meals planned for the week starting on weekStart. */
+  readonly meals = lastLoaded(this.mealsRes);
+  /** Every recipe, by name. */
+  readonly recipes = lastLoaded(this.recipesRes);
+  /** A week's meals are being loaded for the first time (not refreshed): the grid can show it's waiting. */
+  readonly loadingWeek = computed(() => this.mealsRes.status() === 'loading');
+
+  /** Loads the meals and recipes again, keeping what is shown until they come. */
+  refresh() {
+    this.mealsRes.reload();
+    this.recipesRes.reload();
+  }
 
   // --- meals ---
 
   async addMeal(input: MealInput): Promise<Meal> {
     const meal = await this.api.send<Meal>('POST', '/api/meals', input);
-    if (this.inWeek(meal.date)) this.meals.set([...this.meals.value(), meal].sort(byPlan));
+    if (this.inWeek(meal.date)) this.meals.set([...this.meals(), meal].sort(byPlan));
     return meal;
   }
 
   async updateMeal(id: number, input: Partial<MealInput>): Promise<Meal> {
     const meal = await this.api.send<Meal>('PATCH', `/api/meals/${id}`, input);
-    const others = this.meals.value().filter((m) => m.id !== id);
+    const others = this.meals().filter((m) => m.id !== id);
     this.meals.set((this.inWeek(meal.date) ? [...others, meal] : others).sort(byPlan));
     return meal;
   }
 
   async removeMeal(id: number): Promise<void> {
     await this.api.send('DELETE', `/api/meals/${id}`);
-    this.meals.set(this.meals.value().filter((m) => m.id !== id));
+    this.meals.set(this.meals().filter((m) => m.id !== id));
   }
 
   // --- recipes ---
 
   async addRecipe(input: RecipeInput): Promise<Recipe> {
     const recipe = await this.api.send<Recipe>('POST', '/api/recipes', input);
-    this.recipes.set([...this.recipes.value(), recipe].sort(byTitle));
+    this.recipes.set([...this.recipes(), recipe].sort(byTitle));
     return recipe;
   }
 
   async updateRecipe(id: number, input: Partial<RecipeInput>): Promise<Recipe> {
     const recipe = await this.api.send<Recipe>('PATCH', `/api/recipes/${id}`, input);
-    this.recipes.set([...this.recipes.value().filter((r) => r.id !== id), recipe].sort(byTitle));
+    this.recipes.set([...this.recipes().filter((r) => r.id !== id), recipe].sort(byTitle));
     return recipe;
   }
 
   /** Deletes a recipe. Meals planned with it stay, by their title, without the link. */
   async removeRecipe(id: number): Promise<void> {
     await this.api.send('DELETE', `/api/recipes/${id}`);
-    this.recipes.set(this.recipes.value().filter((r) => r.id !== id));
-    this.meals.set(this.meals.value().map((m) => (m.recipe_id === id ? { ...m, recipe_id: null } : m)));
+    this.recipes.set(this.recipes().filter((r) => r.id !== id));
+    this.meals.set(this.meals().map((m) => (m.recipe_id === id ? { ...m, recipe_id: null } : m)));
   }
 
   /** Reads the recipe on a web page. Nothing is saved: the draft goes to the recipe form. */

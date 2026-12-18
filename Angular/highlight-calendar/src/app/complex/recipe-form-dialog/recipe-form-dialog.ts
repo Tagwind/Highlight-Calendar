@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
-import { DatePicker, DatePickerValue, Dialog } from '../../base-components';
+import { DatePicker, DatePickerValue, Dialog, DropDown, DropDownOption } from '../../base-components';
+import { isPhoneSized } from '../../device';
 import {
   MEAL_SLOT_LABELS,
   MEAL_SLOTS,
@@ -33,7 +34,7 @@ const minutes = (text: string) => (text.trim() ? (/^\d{1,5}$/.test(text.trim()) 
  */
 @Component({
   selector: 'hl-recipe-form-dialog',
-  imports: [DatePicker, Dialog],
+  imports: [DatePicker, Dialog, DropDown],
   templateUrl: './recipe-form-dialog.html',
   styleUrl: './recipe-form-dialog.scss',
 })
@@ -55,6 +56,12 @@ export class RecipeFormDialog {
   protected readonly slotLabels = MEAL_SLOT_LABELS;
   protected readonly categories = RECIPE_CATEGORIES;
   protected readonly categoryLabels = RECIPE_CATEGORY_LABELS;
+  /** On a phone the section is a drop-down: the row of five buttons takes two lines there. */
+  protected readonly phone = isPhoneSized();
+  protected readonly categoryOptions: DropDownOption[] = [
+    { value: '', label: 'No section' },
+    ...RECIPE_CATEGORIES.map((c) => ({ value: c, label: RECIPE_CATEGORY_LABELS[c] })),
+  ];
 
   protected readonly title = signal('');
   protected readonly category = signal<RecipeCategory | null>(null);
@@ -118,9 +125,18 @@ export class RecipeFormDialog {
 
   /** Picks a section, or takes the recipe out of it when it is picked again. */
   protected toggleCategory(category: RecipeCategory) {
-    const next = this.category() === category ? null : category;
-    this.category.set(next);
-    if (!this.planDay()) this.planSlot.set(this.slotFor(next));
+    this.setCategory(this.category() === category ? null : category);
+  }
+
+  /** From the drop-down: a section, or '' for none. */
+  protected onCategoryPicked(value: string | string[] | null) {
+    const picked = RECIPE_CATEGORIES.find((c) => c === value) ?? null;
+    this.setCategory(picked);
+  }
+
+  private setCategory(category: RecipeCategory | null) {
+    this.category.set(category);
+    if (!this.planDay()) this.planSlot.set(this.slotFor(category));
   }
 
   protected onPlanDay(value: DatePickerValue) {

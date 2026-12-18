@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { Drawer, FabAction, FloatingActionButton } from '../../base-components';
 import { MealFormDialog } from '../../complex/meal-form-dialog/meal-form-dialog';
 import { formatMinutes, RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-detail-dialog';
@@ -16,6 +16,9 @@ import {
 } from '../../models';
 import { CalendarState, MealService } from '../../services';
 import { sameDay, toISO, weekRange } from '../../utils/date-utils';
+
+/** How often the meals screen loads the plan again, for what was added elsewhere. */
+const REFRESH_MS = 60_000;
 
 /** A section of the recipe box to show: one of them, the recipes in none, or all. */
 type BoxSection = RecipeCategory | 'none' | 'all';
@@ -39,8 +42,8 @@ export class Meals {
   protected readonly slots = MEAL_SLOTS;
   protected readonly slotLabels = MEAL_SLOT_LABELS;
   protected readonly weekStart = this.mealService.weekStart;
-  protected readonly recipes = this.mealService.recipes.value;
-  protected readonly loading = computed(() => this.mealService.meals.isLoading());
+  protected readonly recipes = this.mealService.recipes;
+  protected readonly loading = this.mealService.loadingWeek;
 
   protected readonly fabActions: FabAction[] = [
     { id: 'meal', icon: 'meals', label: 'Plan a meal' },
@@ -60,7 +63,7 @@ export class Meals {
   /** The week's meals by "YYYY-MM-DD|slot". */
   protected readonly cells = computed(() => {
     const map = new Map<string, Meal[]>();
-    for (const meal of this.mealService.meals.value()) {
+    for (const meal of this.mealService.meals()) {
       const key = `${meal.date}|${meal.slot}`;
       map.set(key, [...(map.get(key) ?? []), meal]);
     }
@@ -136,9 +139,19 @@ export class Meals {
   protected readonly shownRecipe = signal<Recipe | null>(null);
 
   constructor() {
-    // Something may have been added from the phone since they were last loaded
-    this.mealService.meals.reload();
-    this.mealService.recipes.reload();
+    // What was added on another screen (a recipe saved and planned from the phone) shows up here: now, as it may
+    // have been since they were last loaded, then every minute, as the calendar does, and when the screen is
+    // looked at again after being hidden
+    this.mealService.refresh();
+    const timer = setInterval(() => this.mealService.refresh(), REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') this.mealService.refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    });
   }
 
   protected moveWeek(weeks: number) {

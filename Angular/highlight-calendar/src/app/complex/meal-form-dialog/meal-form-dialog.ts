@@ -50,7 +50,7 @@ export class MealFormDialog {
   /** The recipe box, the slot's own section first (breakfasts for breakfast), each found by its section's name too. */
   protected readonly recipeOptions = computed<DropDownOption[]>(() => {
     const slot = this.chosenSlot();
-    const recipes = this.meals.recipes.value();
+    const recipes = this.meals.recipes();
     const ordered = [...recipes.filter((r) => r.category === slot), ...recipes.filter((r) => r.category !== slot)];
     return [
       { value: '', label: 'No recipe' },
@@ -82,7 +82,7 @@ export class MealFormDialog {
   }
 
   private recipeTitle(id: number | string | null): string | null {
-    return this.meals.recipes.value().find((r) => r.id === Number(id))?.title ?? null;
+    return this.meals.recipes().find((r) => r.id === Number(id))?.title ?? null;
   }
 
   /** Choosing a recipe names the meal after it, unless it was given a name of its own. */

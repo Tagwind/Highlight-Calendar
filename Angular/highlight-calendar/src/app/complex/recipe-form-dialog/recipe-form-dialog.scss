@@ -6,6 +6,10 @@
   max-height: 180px;
   object-fit: cover;
   border-radius: var(--radius-md);
+
+  @media (max-width: 520px) {
+    max-height: 120px;
+  }
 }
 
 // Planning is optional: set apart from the recipe itself
