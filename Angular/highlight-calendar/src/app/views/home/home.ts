@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { Chip } from '../../base-components';
 import { Icon } from '../../icon';
 import { ListCard, PhotoFrame, WeekGlance } from '../../complex';
 import { ItemList, ListItem } from '../../models';
@@ -10,7 +11,7 @@ import { ListService, ToastService } from '../../services';
  * Tapping the photos opens the full-screen slideshow (Sleep) on the photo that was showing.
  */
 @Component({
-  imports: [Icon, ListCard, PhotoFrame, RouterLink, WeekGlance],
+  imports: [Chip, Icon, ListCard, PhotoFrame, RouterLink, WeekGlance],
   selector: 'hl-home',
   styleUrl: './home.scss',
   templateUrl: './home.html',

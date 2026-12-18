@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Chip } from '../../base-components/chip/chip';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { CountdownService } from '../../services/countdown.service';
 import { CountdownItem, countdownItems, remainingText } from '../../utils/countdown';
@@ -10,6 +11,7 @@ import { CountdownItem, countdownItems, remainingText } from '../../utils/countd
  */
 @Component({
   selector: 'hl-countdown',
+  imports: [Chip],
   templateUrl: './countdown.html',
   styleUrl: './countdown.scss',
   host: { '[class.countdown--active]': '!!current()' },

@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { AvatarComponent, Button, DropDown, DropDownOption, Toggle } from '../../base-components';
+import { AvatarComponent, Button, Chip, DropDown, DropDownOption, Toggle } from '../../base-components';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { ProfileService } from '../../services/profile.service';
 import { TaskDay } from '../../services/task-day';
@@ -15,7 +15,7 @@ import { MajorEventChip } from '../major-event-chip/major-event-chip';
 
 @Component({
   selector: 'hl-header-bar',
-  imports: [AvatarComponent, Button, CalendarHeader, DateLabel, DropDown, MajorEventChip, Toggle],
+  imports: [AvatarComponent, Button, CalendarHeader, Chip, DateLabel, DropDown, MajorEventChip, Toggle],
   templateUrl: './header-bar.html',
   styleUrl: './header-bar.scss',
 })

@@ -1,6 +1,13 @@
 <header class="header">
   <h2 class="name">{{ list().name }}</h2>
-  <span class="count" [attr.aria-label]="open().length + ' items left'">{{ open().length }}</span>
+  <hl-chip
+    class="count"
+    size="sm"
+    variant="solid"
+    [tone]="list().color"
+    [attr.aria-label]="open().length + ' items left'"
+    >{{ open().length }}</hl-chip
+  >
   @if (!compact()) {
     <button
       type="button"

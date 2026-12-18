@@ -1,33 +1,19 @@
 // A warm pill, whatever the theme: it's the fun bit of the header
 :host {
-  --chip-tone: #f97316;
   display: contents;
 }
 
+// On the day itself: a stronger fill with a ring (hl-chip in the selector so it wins over the chip's own fill)
+hl-chip.chip--today {
+  background: color-mix(in srgb, #f97316 28%, var(--bg-surface));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #f97316 50%, transparent);
+}
+
 .chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--chip-tone) 14%, var(--bg-surface));
-  white-space: nowrap;
-
-  &--today {
-    background: color-mix(in srgb, var(--chip-tone) 28%, var(--bg-surface));
-    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--chip-tone) 50%, transparent);
-  }
-
-  &__emoji {
-    font-size: 1.1rem;
-    line-height: 1;
-  }
   &__name {
     min-width: 0;
     overflow: hidden;
     font-weight: 700;
-    color: color-mix(in srgb, var(--chip-tone) 80%, var(--text-primary));
     text-overflow: ellipsis;
   }
   &__dot,

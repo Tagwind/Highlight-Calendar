@@ -1,6 +1,5 @@
 @if (current(); as item) {
-  <div class="countdown" [attr.title]="item.title" role="timer" aria-live="off">
-    <span class="countdown__icon" aria-hidden="true">⏳</span>
+  <hl-chip size="lg" emoji="⏳" class="countdown" [attr.title]="item.title" role="timer" aria-live="off">
     <!-- A new element for each event, so it fades in when the countdown moves on -->
     @for (shown of [item]; track shown.key) {
       <span class="countdown__body">
@@ -15,5 +14,5 @@
         }
       </span>
     }
-  </div>
+  </hl-chip>
 }

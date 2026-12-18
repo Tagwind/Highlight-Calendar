@@ -31,21 +31,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.count {
-  display: grid;
-  flex: none;
-  place-items: center;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 7px;
-  box-sizing: border-box;
-  font-size: 0.875rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: #fff;
-  background: var(--tone, var(--accent));
-  border-radius: 999px;
-}
 .delete {
   all: unset;
   box-sizing: border-box;

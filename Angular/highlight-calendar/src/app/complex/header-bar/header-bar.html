@@ -3,11 +3,10 @@
     <div class="calendar-name">{{ settings.calendarTitle() }}</div>
     <div class="calendar-time">{{ time() }}</div>
     @if (weather.current(); as w) {
-      <div class="calendar-weather" [attr.title]="w.city">
-        <span class="weather-emoji" aria-hidden="true">{{ w.emoji }}</span>
+      <hl-chip size="lg" class="calendar-weather" [emoji]="w.emoji" [attr.title]="w.city">
         <span class="weather-temp">{{ w.temperature }}{{ w.unit }}</span>
         <span class="weather-desc">{{ w.description }}</span>
-      </div>
+      </hl-chip>
     }
   </div>
 

@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { Chip } from '../../base-components/chip/chip';
 import { MajorEventsService } from '../../services/major-events.service';
 import { parseISO } from '../../utils/date-utils';
 
@@ -10,6 +11,7 @@ const LONG_DATE = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: '
  */
 @Component({
   selector: 'hl-major-event-chip',
+  imports: [Chip],
   templateUrl: './major-event-chip.html',
   styleUrl: './major-event-chip.scss',
   host: { '[class.major-chip--active]': '!!upcoming()' },

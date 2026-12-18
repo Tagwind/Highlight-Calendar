@@ -1,0 +1,9 @@
+@if (emoji(); as e) {
+  <span class="emoji" aria-hidden="true">{{ e }}</span>
+} @else if (icon(); as name) {
+  <hl-icon class="icon" [name]="name" [size]="iconSize()" />
+}
+<ng-content />
+@if (trailingIcon(); as name) {
+  <hl-icon class="icon icon--trailing" [name]="name" [size]="iconSize()" />
+}

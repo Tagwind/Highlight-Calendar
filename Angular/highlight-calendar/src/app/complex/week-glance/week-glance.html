@@ -2,18 +2,17 @@
   <hl-icon name="calendar" [size]="22" />
   <h2 class="panel-header__title"><a routerLink="/calendar">Calendar</a></h2>
   <span class="panel-header__range">{{ rangeLabel() }}</span>
-  <button type="button" class="add" (click)="add()">
-    <hl-icon name="plus" [size]="16" />
-    Add event
-  </button>
+  <button hl-chip type="button" class="add" variant="solid" icon="plus" (click)="add()">Add event</button>
   <nav class="week-nav" aria-label="Week">
     <button type="button" class="week-nav__arrow" aria-label="Previous week" (click)="step(-1)">
       <hl-icon name="chevron-left" [size]="18" />
     </button>
     <button
+      hl-chip
       type="button"
-      class="week-nav__today"
-      [class.week-nav__today--current]="offset() === 0"
+      variant="soft"
+      tone="var(--text-primary)"
+      [selected]="offset() === 0"
       [attr.aria-pressed]="offset() === 0"
       (click)="offset.set(0)"
     >

@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, effect, inject, linkedSignal, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Chip } from '../../base-components/chip/chip';
 import { Icon } from '../../icon';
 import { CalendarEvent } from '../../models/calendar-event';
 import { ApiClient } from '../../services/api-client';
@@ -37,7 +38,7 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
  */
 @Component({
   selector: 'hl-week-glance',
-  imports: [EventFormDialog, Icon, RouterLink],
+  imports: [Chip, EventFormDialog, Icon, RouterLink],
   templateUrl: './week-glance.html',
   styleUrl: './week-glance.scss',
 })

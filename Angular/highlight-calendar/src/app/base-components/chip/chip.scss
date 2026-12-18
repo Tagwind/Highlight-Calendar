@@ -1,0 +1,106 @@
+:host {
+  --tone: var(--chip-tone, var(--accent));
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--chip-gap);
+  max-width: 100%;
+  min-height: var(--chip-height);
+  margin: 0;
+  padding: 0 var(--chip-pad);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--chip-font);
+  font-weight: var(--chip-weight);
+  line-height: 1.2;
+  color: var(--text-primary);
+  text-decoration: none;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+// ---- Sizes ----
+:host([data-size='sm']) {
+  --chip-height: 22px;
+  --chip-pad: 7px;
+  --chip-gap: 3px;
+  --chip-font: 0.75rem;
+  --chip-weight: 700;
+  min-width: var(--chip-height); // a one-digit count is a circle
+  font-variant-numeric: tabular-nums;
+}
+:host([data-size='md']) {
+  --chip-height: 32px;
+  --chip-pad: 0.85rem;
+  --chip-gap: 0.4rem;
+  --chip-font: 0.875rem;
+  --chip-weight: 600;
+}
+:host([data-size='lg']) {
+  --chip-height: 40px;
+  --chip-pad: 1rem;
+  --chip-gap: 0.5rem;
+  --chip-font: 1rem;
+  --chip-weight: 500;
+}
+
+// ---- Variants ----
+:host([data-variant='outline']) {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+:host([data-variant='soft']) {
+  background: color-mix(in srgb, var(--tone) 14%, var(--bg-surface));
+  color: color-mix(in srgb, var(--tone) 80%, var(--text-primary));
+}
+:host([data-variant='solid']) {
+  background: var(--tone);
+  color: #fff;
+}
+:host(.selected) {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent);
+}
+
+// ---- As a button or link ----
+:host(button),
+:host(a) {
+  appearance: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    filter 0.15s ease,
+    background 0.15s ease;
+}
+:host(button:hover:not(:disabled)),
+:host(a:hover) {
+  filter: brightness(0.95);
+}
+:host(button:focus-visible),
+:host(a:focus-visible) {
+  outline: 2px solid var(--tone);
+  outline-offset: 2px;
+}
+:host(button:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+// ---- Inside ----
+.emoji {
+  font-size: 1.2em;
+  line-height: 1;
+}
+.icon {
+  display: flex;
+  flex: none;
+}
+// A lone trailing icon sits a little closer to the edge, like a chevron on a link
+.icon--trailing {
+  margin-right: calc(var(--chip-pad) * -0.3);
+}

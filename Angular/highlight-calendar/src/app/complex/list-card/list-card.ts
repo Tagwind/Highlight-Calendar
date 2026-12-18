@@ -1,4 +1,15 @@
-import { afterRenderEffect, booleanAttribute, Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import {
+  afterRenderEffect,
+  booleanAttribute,
+  Component,
+  computed,
+  ElementRef,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { Chip } from '../../base-components/chip/chip';
 import { Icon } from '../../icon';
 import { ItemList, ListItem } from '../../models';
 
@@ -12,7 +23,7 @@ import { ItemList, ListItem } from '../../models';
  */
 @Component({
   selector: 'hl-list-card',
-  imports: [Icon],
+  imports: [Chip, Icon],
   templateUrl: './list-card.html',
   styleUrl: './list-card.scss',
   host: { '[style.--tone]': 'list().color', '[class.compact]': 'compact()' },

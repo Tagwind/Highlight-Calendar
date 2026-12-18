@@ -73,19 +73,6 @@
 }
 
 .see-all {
-  display: flex;
-  align-items: center;
-  gap: 2px;
   margin-left: auto;
-  padding: 6px 10px 6px 14px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-primary) 6%, var(--bg-surface));
   color: var(--text-primary);
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-decoration: none;
-
-  &:hover {
-    background: color-mix(in srgb, var(--text-primary) 10%, var(--bg-surface));
-  }
 }

@@ -4,9 +4,15 @@
   <header class="panel-header">
     <hl-icon name="lists" [size]="22" />
     <h2 class="panel-header__title">Lists</h2>
-    <a class="see-all" routerLink="/lists">
+    <a
+      hl-chip
+      class="see-all"
+      variant="soft"
+      tone="var(--text-primary)"
+      trailingIcon="chevron-right"
+      routerLink="/lists"
+    >
       See all
-      <hl-icon name="chevron-right" [size]="16" />
     </a>
   </header>
   <div class="lists__row">

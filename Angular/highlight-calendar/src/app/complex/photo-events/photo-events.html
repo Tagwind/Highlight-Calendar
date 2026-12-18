@@ -31,7 +31,7 @@
               <span class="found__title">
                 {{ item.title }}
                 @if (item.batch_id === newBatch()) {
-                  <span class="found__new">New</span>
+                  <hl-chip size="sm" variant="soft" class="found__new">New</hl-chip>
                 }
               </span>
               <span class="found__when">{{ when(item) }}</span>

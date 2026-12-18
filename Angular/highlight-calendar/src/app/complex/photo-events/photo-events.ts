@@ -1,5 +1,5 @@
 import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
-import { Button, Drawer, DrawerSide } from '../../base-components';
+import { Button, Chip, Drawer, DrawerSide } from '../../base-components';
 import { Icon } from '../../icon';
 import { CalendarEvent, EventDraft, PendingEvent } from '../../models';
 import {
@@ -29,7 +29,7 @@ type Stage = 'closed' | 'reading' | 'review';
  */
 @Component({
   selector: 'hl-photo-events',
-  imports: [Button, Drawer, EventFormDialog, Icon],
+  imports: [Button, Chip, Drawer, EventFormDialog, Icon],
   templateUrl: './photo-events.html',
   styleUrl: './photo-events.scss',
   host: { '[attr.data-side]': 'side()' },

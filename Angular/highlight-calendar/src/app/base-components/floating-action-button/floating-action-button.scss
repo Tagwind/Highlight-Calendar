@@ -162,17 +162,6 @@ li {
   flex-direction: row-reverse;
 }
 
-.chip {
-  padding: 0.35rem 0.75rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  background: var(--bg-card);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-sm);
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
 .mini {
   display: grid;
   place-items: center;

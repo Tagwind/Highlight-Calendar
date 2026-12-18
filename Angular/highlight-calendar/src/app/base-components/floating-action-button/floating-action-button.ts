@@ -9,6 +9,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { Chip } from '../chip/chip';
 import { Icon } from '../../icon';
 
 export interface FabAction {
@@ -30,7 +31,7 @@ export type FabVariant = 'accent' | 'surface';
  */
 @Component({
   selector: 'hl-fab',
-  imports: [Icon],
+  imports: [Chip, Icon],
   templateUrl: './floating-action-button.html',
   styleUrl: './floating-action-button.scss',
   host: {

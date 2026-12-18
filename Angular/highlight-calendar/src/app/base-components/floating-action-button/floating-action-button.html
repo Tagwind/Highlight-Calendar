@@ -25,7 +25,7 @@
     @for (a of actions(); track a.id) {
       <li [style.--i]="$index">
         <button type="button" class="action" [disabled]="a.disabled" (click)="choose(a)">
-          <span class="chip">{{ a.label }}</span>
+          <hl-chip>{{ a.label }}</hl-chip>
           <span class="mini"><hl-icon [name]="a.icon" [size]="20" /></span>
         </button>
       </li>

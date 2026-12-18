@@ -1,8 +1,15 @@
 @if (upcoming(); as up) {
-  <div class="chip" [class.chip--today]="up.days === 0" [attr.title]="detail()">
-    <span class="chip__emoji" aria-hidden="true">{{ up.event.emoji }}</span>
+  <hl-chip
+    size="lg"
+    variant="soft"
+    class="chip"
+    tone="#f97316"
+    [class.chip--today]="up.days === 0"
+    [emoji]="up.event.emoji"
+    [attr.title]="detail()"
+  >
     <span class="chip__name">{{ up.event.name }}</span>
     <span class="chip__dot" aria-hidden="true">·</span>
     <span class="chip__when">{{ when() }}</span>
-  </div>
+  </hl-chip>
 }
