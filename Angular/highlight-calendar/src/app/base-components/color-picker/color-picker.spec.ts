@@ -1,16 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ColorPicker } from './color-picker';
+import { ColorPickerComponent } from './color-picker';
 
 describe('ColorPicker', () => {
-  let component: ColorPicker;
-  let fixture: ComponentFixture<ColorPicker>;
+  let component: ColorPickerComponent;
+  let fixture: ComponentFixture<ColorPickerComponent>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ColorPicker],
+      imports: [ColorPickerComponent],
     }).compileComponents();
 
-    fixture = TestBed.createComponent(ColorPicker);
+    fixture = TestBed.createComponent(ColorPickerComponent);
     component = fixture.componentInstance;
     await fixture.whenStable();
   });

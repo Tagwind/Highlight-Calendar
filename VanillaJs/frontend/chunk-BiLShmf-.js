@@ -1,0 +1,1 @@
+import{Gt as cI,Kt as cc,_n as sE,ln as lc}from"./main-IOBE3IG7.js";var l=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=sE({type:t,selectors:[[`hl-meals`]],decls:2,vars:0,template:function(e,i){e&1&&(cc(0,`p`),cI(1,`meals works!`),lc())},encapsulation:2})};export{l as Meals};

@@ -15,3 +15,5 @@ export * from './task-card/task-card';
 export * from './task-form-dialog/task-form-dialog';
 export * from './reward-card/reward-card';
 export * from './reward-form-dialog/reward-form-dialog';
+export * from './list-card/list-card';
+export * from './list-form-dialog/list-form-dialog';

@@ -1,1 +1,17 @@
-<p>lists works!</p>
+<section class="board" aria-label="Lists">
+  @for (list of lists(); track list.id) {
+    <hl-list-card
+      [list]="list"
+      (addItem)="addItem(list, $event)"
+      (toggleItem)="toggle($event)"
+      (delete)="remove(list)"
+    />
+  } @empty {
+    @if (loaded()) {
+      <p class="board__empty">No lists yet. Add one with +.</p>
+    }
+  }
+</section>
+
+<hl-fab icon="plus" ariaLabel="Add list" (pressed)="formOpen.set(true)" />
+<hl-list-form-dialog [(open)]="formOpen" />

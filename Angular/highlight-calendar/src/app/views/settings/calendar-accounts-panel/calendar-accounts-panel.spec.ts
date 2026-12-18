@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { CalendarAccountsPanel } from './calendar-accounts-panel';
 
 describe('CalendarAccountsPanel', () => {
@@ -8,6 +9,7 @@ describe('CalendarAccountsPanel', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [CalendarAccountsPanel],
+      providers: [provideRouter([])],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CalendarAccountsPanel);

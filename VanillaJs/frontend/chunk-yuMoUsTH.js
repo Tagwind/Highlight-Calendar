@@ -1,0 +1,1 @@
+import{Gt as cI,Kt as cc,_n as sE,ln as lc}from"./main-IOBE3IG7.js";var r=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=sE({type:t,selectors:[[`hl-word-game`]],decls:2,vars:0,template:function(e,s){e&1&&(cc(0,`p`),cI(1,`word-game works!`),lc())},encapsulation:2})};export{r as WordGame};

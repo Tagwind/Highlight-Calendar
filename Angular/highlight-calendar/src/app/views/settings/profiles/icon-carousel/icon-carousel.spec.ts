@@ -1,16 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { IconCarousel } from './icon-carousel';
+import { IconCarouselComponent } from './icon-carousel';
 
 describe('IconCarousel', () => {
-  let component: IconCarousel;
-  let fixture: ComponentFixture<IconCarousel>;
+  let component: IconCarouselComponent;
+  let fixture: ComponentFixture<IconCarouselComponent>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [IconCarousel],
+      imports: [IconCarouselComponent],
     }).compileComponents();
 
-    fixture = TestBed.createComponent(IconCarousel);
+    fixture = TestBed.createComponent(IconCarouselComponent);
     component = fixture.componentInstance;
     await fixture.whenStable();
   });

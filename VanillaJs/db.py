@@ -632,6 +632,36 @@ def _v12_rewards(db):
     db.execute("ALTER TABLE star_ledger ADD COLUMN reward_id INTEGER REFERENCES rewards(id) ON DELETE SET NULL")
 
 
+def _v13_lists(db):
+    """lists and list_items: the lists screen. standard names the two lists that always exist ('groceries',
+    'todos'); they can't be deleted, only cleared. An item is open until done is set (completed_at says when), and
+    unticking it puts it back."""
+    db.execute(
+        """CREATE TABLE lists (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               name TEXT NOT NULL CHECK (name <> ''),
+               color TEXT NOT NULL,                       -- #rrggbb
+               standard TEXT UNIQUE,                      -- 'groceries' | 'todos'; NULL = made by the user
+               created_at TEXT NOT NULL DEFAULT (datetime('now'))
+           )"""
+    )
+    db.execute(
+        """CREATE TABLE list_items (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+               text TEXT NOT NULL CHECK (text <> ''),
+               done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+               completed_at TEXT,                         -- ISO8601 UTC; NULL while open
+               created_at TEXT NOT NULL DEFAULT (datetime('now'))
+           )"""
+    )
+    db.execute("CREATE INDEX idx_list_items_list ON list_items(list_id)")
+    db.execute(
+        "INSERT INTO lists (name, color, standard) VALUES "
+        "('Groceries', '#65a30d', 'groceries'), ('To-Dos', '#2563eb', 'todos')"
+    )
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -656,6 +686,7 @@ MIGRATIONS = (
     (_v10_pending_profiles, False),
     (_v11_primary_calendars, False),
     (_v12_rewards, False),
+    (_v13_lists, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

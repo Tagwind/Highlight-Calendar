@@ -1,0 +1,90 @@
+<header class="header">
+  <h2 class="name">{{ list().name }}</h2>
+  <span class="count" [attr.aria-label]="open().length + ' items left'">{{ open().length }}</span>
+  <button
+    type="button"
+    class="delete"
+    [attr.aria-label]="(list().standard ? 'Clear ' : 'Delete ') + list().name"
+    [title]="list().standard ? 'Clear list' : 'Delete list'"
+    (click)="delete.emit()"
+  >
+    <hl-icon name="trash" [size]="20" />
+  </button>
+</header>
+
+<div class="body">
+  @if (adding()) {
+    <form class="add add--typing" (submit)="submit($event, addInput)">
+      <span class="add__plus" aria-hidden="true">+</span>
+      <input
+        #addInput
+        type="text"
+        class="add__input"
+        autocomplete="off"
+        maxlength="200"
+        enterkeyhint="done"
+        placeholder="Add item"
+        [attr.aria-label]="'Add an item to ' + list().name"
+        (keydown)="onAddKey($event, addInput)"
+        (blur)="onAddBlur(addInput)"
+      />
+    </form>
+  } @else {
+    <button type="button" class="add" (click)="adding.set(true)">
+      <span class="add__plus" aria-hidden="true">+</span>
+      Add item
+    </button>
+  }
+
+  @if (!open().length && !done().length) {
+    <p class="empty">Nothing on this list yet.</p>
+  }
+
+  <ul class="items">
+    @for (item of open(); track item.id) {
+      <li>
+        <button type="button" role="checkbox" aria-checked="false" class="item" (click)="toggleItem.emit(item)">
+          <span class="item__circle" aria-hidden="true"></span>
+          <span class="item__text">{{ item.text }}</span>
+        </button>
+      </li>
+    }
+  </ul>
+
+  @if (done().length; as count) {
+    <section class="section">
+      <h3 class="section__title">
+        <button
+          type="button"
+          class="section__toggle"
+          aria-controls="done-{{ list().id }}"
+          [attr.aria-expanded]="doneOpen()"
+          (click)="doneOpen.set(!doneOpen())"
+        >
+          <span class="caret" [class.caret--open]="doneOpen()" aria-hidden="true"></span>
+          Completed ({{ count }})
+        </button>
+      </h3>
+      @if (doneOpen()) {
+        <ul class="items" id="done-{{ list().id }}">
+          @for (item of done(); track item.id) {
+            <li>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked="true"
+                class="item item--done"
+                (click)="toggleItem.emit(item)"
+              >
+                <span class="item__circle" aria-hidden="true">
+                  <svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
+                </span>
+                <span class="item__text">{{ item.text }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</div>

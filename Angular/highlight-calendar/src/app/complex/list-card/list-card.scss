@@ -1,0 +1,247 @@
+// The list's color in a few strengths: a light card, the name and circles in the full color
+:host {
+  --tone-card: color-mix(in srgb, var(--tone, var(--accent)) 10%, var(--bg-card));
+  --tone-line: color-mix(in srgb, var(--tone, var(--accent)) 18%, var(--bg-card));
+  --tone-text: color-mix(in srgb, var(--tone, var(--accent)) 80%, var(--text-primary));
+  display: flex;
+  flex: 0 0 min(var(--list-card-width, 320px), 88vw);
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--tone-card);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  scroll-snap-align: start;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 12px 10px 18px;
+}
+.name {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--tone-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.count {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  font-size: 0.875rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: var(--tone, var(--accent));
+  border-radius: 999px;
+}
+.delete {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  cursor: pointer;
+  color: var(--text-secondary);
+  border-radius: 50%;
+  touch-action: manipulation;
+
+  &:hover {
+    color: var(--danger);
+    background: var(--danger-ring);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--danger);
+    outline-offset: 2px;
+  }
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  // Room under the last item for the floating add button
+  padding: 4px 14px 96px;
+  overflow-y: auto;
+}
+
+// A dashed box: a button until tapped, then the box to type in
+.add {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  margin-bottom: 6px;
+  font-weight: 700;
+  color: var(--tone-text);
+  cursor: pointer;
+  border: 2px dashed color-mix(in srgb, var(--tone, var(--accent)) 45%, transparent);
+  border-radius: var(--radius-md);
+  touch-action: manipulation;
+
+  &:hover {
+    background: var(--tone-line);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--tone, var(--accent));
+    outline-offset: 2px;
+  }
+
+  &--typing {
+    cursor: text;
+    background: var(--bg-card);
+    border-style: solid;
+    border-color: var(--tone, var(--accent));
+
+    &:hover {
+      background: var(--bg-card);
+    }
+  }
+  &__plus {
+    font-size: 1.375rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+  &__input {
+    flex: 1;
+    min-width: 0;
+    padding: 12px 0;
+    font: inherit;
+    font-weight: 500;
+    color: var(--text-primary);
+    background: transparent;
+    border: 0;
+    outline: none;
+  }
+}
+
+.empty {
+  margin: 24px 0;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li + li {
+    border-top: 1px solid var(--tone-line);
+  }
+}
+
+// The whole row is the checkbox, so it is easy to hit on the wall screen
+.item {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 4px;
+  font-size: 1.0625rem;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &:focus-visible {
+    outline: 2px solid var(--tone, var(--accent));
+    outline-offset: -2px;
+    border-radius: var(--radius-sm);
+  }
+
+  &__circle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    box-sizing: border-box;
+    border: 2.5px solid var(--tone, var(--accent));
+    border-radius: 50%;
+    transition: background 0.15s ease;
+
+    svg {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: #fff;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+  &:hover:not(.item--done) .item__circle {
+    background: var(--tone-line);
+  }
+  &__text {
+    min-width: 0;
+    padding-top: 1px;
+    overflow-wrap: anywhere;
+  }
+
+  &--done {
+    color: var(--text-secondary);
+
+    .item__circle {
+      background: var(--tone, var(--accent));
+    }
+    .item__text {
+      text-decoration: line-through;
+    }
+  }
+}
+
+.section {
+  &__title {
+    display: flex;
+    align-items: center;
+    margin: 18px 0 4px;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+  &__toggle {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:focus-visible {
+      outline: 2px solid var(--tone, var(--accent));
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+    }
+  }
+}
+.caret {
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+
+  &--open {
+    transform: rotate(45deg);
+  }
+}

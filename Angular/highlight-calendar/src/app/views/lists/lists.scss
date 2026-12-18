@@ -1,0 +1,24 @@
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+// Lists side by side like the task and reward screens, each as tall as the screen; the row scrolls sideways
+.board {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+
+  &__empty {
+    margin: auto;
+    color: var(--text-secondary);
+  }
+}

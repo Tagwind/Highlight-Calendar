@@ -11,6 +11,8 @@ Settings (environment, set in Hermes' config.yaml under mcp_servers.highlight-ca
     HIGHLIGHT_URL         the calendar app. Default http://host.docker.internal:5000 (Flask on the same PC as
                           Docker); on the Pi use its address, e.g. http://192.168.1.144:5000
     HIGHLIGHT_IMAGE_DIRS  folders photos may be read from, comma-separated. Default: Hermes' image caches.
+    HERMES_STATE_DB       Hermes' session store, read for the subject and sender of the email being answered.
+                          Default /opt/data/state.db.
 
 Runs on the Python in Hermes' image, which has what it needs (mcp 2, requests, Pillow, pillow-heif).
 """
@@ -19,6 +21,8 @@ import base64
 import io
 import os
 import re
+import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -51,6 +55,11 @@ API_TIMEOUT = 15
 # Most names a subject may list, and how long each may be (the calendar's own limits, pending_events.py)
 MAX_SUBJECT_NAMES = 20
 MAX_SUBJECT_NAME_LENGTH = 60
+HERMES_STATE_DB = os.environ.get("HERMES_STATE_DB", "/opt/data/state.db")
+# How far back to look for the email a text event came from (a turn with a cold model can take minutes)
+EMAIL_LOOKBACK_SECONDS = 30 * 60
+# Hermes' email plugin starts the message with this line when the email has a subject (not for "Re:" replies)
+_SUBJECT_LINE = re.compile(r"\A\[Subject: (.*)\]\n")
 # "Re:", "Fwd:", "FW:", repeated ("Fwd: Re: Emma")
 _REPLY_PREFIXES = re.compile(r"^(?:(?:re|fwd?)\s*:\s*)+", re.IGNORECASE)
 
@@ -68,10 +77,9 @@ server = MCPServer(
         "under 'To review'. That is the whole reply. You cannot approve events or put them on the calendar, so "
         "never ask the sender to confirm or approve them, and don't offer to. If the sender asks you to approve, "
         "add or change events on the calendar, say that is done in the Highlight app.\n"
-        "Subject: always pass the email's subject line as `subject`, copied exactly from '[Subject: ...]' (an "
-        "empty string when there is none). Don't decide what it means: the calendar works out whether it names "
-        "who the events are for. Never put the subject in `sender`. If the tool's answer says names were taken as "
-        "typos or weren't recognised, say so in the summary."
+        "Who the events are for comes from the email's subject, which the tools read from the email themselves: "
+        "don't ask about it and don't guess it. If the tool's answer says names were taken as typos or weren't "
+        "recognised, or that the subject names no profile, say so in the summary."
     ),
 )
 
@@ -192,6 +200,47 @@ def _report(heading, answer, subject_names):
     return text
 
 
+def _email_being_answered(image_path=None):
+    """(subject, sender) of the email Hermes is answering, read from Hermes' own session store, or None when there
+    isn't one (a chat message, or the store can't be read).
+
+    The small model can't be trusted to copy these: it has put the subject in `sender` and made one up from the flyer.
+    Hermes saves the email's message before it runs any tool, with "[Subject: ...]" as its first line when the email
+    has a subject, so the tools read it there. With a photo, the email is the one that photo came in; otherwise it is
+    the latest email (one household, so that is the one being answered)."""
+    sql = (
+        "SELECT m.content, s.display_name, s.chat_id FROM messages m JOIN sessions s ON s.id = m.session_id "
+        "WHERE m.role = 'user' AND s.source = 'email' AND "
+    )
+    if image_path:
+        sql += "(instr(m.content, ?) > 0 OR instr(m.content, ?) > 0)"
+        args = [str(image_path), str(Path(image_path).resolve())]
+    else:
+        sql += "m.timestamp > ?"
+        args = [time.time() - EMAIL_LOOKBACK_SECONDS]
+    try:
+        db = sqlite3.connect(f"file:{HERMES_STATE_DB}?mode=ro", uri=True, timeout=5)
+        try:
+            row = db.execute(sql + " ORDER BY m.id DESC LIMIT 1", args).fetchone()
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return None
+    if row is None:
+        return None
+    content, name, address = row
+    match = _SUBJECT_LINE.match(content or "")
+    return (match.group(1) if match else ""), (name or address or None)
+
+
+def _who_sent(channel, subject, sender, image_path=None):
+    """(subject, sender), from the email itself when there is one; the model's word only when there isn't."""
+    found = _email_being_answered(image_path) if channel == "email" or image_path else None
+    if found is None:
+        return subject, sender
+    return found[0], found[1] or sender
+
+
 def _source(channel, sender, subject_names):
     return {"source": channel, "source_detail": sender or None, "profiles": subject_names}
 
@@ -199,7 +248,7 @@ def _source(channel, sender, subject_names):
 @server.tool()
 def read_events_from_image(
     image_path: str,
-    subject: str,
+    subject: str = "",
     sender: str | None = None,
     channel: Literal["email", "chat"] = "email",
 ) -> str:
@@ -208,11 +257,12 @@ def read_events_from_image(
 
     Args:
         image_path: Where the photo is, from "[Image attached at: <path>]" or "[User sent an image: <path>]".
-        subject: The email's subject line, copied exactly from "[Subject: ...]". "" when there is none.
-        sender: Who sent it (their name or address, never the subject). Shown next to the events in the app.
+        subject: Leave out: the tool reads the subject from the email itself.
+        sender: Leave out for email (the tool reads it from the email). Who sent a chat message.
         channel: How it arrived: "email" or "chat".
     """
     jpeg = _as_jpeg(_checked_path(image_path))
+    subject, sender = _who_sent(channel, subject, sender, image_path=image_path)
     names = _subject_names(subject)
     body = {"image": base64.b64encode(jpeg).decode("ascii"), **_source(channel, sender, names)}
     answer = _call("POST", "/api/events/from-image", json=body, timeout=SCAN_TIMEOUT)
@@ -246,10 +296,11 @@ def add_event_for_review(
         end_date: YYYY-MM-DD, only for an event over several days.
         location: Where it is, if given.
         notes: Other useful details from the message, in a sentence or two.
-        subject: The email's subject line, copied exactly from "[Subject: ...]". "" when there is none.
-        sender: Who sent it (their name or address, never the subject).
+        subject: Leave out: the tool reads the subject from the email itself.
+        sender: Leave out for email (the tool reads it from the email). Who sent a chat message.
         channel: How it arrived: "email" or "chat".
     """
+    subject, sender = _who_sent(channel, subject, sender)
     names = _subject_names(subject)
     body = {
         "title": title,

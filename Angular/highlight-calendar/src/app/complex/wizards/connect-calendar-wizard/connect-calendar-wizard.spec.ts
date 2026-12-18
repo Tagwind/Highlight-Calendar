@@ -56,7 +56,7 @@ describe('ConnectCalendarWizard', () => {
     fetchMock = vi.fn((url: string) => {
       if (url === '/api/calendar-accounts/providers') return Promise.resolve(answer(200, PROVIDERS));
       if (url === '/api/calendar-accounts/connect/dav') return Promise.resolve(connectAnswer);
-      if (url === '/api/calendar-accounts') {
+      if (url === '/api/calendar-accounts?all=1') {
         return Promise.resolve(
           answer(200, [
             {

@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { App } from './app';
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
+      providers: [provideRouter([])],
     }).compileComponents();
   });
 
@@ -14,10 +16,21 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render title', async () => {
+  it('shows the sidebar with a link to every screen', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, highlight-calendar');
+    const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.sidebar a.sidebar__link')];
+    expect(links.map((a) => a.textContent?.trim())).toEqual([
+      'Home',
+      'Calendar',
+      'Tasks',
+      'Rewards',
+      'Meals',
+      'Smart Home',
+      'Word Game',
+      'Lists',
+      'Sleep',
+      'Settings',
+    ]);
   });
 });

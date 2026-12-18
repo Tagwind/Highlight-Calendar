@@ -1,0 +1,62 @@
+<hl-dialog [(open)]="open" [animation]="'bottom'">
+  <form class="form" novalidate (submit)="onSubmit($event, nameInput)">
+    <div class="body">
+      <h2 class="heading">New list</h2>
+
+      <fieldset class="fields" [disabled]="saving()">
+        <div class="row">
+          <label class="label" for="list-name">Name</label>
+          <div class="control">
+            <input
+              #nameInput
+              id="list-name"
+              type="text"
+              class="text"
+              autocomplete="off"
+              maxlength="60"
+              placeholder="e.g. Halloween"
+              [value]="name()"
+              [class.invalid]="nameError()"
+              [attr.aria-invalid]="nameError() || null"
+              [attr.aria-describedby]="nameError() ? 'list-name-error' : null"
+              (input)="name.set(nameInput.value)"
+            />
+            @if (nameError()) {
+              <p id="list-name-error" class="error">Enter a name for this list.</p>
+            }
+          </div>
+        </div>
+
+        <div class="row row--top">
+          <span id="list-color-label" class="label">Color</span>
+          <div class="control">
+            <div class="swatches" role="radiogroup" aria-labelledby="list-color-label">
+              @for (c of colors; track c.value) {
+                <button
+                  type="button"
+                  role="radio"
+                  class="swatch"
+                  [style.--swatch]="c.value"
+                  [class.selected]="color() === c.value"
+                  [attr.aria-checked]="color() === c.value"
+                  [attr.aria-label]="c.name"
+                  (click)="color.set(c.value)"
+                ></button>
+              }
+            </div>
+          </div>
+        </div>
+      </fieldset>
+
+      @if (problem(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      }
+    </div>
+
+    <div class="footer">
+      <button type="submit" class="save" [disabled]="saving()">
+        {{ saving() ? 'Saving…' : 'Add list' }}
+      </button>
+    </div>
+  </form>
+</hl-dialog>

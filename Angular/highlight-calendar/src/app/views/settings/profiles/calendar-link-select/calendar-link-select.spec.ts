@@ -1,16 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { CalendarLinkSelect } from './calendar-link-select';
+import { CalendarLinkSelectComponent } from './calendar-link-select';
 
 describe('CalendarLinkSelect', () => {
-  let component: CalendarLinkSelect;
-  let fixture: ComponentFixture<CalendarLinkSelect>;
+  let component: CalendarLinkSelectComponent;
+  let fixture: ComponentFixture<CalendarLinkSelectComponent>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [CalendarLinkSelect],
+      imports: [CalendarLinkSelectComponent],
     }).compileComponents();
 
-    fixture = TestBed.createComponent(CalendarLinkSelect);
+    fixture = TestBed.createComponent(CalendarLinkSelectComponent);
     component = fixture.componentInstance;
     await fixture.whenStable();
   });

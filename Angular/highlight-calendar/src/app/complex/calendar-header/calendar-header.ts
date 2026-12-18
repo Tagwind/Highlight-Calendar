@@ -5,7 +5,9 @@ import { ProfileFilter } from '../../services/profile-filter.service';
 import { ProfileService } from '../../services/profile.service';
 import { DateLabel } from '../date-label/date-label';
 
-/** The calendar's controls: view, profile filter, and the date with its back and forward buttons. Shown in the header bar. */
+/** The calendar's controls: view, profile filter,
+ * and the date with its back and forward buttons.
+ * Shown in the header bar. */
 @Component({
   selector: 'hl-calendar-header',
   imports: [DropDown, Button, DateLabel, Toggle],
