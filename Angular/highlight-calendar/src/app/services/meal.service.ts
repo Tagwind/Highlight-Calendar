@@ -62,8 +62,13 @@ export class MealService {
   readonly meals = lastLoaded(this.mealsRes);
   /** Recipes waiting to be checked, the newest first. */
   readonly pending = lastLoaded(this.pendingRes);
-  /** Asks the meals screen to open the recipe box (the review notification's click). It sets this back. */
-  readonly reviewRequested = signal(false);
+  /**
+   * Asks the meals screen to open a recipe waiting for review (the review notification's click): that one, or the
+   * recipe box when it isn't given or has gone. The meals screen sets this back to null.
+   */
+  readonly reviewRequest = signal<{ pendingId: number | null } | null>(null);
+  /** The review list as the server last gave it, not being loaded again: a recipe not in it isn't waiting. */
+  readonly pendingSettled = computed(() => ['resolved', 'local', 'error'].includes(this.pendingRes.status()));
   /** Every recipe, by name. */
   readonly recipes = lastLoaded(this.recipesRes);
   /** A week's meals are being loaded for the first time (not refreshed): the grid can show it's waiting. */
@@ -112,11 +117,11 @@ export class MealService {
     return recipe;
   }
 
-  /** Deletes a recipe. Meals planned with it stay, by their title, without the link. */
+  /** Deletes a recipe, and the meals planned with it (the server takes them off the plan too). */
   async removeRecipe(id: number): Promise<void> {
     await this.api.send('DELETE', `/api/recipes/${id}`);
     this.recipes.set(this.recipes().filter((r) => r.id !== id));
-    this.meals.set(this.meals().map((m) => (m.recipe_id === id ? { ...m, recipe_id: null } : m)));
+    this.meals.set(this.meals().filter((m) => m.recipe_id !== id));
   }
 
   // --- waiting for review ---

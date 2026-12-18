@@ -10,8 +10,9 @@ screen's recipe box lists what is waiting). Hermes can hand over a recipe the sa
 Each one carries the recipes it may duplicate (find_duplicates): one already in the box, or another waiting here,
 from the same web page, with the same or a very similar name, or with the same ingredients.
 
-While any are waiting, the notification center says so (one notification, key REVIEW_NOTIFICATION_KEY); clicking it
-opens the recipe box on the meals screen.
+While any are waiting, the notification center says so (one notification, key REVIEW_NOTIFICATION_KEY), naming the
+newest; clicking it opens that one in the recipe form on the meals screen (its action's data: {pending_id}), or the
+recipe box when it has gone meanwhile.
 
 Register with:
     from blueprints.pending_recipes import pending_recipes_bp
@@ -168,25 +169,30 @@ def _waiting_title(count):
     return f"{count} recipe{'' if count == 1 else 's'} ready for review"
 
 
-def _notify_waiting(db, title):
-    """Tells the notification center a recipe is waiting, naming the newest. A failure is logged, never allowed to
-    lose the recipe."""
+def _notify_waiting(db, title, pending_id):
+    """Tells the notification center a recipe is waiting, naming the newest, which its click opens. A failure is
+    logged, never allowed to lose the recipe."""
     try:
         count = db.execute("SELECT COUNT(*) FROM pending_recipes").fetchone()[0]
         upsert_notification(db, _waiting_title(count), title or "Untitled", drop_off_minutes=0,
-                            action_type=REVIEW_ACTION, key=REVIEW_NOTIFICATION_KEY)
+                            action_type=REVIEW_ACTION, action_data={"pending_id": pending_id},
+                            key=REVIEW_NOTIFICATION_KEY)
     except Exception:
         log.exception("Couldn't send the recipes-to-review notification")
 
 
 def update_waiting(db):
-    """After one is saved or discarded: the notification's count follows, and it goes once nothing is waiting.
-    Doesn't commit."""
+    """After one is saved or discarded: the notification's count follows, it names (and opens) the newest still
+    waiting, without counting as new again, and it goes once nothing is waiting. Doesn't commit."""
     try:
-        count = db.execute("SELECT COUNT(*) FROM pending_recipes").fetchone()[0]
-        if count:
-            db.execute("UPDATE notifications SET title = ? WHERE key = ?",
-                       (_waiting_title(count), REVIEW_NOTIFICATION_KEY))
+        newest = db.execute("SELECT id, draft FROM pending_recipes ORDER BY id DESC LIMIT 1").fetchone()
+        if newest:
+            count = db.execute("SELECT COUNT(*) FROM pending_recipes").fetchone()[0]
+            db.execute(
+                "UPDATE notifications SET title = ?, description = ?, action_data = ? WHERE key = ?",
+                (_waiting_title(count), _draft_of(newest).get("title") or "Untitled",
+                 json.dumps({"pending_id": newest["id"]}), REVIEW_NOTIFICATION_KEY),
+            )
         else:
             remove_notification(db, REVIEW_NOTIFICATION_KEY)
     except Exception:
@@ -244,7 +250,7 @@ def add_pending_recipe():
             "INSERT INTO pending_recipes (draft, source, source_detail) VALUES (?, ?, ?)",
             (json.dumps(draft), source, detail),
         ).lastrowid
-        _notify_waiting(db, draft["title"])
+        _notify_waiting(db, draft["title"], pending_id)
         db.commit()
         return jsonify(_row(db, _get(db, pending_id))), 201
     finally:

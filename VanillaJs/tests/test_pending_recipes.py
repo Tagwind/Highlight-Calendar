@@ -73,6 +73,8 @@ assert [p["id"] for p in listed] == [third["id"], second["id"], first["id"]]  # 
 notes = [n for n in c.get("/api/notifications").get_json() if n.get("key") == "pending-recipes"]
 assert len(notes) == 1 and notes[0]["title"] == "3 recipes ready for review", notes
 assert notes[0]["action"]["type"] == "open-recipe-review", notes[0]
+# It names the newest, and its click opens that one
+assert notes[0]["description"] == "Nana's loaf" and notes[0]["action"]["data"] == {"pending_id": third["id"]}
 print("2 ok: recipes wait newest first, cleaned, with their possible duplicates, and a notification says so")
 
 # Closed before saving: the changes are kept
@@ -99,6 +101,9 @@ assert c.delete(f"/api/pending-recipes/{third['id']}").status_code == 200
 assert c.delete(f"/api/pending-recipes/{third['id']}").status_code == 404
 notes = [n for n in c.get("/api/notifications").get_json() if n.get("key") == "pending-recipes"]
 assert notes[0]["title"] == "1 recipe ready for review", notes
+# ...and moves on to the newest still waiting once that one is done with
+assert notes[0]["description"] == first["recipe"]["title"], notes
+assert notes[0]["action"]["data"] == {"pending_id": first["id"]}, notes
 assert c.delete(f"/api/pending-recipes/{first['id']}").status_code == 200
 assert not [n for n in c.get("/api/notifications").get_json() if n.get("key") == "pending-recipes"]
 print("3 ok: changes are kept, saving adds it once and takes it off the list, discarding removes it, and the "

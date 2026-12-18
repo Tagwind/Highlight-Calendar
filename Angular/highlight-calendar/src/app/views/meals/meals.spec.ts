@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Recipe, RecipeCategory } from '../../models';
+import { PendingRecipe, Recipe, RecipeCategory } from '../../models';
 import { MealService } from '../../services';
 import { weekRange } from '../../utils/date-utils';
 import { Meals } from './meals';
@@ -25,6 +25,16 @@ describe('Meals', () => {
 });
 
 describe('Meals recipe box sections', () => {
+  beforeAll(() => {
+    // jsdom has no modal dialogs
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+    };
+  });
+
   const recipe = (id: number, title: string, category: RecipeCategory | null): Recipe => ({
     id,
     title,
@@ -50,10 +60,15 @@ describe('Meals recipe box sections', () => {
     search: { set(value: string): void };
     sectionChips(): { key: string; count: number }[];
     boxGroups(): { headings: boolean; empty: boolean; groups: { key: string; recipes: Recipe[] }[] };
+    reviewing(): PendingRecipe | null;
+    recipeFormOpen(): boolean;
+    boxOpen(): boolean;
   }
   let box: Box;
   let refreshes: number;
   const recipes = signal<Recipe[]>([]);
+  const pending = signal<PendingRecipe[]>([]);
+  const reviewRequest = signal<{ pendingId: number | null } | null>(null);
 
   beforeEach(async () => {
     refreshes = 0;
@@ -73,8 +88,9 @@ describe('Meals recipe box sections', () => {
             weekStart: signal(weekRange(new Date()).start),
             meals: signal([]),
             recipes,
-            pending: signal([]),
-            reviewRequested: signal(false),
+            pending,
+            reviewRequest,
+            pendingSettled: signal(true),
             loadingWeek: signal(false),
             refresh: () => refreshes++,
           },
@@ -82,6 +98,29 @@ describe('Meals recipe box sections', () => {
       ],
     }).compileComponents();
     box = TestBed.createComponent(Meals).componentInstance as unknown as Box;
+  });
+
+  it("opens the recipe the review notification names, or the recipe box when it isn't waiting any more", () => {
+    const lemon: PendingRecipe = {
+      id: 7,
+      recipe: { ...recipe(0, 'Lemon bars', 'dessert') },
+      source: 'photo',
+      source_detail: null,
+      created_at: '',
+      updated_at: '',
+      duplicates: [],
+    };
+    pending.set([lemon]);
+    reviewRequest.set({ pendingId: 7 });
+    TestBed.tick();
+    expect(box.reviewing()?.id).toBe(7);
+    expect(box.recipeFormOpen()).toBe(true);
+    expect(reviewRequest()).toBeNull();
+
+    reviewRequest.set({ pendingId: 99 }); // checked on another screen meanwhile
+    TestBed.tick();
+    expect(box.boxOpen()).toBe(true);
+    expect(reviewRequest()).toBeNull();
   });
 
   const groups = () => box.boxGroups().groups.map((g) => [g.key, g.recipes.map((r) => r.title)]);

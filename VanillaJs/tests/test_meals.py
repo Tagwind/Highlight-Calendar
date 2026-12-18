@@ -80,12 +80,20 @@ assert r.status_code == 200 and (r.get_json()["date"], r.get_json()["slot"]) == 
 assert c.patch(f"/api/meals/{breakfast['id']}", json={"title": ""}).status_code == 400
 print("2 ok: meals are planned by day and slot, take a recipe's name, are listed by week, and move")
 
-assert c.delete(f"/api/recipes/{pancakes['id']}").status_code == 200
-moved = next(m for m in c.get("/api/meals?start=2026-12-13&end=2026-12-19").get_json() if m["id"] == breakfast["id"])
-assert moved["title"] == "Pancakes" and moved["recipe_id"] is None, moved
-assert c.delete(f"/api/meals/{breakfast['id']}").status_code == 200
-assert c.delete(f"/api/meals/{breakfast['id']}").status_code == 404
-print("3 ok: a meal stays on the plan when its recipe is deleted, and meals are deleted")
+# Deleting a recipe takes its meals off the plan (one in another week too), and leaves the rest
+other_week = c.post("/api/meals", json={"date": "2026-12-28", "slot": "breakfast",
+                                        "recipe_id": pancakes["id"]}).get_json()
+r = c.delete(f"/api/recipes/{pancakes['id']}")
+assert r.status_code == 200 and r.get_json()["meals_removed"] == 2, r.get_json()
+week = c.get("/api/meals?start=2026-12-13&end=2026-12-19").get_json()
+assert breakfast["id"] not in [m["id"] for m in week], week
+assert [m["title"] for m in week] == ["Tacos", "Salad"], week
+assert other_week["id"] not in [m["id"] for m in c.get("/api/meals?start=2026-12-27&end=2026-12-31").get_json()]
+assert c.delete(f"/api/recipes/{pancakes['id']}").status_code == 404
+tacos = next(m for m in week if m["title"] == "Tacos")
+assert c.delete(f"/api/meals/{tacos['id']}").status_code == 200
+assert c.delete(f"/api/meals/{tacos['id']}").status_code == 404
+print("3 ok: deleting a recipe takes its meals off the plan, and meals are deleted")
 
 # --- reading recipes from pages ----------------------------------------------------------------------------------
 LD_PAGE = """<!doctype html><html><head><title>Best Chili | Site</title>

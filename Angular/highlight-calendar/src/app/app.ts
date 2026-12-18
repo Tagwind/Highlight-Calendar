@@ -87,11 +87,12 @@ export class App {
     );
     // The backend sends this when the AI adds events to the review list (pending_events.REVIEW_ACTION)
     this.notifications.registerAction('open-review', () => this.reviewList()?.open());
-    // ...and this when a recipe is put on the recipe review list (pending_recipes.REVIEW_ACTION)
+    // ...and this when a recipe is put on the recipe review list (pending_recipes.REVIEW_ACTION): it opens that one
     const meals = inject(MealService);
-    this.notifications.registerAction('open-recipe-review', async () => {
+    this.notifications.registerAction('open-recipe-review', async (data) => {
+      const pendingId = (data as { pending_id?: unknown } | null)?.pending_id;
       await this.router.navigate(['/meals']);
-      meals.reviewRequested.set(true);
+      meals.reviewRequest.set({ pendingId: typeof pendingId === 'number' ? pendingId : null });
     });
     // Falls asleep and wakes by itself during the sleep window chosen in Settings
     inject(AutoSleepService).start();

@@ -147,12 +147,20 @@ export class Meals {
     // have been since they were last loaded, then every minute, as the calendar does, and when the screen is
     // looked at again after being hidden
     this.mealService.refresh();
-    // The review notification's click (app.ts) asks for the recipe box
+    // The review notification's click (app.ts): opens the recipe it names, once the review list has loaded (it may
+    // be newer than the copy here), or the recipe box when it has been checked meanwhile
     effect(() => {
-      if (!this.mealService.reviewRequested()) return;
-      this.mealService.reviewRequested.set(false);
-      this.section.set('all');
-      this.boxOpen.set(true);
+      const request = this.mealService.reviewRequest();
+      if (!request) return;
+      const found = this.pending().find((p) => p.id === request.pendingId);
+      if (!found && request.pendingId !== null && !this.mealService.pendingSettled()) return;
+      this.mealService.reviewRequest.set(null);
+      if (found) {
+        this.review(found);
+      } else {
+        this.section.set('all');
+        this.boxOpen.set(true);
+      }
     });
     const timer = setInterval(() => this.mealService.refresh(), REFRESH_MS);
     const onVisible = () => {

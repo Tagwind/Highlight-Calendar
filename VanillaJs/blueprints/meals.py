@@ -6,8 +6,9 @@ Meals API: the recipe box and the week's meal plan (the recipes and meals tables
     from a web page, copied text or a photo (POST /api/recipes/from-url, /from-text, /from-image; recipe_import.py),
     which only gives a draft: the app opens it in the recipe form, and saving it there is what adds it
     (POST /api/recipes).
-  * A meal is one thing planned for a day and a slot (breakfast, lunch, dinner, snack). It may point at a recipe and
-    keeps its own title, so deleting the recipe leaves it on the plan. A slot can hold several (a main and a side).
+  * A meal is one thing planned for a day and a slot (breakfast, lunch, dinner, snack). It may point at a recipe, and
+    keeps its own title. Deleting the recipe takes its meals off the plan too. A slot can hold several (a main and a
+    side).
 
 Hermes can hand over a recipe for someone to check, as the phone does: POST /api/recipes/from-image with the photo,
 then POST /api/pending-recipes with the draft and source "email" or "chat" (source_detail: who sent it). It then
@@ -268,13 +269,15 @@ def update_recipe(recipe_id):
 
 @meals_bp.route("/api/recipes/<int:recipe_id>", methods=["DELETE"])
 def delete_recipe(recipe_id):
-    """Deletes a recipe. Meals planned with it stay on the plan, by their title."""
+    """Deletes a recipe, and takes the meals planned with it off the plan. Answers {ok, meals_removed}."""
     db = get_db()
     try:
-        if db.execute("DELETE FROM recipes WHERE id=?", (recipe_id,)).rowcount == 0:
+        if _recipe_row(db, recipe_id) is None:
             return _error("Recipe not found", 404)
+        removed = db.execute("DELETE FROM meals WHERE recipe_id=?", (recipe_id,)).rowcount
+        db.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))
         db.commit()
-        return jsonify({"ok": True})
+        return jsonify({"ok": True, "meals_removed": removed})
     finally:
         db.close()
 

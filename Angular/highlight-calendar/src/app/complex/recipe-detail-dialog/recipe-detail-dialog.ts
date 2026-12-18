@@ -121,7 +121,7 @@ export class RecipeDetailDialog {
     if (!r || this.busy()) return;
     const sure = await this.confirm.ask({
       title: `Delete ${r.title}?`,
-      message: 'It is taken out of the recipe box. Meals already planned with it stay on the plan.',
+      message: 'It is taken out of the recipe box, and off the meal plan wherever it is planned.',
       confirmLabel: 'Delete',
       danger: true,
     });

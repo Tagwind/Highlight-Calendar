@@ -81,45 +81,52 @@
           </div>
         </div>
 
-        <div class="row">
+        <div class="row row--top">
           <span class="label">Details</span>
           <div class="control">
             <div class="pair">
-              <input
-                #servingsInput
-                type="text"
-                class="text"
-                autocomplete="off"
-                maxlength="60"
-                placeholder="Serves"
-                aria-label="Serves"
-                [value]="servings()"
-                (input)="servings.set(servingsInput.value)"
-              />
-              <input
-                #prepInput
-                type="text"
-                inputmode="numeric"
-                class="text"
-                autocomplete="off"
-                placeholder="Prep (min)"
-                aria-label="Prep time in minutes"
-                [value]="prep()"
-                [class.invalid]="timeError()"
-                (input)="prep.set(prepInput.value)"
-              />
-              <input
-                #cookInput
-                type="text"
-                inputmode="numeric"
-                class="text"
-                autocomplete="off"
-                placeholder="Cook (min)"
-                aria-label="Cook time in minutes"
-                [value]="cook()"
-                [class.invalid]="timeError()"
-                (input)="cook.set(cookInput.value)"
-              />
+              <!-- Each box keeps its name above it: a placeholder alone is gone once something is typed in -->
+              <label class="detail">
+                <span class="detail__label">Serves</span>
+                <input
+                  #servingsInput
+                  type="text"
+                  class="text"
+                  autocomplete="off"
+                  maxlength="60"
+                  placeholder="e.g. 4"
+                  [value]="servings()"
+                  (input)="servings.set(servingsInput.value)"
+                />
+              </label>
+              <label class="detail">
+                <span class="detail__label">Prep time (min)</span>
+                <input
+                  #prepInput
+                  type="text"
+                  inputmode="numeric"
+                  class="text"
+                  autocomplete="off"
+                  placeholder="e.g. 15"
+                  [value]="prep()"
+                  [class.invalid]="timeError()"
+                  (input)="prep.set(prepInput.value)"
+                />
+              </label>
+              <label class="detail">
+                <span class="detail__label">Cook time (min)</span>
+                <input
+                  #cookInput
+                  type="text"
+                  inputmode="numeric"
+                  class="text"
+                  autocomplete="off"
+                  placeholder="e.g. 45"
+                  [value]="cook()"
+                  [class.invalid]="timeError()"
+                  (input)="cook.set(cookInput.value)"
+                />
+              </label>
             </div>
             @if (timeError()) {
               <p class="error">Times are whole minutes, e.g. 45.</p>

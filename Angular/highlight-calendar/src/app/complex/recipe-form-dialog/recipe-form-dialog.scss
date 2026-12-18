@@ -31,6 +31,19 @@
   }
 }
 
+// Serves / prep / cook: a small name over each box
+.detail {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+
+  &__label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+}
+
 // Planning is optional: set apart from the recipe itself
 .plan {
   padding-top: 16px;
