@@ -10,7 +10,7 @@ tmp = tempfile.mkdtemp()
 # Set before app.py loads .env, which never overrides what is already set
 os.environ["CALENDAR_DB_PATH"] = os.path.join(tmp, "test.db")
 os.environ["FLASK_SECRET_KEY"] = "test"
-os.environ["SMTP_HOST"] = ""
+os.environ["HERMES_WEBHOOK_URL"] = ""
 from cryptography.fernet import Fernet  # noqa: E402
 os.environ.setdefault("TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
@@ -54,8 +54,9 @@ print("2 ok: changing one profile's copy leaves the others alone")
 
 # --- redeeming -------------------------------------------------------------------------------------------------
 sent = []
+real_is_configured, real_send_in_background = mailer.is_configured, mailer.send_in_background
 mailer.is_configured = lambda: True
-mailer.send_in_background = lambda to, subject, text, html=None, on_error=None: sent.append((to, subject, text))
+mailer.send_in_background = lambda to, text, on_error=None: sent.append((to, text))
 
 movie = board(emma)["rewards"][1]["id"]
 r = c.post(f"/api/rewards/{movie}/redeem")
@@ -72,8 +73,9 @@ assert r.get_json()["email"] == "mom@example.com, dad@example.com", r.get_json()
 
 r = c.post(f"/api/rewards/{emma_ice}/redeem")
 assert r.status_code == 200 and r.get_json() == {**r.get_json(), "stars": 5, "emailed": True}, r.get_json()
-assert sent and sent[0][0] == ["mom@example.com", "dad@example.com"] and "Emma" in sent[0][1], sent
-assert "Ice cream" in sent[0][1] and "Stars left: 5 stars" in sent[0][2], sent
+assert sent and sent[0][0] == ["mom@example.com", "dad@example.com"], sent
+assert sent[0][1].startswith("🎉 Reward redeemed: Emma cashed in 🍦 Ice cream!"), sent
+assert "Stars left: 5 stars" in sent[0][1], sent
 
 # Twice spends nothing more, and a redeemed reward can't be changed
 assert c.post(f"/api/rewards/{emma_ice}/redeem").status_code == 409
@@ -88,5 +90,57 @@ assert c.delete(f"/api/rewards/{emma_ice}").status_code == 200
 assert c.delete(f"/api/rewards/{emma_ice}").status_code == 404
 assert board(emma)["stars"] == 5
 print("4 ok: deleting a redeemed reward keeps the stars spent")
+
+# --- handing the email to Hermes -----------------------------------------------------------------------------
+import hashlib  # noqa: E402
+import hmac  # noqa: E402
+import json  # noqa: E402
+import threading  # noqa: E402
+from http.server import BaseHTTPRequestHandler, HTTPServer  # noqa: E402
+
+mailer.is_configured, mailer.send_in_background = real_is_configured, real_send_in_background
+received = []
+
+
+class FakeHermes(BaseHTTPRequestHandler):
+    """Checks the request the way Hermes' generic V2 webhook does: hex HMAC-SHA256 of "<timestamp>.<body>"."""
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        stamp = self.headers["X-Webhook-Timestamp"]
+        expected = hmac.new(b"s3cret", stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+        ok = self.path == "/webhooks/highlight-email" and hmac.compare_digest(
+            expected, self.headers["X-Webhook-Signature-V2"])
+        if ok:
+            received.append(json.loads(body))
+        self.send_response(200 if ok else 401)
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    def log_message(self, *args):
+        pass
+
+
+server = HTTPServer(("127.0.0.1", 0), FakeHermes)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{server.server_port}"
+
+r = c.post("/api/settings/rewards/test-email")
+assert r.status_code == 400 and "HERMES_WEBHOOK_URL" in r.get_json()["error"], r.get_json()
+assert c.get("/api/settings/rewards").get_json()["email_ready"] is False
+
+os.environ["HERMES_WEBHOOK_URL"] = f"{base}/webhooks/highlight-email"
+os.environ["HERMES_WEBHOOK_SECRET"] = "s3cret"
+assert c.get("/api/settings/rewards").get_json()["email_ready"] is True
+r = c.post("/api/settings/rewards/test-email")
+assert r.status_code == 200, r.get_json()
+assert [m["to"] for m in received] == ["mom@example.com", "dad@example.com"], received
+assert "test" in received[0]["message"], received
+
+os.environ["HERMES_WEBHOOK_SECRET"] = "wrong"
+r = c.post("/api/settings/rewards/test-email")
+assert r.status_code == 400 and "HERMES_WEBHOOK_SECRET" in r.get_json()["error"], r.get_json()
+server.shutdown()
+print("5 ok: email goes to Hermes' webhook, signed the way it checks, one request per address")
 
 print("ALL PASSED")

@@ -6,15 +6,14 @@ Rewards API: things a profile saves its stars up for, and redeeming them.
   * Stars come from star_ledger (tasks.py adds them). Redeeming a reward adds a negative row for its cost (with
     reward_id set), marks it redeemed, and from then on it can't be edited. Deleting a reward, redeemed or not,
     keeps the stars as they are.
-  * Redeeming sends an email to the addresses chosen in Settings (app_settings 'reward_email'), if the server has
-    SMTP set up (mailer.py). It is sent in the background; a failure shows in the notification center.
+  * Redeeming emails the addresses chosen in Settings (app_settings 'reward_email'), through Hermes (mailer.py), when
+    the app knows Hermes' email route. It is sent in the background; a failure shows in the notification center.
 
 Register with:
     from blueprints.rewards import rewards_bp
     app.register_blueprint(rewards_bp)
 """
 
-import html
 import re
 from datetime import datetime, timezone
 
@@ -111,7 +110,7 @@ def _reward_settings(db):
 
 @rewards_bp.route("/api/settings/rewards")
 def get_reward_settings():
-    """email: who is told when a reward is redeemed. email_ready: the server can send email (SMTP in .env)."""
+    """email: who is told when a reward is redeemed. email_ready: the app can hand email to Hermes (.env)."""
     db = get_db()
     try:
         return jsonify(_reward_settings(db))
@@ -152,8 +151,8 @@ def send_test_email():
     try:
         mailer.send_email(
             to,
-            "Highlight Calendar test email",
-            "This is a test from your Highlight Calendar. Reward emails will arrive like this one.",
+            "✅ Highlight Calendar test email\n\n"
+            "This is a test from your Highlight Calendar, sent by Hermes. Reward emails will arrive like this one.",
         )
     except mailer.MailError as exc:
         # Not a 5xx: the app reads 502-504 as "the server is down"
@@ -162,26 +161,18 @@ def send_test_email():
 
 
 def _redeemed_email(profile_name, reward, balance):
+    """The email's text. Hermes chooses the subject and sends plain text, so the first line says what this is."""
     emoji = f"{reward['emoji']} " if reward["emoji"] else ""
-    subject = f"🎉 {profile_name} redeemed {emoji}{reward['title']}"
     spent = f"{reward['stars']} star{'s' if reward['stars'] != 1 else ''}"
     left = f"{balance} star{'s' if balance != 1 else ''}"
-    text = (
-        f"{profile_name} just redeemed a reward on the Highlight Calendar!\n\n"
+    return (
+        f"🎉 Reward redeemed: {profile_name} cashed in {emoji}{reward['title']}!\n\n"
+        f"{profile_name} just redeemed a reward on the Highlight Calendar.\n\n"
         f"  {emoji}{reward['title']}\n"
         f"  Cost: {spent}\n"
         f"  Stars left: {left}\n\n"
         "Time to make it happen. 🌟\n"
     )
-    e = html.escape
-    page = f"""<div style="font-family:system-ui,sans-serif;max-width:480px;margin:auto;text-align:center">
-  <div style="font-size:56px;line-height:1.2">{e(reward['emoji'] or '🎁')}</div>
-  <h2 style="margin:8px 0">{e(profile_name)} redeemed a reward!</h2>
-  <p style="font-size:20px;font-weight:600;margin:8px 0">{e(reward['title'])}</p>
-  <p style="color:#666;margin:4px 0">Cost: ⭐ {e(spent)} &middot; Stars left: ⭐ {e(left)}</p>
-  <p style="margin-top:20px">Time to make it happen. 🌟</p>
-</div>"""
-    return subject, text, page
 
 
 def _report_failed_email(reward_title):
@@ -338,8 +329,8 @@ def redeem_reward(reward_id):
         to = read_reward_emails(db)
         emailed = bool(to) and mailer.is_configured()
         if emailed:
-            subject, text, page = _redeemed_email(row["profile_name"], row, left)
-            mailer.send_in_background(to, subject, text, page, on_error=_report_failed_email(row["title"]))
+            text = _redeemed_email(row["profile_name"], row, left)
+            mailer.send_in_background(to, text, on_error=_report_failed_email(row["title"]))
         return jsonify({"ok": True, "stars": left, "redeemed_at": redeemed_at, "emailed": emailed})
     finally:
         db.close()

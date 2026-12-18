@@ -1,29 +1,34 @@
 """
-Sends email from the app over SMTP, e.g. to tell the parents a reward was redeemed.
+Sends email from the app by handing it to Hermes, e.g. to tell the parents a reward was redeemed.
+
+Hermes already has the household's email account. A webhook route on Hermes with --deliver-only emails whatever it
+is sent, without running the model: this app POSTs {"to": address, "message": text}, signed with the route's
+secret, and Hermes sends `message` to `to` from its own address. Setup: docs/SETUP_NOTES.md, section 5.
 
 Settings (.env):
-    SMTP_HOST      the mail server, e.g. smtp.gmail.com. Email is off while this is empty.
-    SMTP_PORT      587 (STARTTLS, the default) or 465 (TLS from the start)
-    SMTP_USERNAME  the account to sign in as, e.g. the Hermes Gmail address
-    SMTP_PASSWORD  its password; for Gmail an app password (needs 2-step verification)
-    SMTP_FROM      optional: the From address. Defaults to SMTP_USERNAME.
+    HERMES_WEBHOOK_URL     the route, e.g. http://localhost:8644/webhooks/highlight-email (Flask on the same PC as
+                           Docker); on the Pi, the PC's address, e.g. http://192.168.1.20:8644/webhooks/highlight-email
+    HERMES_WEBHOOK_SECRET  the route's secret (hermes webhook subscribe --secret ...)
 
-Who receives reward emails is chosen in the app's Settings (app_settings 'reward_email'), not here.
+Hermes picks the subject itself ("Re: Hermes Agent", or the subject of that person's last email to Hermes) and sends
+plain text, so the message starts with a line that says what it is. Who receives reward emails is chosen in the
+app's Settings (app_settings 'reward_email').
 """
 
+import hashlib
+import hmac
+import json
 import logging
 import os
-import re
-import smtplib
-import ssl
 import threading
-from email.message import EmailMessage
-from email.utils import formataddr
+import time
+import uuid
+
+import requests
 
 logger = logging.getLogger(__name__)
 
-TIMEOUT_SECONDS = 20
-SENDER_NAME = "Highlight Calendar"
+TIMEOUT_SECONDS = 30
 
 
 class MailError(Exception):
@@ -31,70 +36,60 @@ class MailError(Exception):
 
 
 def _settings():
-    return {
-        "host": os.environ.get("SMTP_HOST", "").strip(),
-        "port": os.environ.get("SMTP_PORT", "").strip() or "587",
-        "username": os.environ.get("SMTP_USERNAME", "").strip(),
-        "password": os.environ.get("SMTP_PASSWORD", ""),
-        "sender": os.environ.get("SMTP_FROM", "").strip() or os.environ.get("SMTP_USERNAME", "").strip(),
-    }
+    return os.environ.get("HERMES_WEBHOOK_URL", "").strip(), os.environ.get("HERMES_WEBHOOK_SECRET", "").strip()
 
 
 def is_configured():
-    """The server has what it needs to send email."""
-    s = _settings()
-    return bool(s["host"] and s["sender"])
+    """The app knows where Hermes' email route is."""
+    url, secret = _settings()
+    return bool(url and secret)
 
 
-def _one_line(text):
-    """Header text on one line, so a title can't add headers of its own."""
-    return re.sub(r"\s+", " ", text).strip()
+def _signed_post(url, secret, payload):
+    """POSTs JSON with Hermes' generic V2 signature: hex HMAC-SHA256 of "<unix seconds>.<body>"."""
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    timestamp = str(int(time.time()))
+    signature = hmac.new(secret.encode("utf-8"), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return requests.post(
+        url,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Webhook-Timestamp": timestamp,
+            "X-Webhook-Signature-V2": signature,
+            # Hermes ignores a repeat of the same id, so a retry can't send twice
+            "X-Request-ID": uuid.uuid4().hex,
+        },
+        timeout=TIMEOUT_SECONDS,
+    )
 
 
-def send_email(to, subject, text, html=None):
-    """Sends one email now. `to` is a list of addresses. Raises MailError."""
-    s = _settings()
+def send_email(to, text):
+    """Has Hermes email `text` to each address in `to`, now. Raises MailError naming what went wrong."""
+    url, secret = _settings()
     if not is_configured():
-        raise MailError("Email isn't set up on the server (SMTP_HOST in .env)")
-    try:
-        port = int(s["port"])
-    except ValueError:
-        raise MailError("SMTP_PORT must be a number") from None
-
-    message = EmailMessage()
-    message["From"] = formataddr((SENDER_NAME, s["sender"]))
-    message["To"] = ", ".join(to)
-    message["Subject"] = _one_line(subject)
-    message.set_content(text)
-    if html:
-        message.add_alternative(html, subtype="html")
-
-    context = ssl.create_default_context()
-    try:
-        if port == 465:
-            server = smtplib.SMTP_SSL(s["host"], port, timeout=TIMEOUT_SECONDS, context=context)
-        else:
-            server = smtplib.SMTP(s["host"], port, timeout=TIMEOUT_SECONDS)
-        with server:
-            if port != 465:
-                server.starttls(context=context)
-            if s["username"]:
-                server.login(s["username"], s["password"])
-            server.send_message(message)
-    except smtplib.SMTPAuthenticationError:
-        raise MailError("The mail server refused the sign-in: check SMTP_USERNAME and SMTP_PASSWORD") from None
-    except (smtplib.SMTPException, OSError) as exc:
-        raise MailError(f"Could not send the email: {exc}") from None
+        raise MailError("Email isn't set up: HERMES_WEBHOOK_URL and HERMES_WEBHOOK_SECRET in the app's .env")
+    for address in to:
+        try:
+            answer = _signed_post(url, secret, {"to": address, "message": text})
+        except requests.RequestException:
+            raise MailError(f"Couldn't reach Hermes at {url}. Is it running, with webhooks on?") from None
+        if answer.status_code in (401, 403, 404):
+            # Hermes answers a bad signature with 404 too, so it never says which routes exist
+            raise MailError("Hermes refused the request: check HERMES_WEBHOOK_URL and HERMES_WEBHOOK_SECRET")
+        if answer.status_code >= 400:
+            # 502 is Hermes' email account refusing to send; the detail is only in Hermes' log
+            raise MailError(f"Hermes couldn't send the email to {address} ({answer.status_code}): see its log")
 
 
-def send_in_background(to, subject, text, html=None, on_error=None):
-    """Sends without making the request wait for the mail server. on_error(message) is called if it fails."""
+def send_in_background(to, text, on_error=None):
+    """Sends without making the request wait for Hermes. on_error(message) is called if it fails."""
 
     def run():
         try:
-            send_email(to, subject, text, html)
+            send_email(to, text)
         except MailError as exc:
-            logger.warning("Email %r not sent: %s", subject, exc)
+            logger.warning("Email not sent: %s", exc)
             if on_error:
                 try:
                     on_error(str(exc))

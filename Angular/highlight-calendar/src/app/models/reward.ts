@@ -33,7 +33,7 @@ export interface RedeemResult {
   /** The profile's stars after paying. */
   stars: number;
   redeemed_at: string;
-  /** An email is on its way to the addresses in Settings. */
+  /** Hermes has been asked to email the addresses in Settings. */
   emailed: boolean;
 }
 
@@ -41,6 +41,6 @@ export interface RedeemResult {
 export interface RewardSettings {
   /** Comma-separated addresses told when a reward is redeemed; '' for none. */
   email: string;
-  /** The server can send email (SMTP is set up in its .env). */
+  /** The server can send email (it knows Hermes' email webhook, see its .env). */
   email_ready: boolean;
 }

@@ -280,7 +280,7 @@
                   <p class="name-input__error">{{ error }}</p>
                 } @else if (rewardEmailReady() === false) {
                   <p class="setting-row__desc">
-                    The server can't send email yet: add the SMTP settings to its .env (see docs/SETUP_NOTES.md).
+                    Email isn't set up yet: the app sends it through Hermes, which needs a webhook route (see docs/SETUP_NOTES.md).
                   </p>
                 } @else if (testEmailStatus(); as status) {
                   <p class="setting-row__desc">{{ status }}</p>

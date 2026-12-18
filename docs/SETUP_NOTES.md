@@ -17,9 +17,8 @@ Keep this file up to date when a feature adds a setup step. Steps marked 🧙 co
 | SQLite database (`calendar.db`) | Same machine as Flask | Yes, created automatically |
 | Google Calendar sync | Google Cloud, through OAuth | Optional |
 | Ollama (AI that reads photos) | A PC with an NVIDIA GPU, in Docker | Optional, for "Scan event" |
-| Hermes Agent (AI assistant) | Same PC, in Docker | Optional, planned for email-to-event |
+| Hermes Agent (AI assistant) | Same PC, in Docker | Optional, for email-to-event and for sending reward emails |
 | Phone | Any phone on the home network | Optional, opens the companion app |
-| An email account to send from (SMTP) | Any provider, e.g. the Hermes Gmail account | Optional, for reward emails |
 
 ---
 
@@ -41,10 +40,8 @@ Python app in `VanillaJs/`.
 | `FLASK_DEBUG` | No | `1` turns on the debugger. **Development only, never on the Pi**: it runs any code it's sent. |
 | `OLLAMA_URL` | For Scan event | Where Ollama listens. Default `http://localhost:11434`. On the Pi: the PC's address, e.g. `http://192.168.1.20:11434`. |
 | `OLLAMA_VISION_MODEL` | No | Default `qwen3.5:9b`. Must be a model with vision. |
-| `SMTP_HOST` | For reward emails | The mail server to send through, e.g. `smtp.gmail.com`. Email is off while this is empty. |
-| `SMTP_PORT` | No | `587` (STARTTLS, the default) or `465` (TLS from the start). |
-| `SMTP_USERNAME` / `SMTP_PASSWORD` | For reward emails | The account to sign in as. For Gmail, an **app password** (needs 2-step verification), not the normal password. The Hermes Gmail account and its app password work. |
-| `SMTP_FROM` | No | The From address. Default: `SMTP_USERNAME`. |
+| `HERMES_WEBHOOK_URL` | For reward emails | Hermes' email route (section 5, "Sending email through Hermes"), e.g. `http://localhost:8644/webhooks/highlight-email`. On the Pi: the PC's address. |
+| `HERMES_WEBHOOK_SECRET` | For reward emails | The secret that route was made with. |
 
 3. Run it:
    - Development: `python app.py` (port 5000).
@@ -168,6 +165,65 @@ Goal: email (or Telegram) a flyer from anywhere, and the events land in the app'
   ```
   - 🧙 Wizard: offer this as an optional step.
 
+### Sending email through Hermes (reward emails)
+
+Working since 2026-12-17. The app never holds an email password: it hands each message to Hermes, and Hermes sends it from its own Gmail account (the same one it reads flyers from).
+
+**How it works**
+
+```
+Reward redeemed in the app
+  → Flask (blueprints/rewards.py) writes the message, then mailer.py sends it in the background:
+      POST http://<PC>:8644/webhooks/highlight-email   {"to": "<address>", "message": "<text>"}
+      signed: X-Webhook-Timestamp + X-Webhook-Signature-V2 = hex HMAC-SHA256(secret, "<timestamp>.<body>")
+      one request per address in Settings → Reward emails
+  → Hermes' webhook listener checks the signature, fills the route's template ({to}, {message})
+  → --deliver-only: no model runs; the message goes straight to Hermes' email platform
+  → Hermes logs in to smtp.gmail.com and sends it
+```
+
+- **Why it is instant:** the route is `deliver_only`, so Hermes never starts the model (no Ollama, no GPU, no cold load). It is a signature check and one SMTP send, about a second. It works even when the model is unloaded or busy.
+- **What stays local:** everything up to the send. Flask and Hermes talk over the home network (or `localhost` on the same PC), and no AI service, local or cloud, sees the message. The email itself has to leave the house: Hermes hands it to Gmail's servers, which deliver it to the recipient, like any email you send. Google sees the message, as it sees all mail from that account.
+- **Who it goes to:** whatever is saved in Settings → General → Reward emails (`app_settings.reward_email`). The route's `{to}` comes from the request, so changing the addresses needs no change in Hermes.
+- **What triggers it:** redeeming a reward (`POST /api/rewards/<id>/redeem`), and the Settings test button (`POST /api/settings/rewards/test-email`, which sends right away and shows the error). Any future feature that needs to email can call `mailer.send_email` / `mailer.send_in_background` the same way.
+- **When it fails:** redeeming still works (the stars are spent, the celebration shows) and a "Reward email not sent" notification appears in the notification center with the reason. Nothing retries.
+
+**Setup**
+
+These happen outside the app, so they need instructions (or a setup script), not the wizard:
+
+1. **Turn on Hermes' webhook listener.** In `C:\Users\tagwi\.hermes\.env` add `WEBHOOK_ENABLED=true` and `WEBHOOK_PORT=8644`, and in `config.yaml` add `platforms: {webhook: {enabled: true, extra: {port: 8644}}}`. The gateway reads either, but `hermes webhook subscribe` only reads `config.yaml` and otherwise refuses with "Webhook platform is not enabled".
+2. **Publish the port** in `hermes-stack/docker-compose.yml`, under the `hermes` service: `ports: ["8644:8644"]`. Then `docker compose up -d hermes`. Check: `curl -X POST http://localhost:8644/webhooks/x` answers 404 (the listener is up).
+3. **Make the route** (pick a long random secret, e.g. `python -c "import secrets; print(secrets.token_hex(32))"`):
+   ```
+   docker exec hermes hermes webhook subscribe highlight-email --deliver email --deliver-chat-id "{to}" --deliver-only --prompt "{message}" --secret <SECRET> --description "Highlight Calendar: emails the app sends"
+   ```
+   It is saved in `.hermes/webhook_subscriptions.json` and the running gateway picks it up within a few seconds, no restart. It should say "Mode: direct delivery (no agent, zero LLM cost)".
+4. **Tell the app** in `VanillaJs/.env`: `HERMES_WEBHOOK_URL=http://localhost:8644/webhooks/highlight-email` and `HERMES_WEBHOOK_SECRET=<SECRET>`. Restart Flask. On the Pi, use the PC's address instead of `localhost`.
+
+These happen in the app (🧙 wizard candidates):
+
+5. **Who gets emails:** Settings → General → Reward emails. Until step 4 is done, the setting says email isn't set up (`GET /api/settings/rewards` → `email_ready: false`).
+6. **Test:** "Send a test email" under the same setting. It should arrive within seconds.
+
+🧙 Wizard idea: an optional "Email" step that asks for the addresses and has the test button, skipped automatically when `email_ready` is false (with a link to these notes). Steps 1–4 could become wizard steps only if the app learned to store the URL and secret itself (in `app_settings`, not `.env`) and offered a "Test connection" button; the Hermes side would still need a one-time script.
+
+**Troubleshooting**
+
+| What you see | Why |
+|---|---|
+| Settings says email isn't set up | `HERMES_WEBHOOK_URL` or `HERMES_WEBHOOK_SECRET` is missing from `VanillaJs/.env`, or Flask wasn't restarted. |
+| "Couldn't reach Hermes" | The Hermes container is down, the port isn't published, or the PC is off / at another address. |
+| "Hermes refused the request" | Wrong URL or secret. Hermes answers a bad signature with 404, the same as a missing route, so the two look alike. Its log says `Invalid signature for route highlight-email` for a bad secret. |
+| "Hermes couldn't send the email" | Gmail refused it (bad address, or Hermes' app password changed). The reason is in `docker logs hermes` (`[Email] Send failed`). |
+| Nothing in `docker logs hermes` after a send | Normal: Hermes only logs warnings and errors, so a successful send leaves no line. |
+
+**Gotchas**
+- Hermes chooses the subject: "Re: Hermes Agent", or the subject of the last email that address sent Hermes (it lands in that thread). It sends plain text only. The app's message starts with a line saying what it is.
+- Anyone with the secret can make Hermes email any address, so keep it only in `VanillaJs/.env` and Hermes' `webhook_subscriptions.json`, and never expose port 8644 to the internet.
+- The PC (and Hermes) must be on for emails to go out. Once Flask moves to the Pi, the Pi has to reach the PC on port 8644.
+- To change the secret: `hermes webhook rm highlight-email`, make it again (step 3), update `VanillaJs/.env`, and restart Flask.
+
 ## 6. Settings inside the app (🧙 all wizard candidates)
 
 Settings → General:
@@ -176,7 +232,7 @@ Settings → General:
 - Weather: on/off, city, units.
 - Countdown cycling; the time the "today is the day" pop-up starts.
 - Completed tasks behavior; "Up for grabs" and "Honey do" list names.
-- Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Needs the `SMTP_*` settings in `.env` (section 1); without them the setting says so. A failed reward email shows in the notification center.
+- Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Sent through Hermes (section 5, "Sending email through Hermes"); until that is set up the setting says so. A failed reward email shows in the notification center.
 
 Settings → Profiles: the people in the household (name, color, icon), which calendars are theirs, and family/multi-person profiles.
 
@@ -203,7 +259,8 @@ Settings → Calendars: connect accounts (existing wizard), pick calendars, pull
 5. Assign calendars to people.
 6. Weather: city and units, or skip.
 7. Optional AI: Ollama address with a "Test connection" button, or skip.
-8. Done: show the phone address and a QR code for the companion app.
+8. Optional email: who gets reward emails, with "Send a test email" (only when Hermes email is set up, section 5), or skip.
+9. Done: show the phone address and a QR code for the companion app.
 
 **Build notes**
 - The `Wizard` / `WizardStep` components in `complex/wizards/` already exist.
