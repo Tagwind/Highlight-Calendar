@@ -62,6 +62,32 @@ export interface Recipe extends RecipeDraft {
 export interface RecipeInput extends RecipeDraft {
   title: string;
   source?: RecipeSource;
+  source_detail?: string | null;
+  /** The recipe waiting for review this is: taken off that list as it is added. */
+  pending_id?: number;
+}
+
+/** Why a recipe may be one already kept: the same web page, the same (or a very similar) name, the same ingredients. */
+export type DuplicateReason = 'url' | 'name' | 'ingredients';
+
+/** A recipe a new one may duplicate: in the recipe box, or another one waiting for review. */
+export interface RecipeDuplicate {
+  kind: 'recipe' | 'pending';
+  id: number;
+  title: string;
+  reason: DuplicateReason;
+}
+
+/** A recipe read from a page, text or photo (or sent by Hermes), waiting to be checked. Mirrors /api/pending-recipes. */
+export interface PendingRecipe {
+  id: number;
+  /** As read, with any changes made before the form was closed. */
+  recipe: RecipeDraft;
+  source: RecipeSource;
+  source_detail: string | null;
+  created_at: string;
+  updated_at: string;
+  duplicates: RecipeDuplicate[];
 }
 
 /** One thing planned for a day and slot. Mirrors /api/meals. */

@@ -73,6 +73,8 @@ describe('Meals recipe box sections', () => {
             weekStart: signal(weekRange(new Date()).start),
             meals: signal([]),
             recipes,
+            pending: signal([]),
+            reviewRequested: signal(false),
             loadingWeek: signal(false),
             refresh: () => refreshes++,
           },

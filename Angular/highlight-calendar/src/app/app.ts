@@ -10,6 +10,7 @@ import { TodayPopup } from './complex/today-popup/today-popup';
 import { ToastHost } from './complex/toast-host/toast-host';
 import { Icon } from './icon';
 import { AutoSleepService } from './services/auto-sleep.service';
+import { MealService } from './services/meal.service';
 import { NotificationService } from './services/notification.service';
 import { ThemeService } from './services/theme.service';
 import { ConfirmDialog } from './base-components';
@@ -86,6 +87,12 @@ export class App {
     );
     // The backend sends this when the AI adds events to the review list (pending_events.REVIEW_ACTION)
     this.notifications.registerAction('open-review', () => this.reviewList()?.open());
+    // ...and this when a recipe is put on the recipe review list (pending_recipes.REVIEW_ACTION)
+    const meals = inject(MealService);
+    this.notifications.registerAction('open-recipe-review', async () => {
+      await this.router.navigate(['/meals']);
+      meals.reviewRequested.set(true);
+    });
     // Falls asleep and wakes by itself during the sleep window chosen in Settings
     inject(AutoSleepService).start();
   }

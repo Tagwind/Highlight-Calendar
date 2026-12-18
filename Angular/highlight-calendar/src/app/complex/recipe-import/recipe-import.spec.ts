@@ -1,6 +1,6 @@
 import { Component, input, model, output, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Recipe, RecipeDraft, RecipeSource } from '../../models';
+import { PendingRecipe, Recipe, RecipeDraft, RecipeSource } from '../../models';
 import { ApiError, IconService, MealService } from '../../services';
 import { RecipeFormDialog } from '../recipe-form-dialog/recipe-form-dialog';
 import { RecipeImport } from './recipe-import';
@@ -11,6 +11,7 @@ class FakeRecipeForm {
   readonly open = model(false);
   readonly draft = input<RecipeDraft | null>(null);
   readonly source = input<RecipeSource>('manual');
+  readonly pending = input<PendingRecipe | null>(null);
   readonly saved = output<Recipe>();
 }
 
@@ -45,6 +46,8 @@ describe('RecipeImport', () => {
   let inside: Inside;
   let pageAnswer: () => Promise<RecipeDraft>;
   const calls: unknown[][] = [];
+  /** What was put on the review list: [title, source]. */
+  const kept: unknown[][] = [];
 
   const settle = async () => {
     await fixture.whenStable();
@@ -64,6 +67,7 @@ describe('RecipeImport', () => {
 
   beforeEach(async () => {
     calls.length = 0;
+    kept.length = 0;
     pageAnswer = async () => draft;
     await TestBed.configureTestingModule({
       imports: [RecipeImport],
@@ -80,6 +84,10 @@ describe('RecipeImport', () => {
             fromText: async (text: string, url: string | null) => {
               calls.push(['fromText', text, url]);
               return draft;
+            },
+            addPending: async (recipe: RecipeDraft, source: RecipeSource) => {
+              kept.push([recipe.title, source]);
+              return { id: 7, recipe, source, source_detail: null, created_at: '', updated_at: '', duplicates: [] };
             },
           },
         },
@@ -101,6 +109,9 @@ describe('RecipeImport', () => {
     expect(calls).toEqual([['fromUrl', 'https://example.com/bars']]);
     expect(inside.formOpen()).toBe(true);
     expect(inside.source()).toBe('url');
+    // On the review list before the form opens, so closing it doesn't lose it
+    expect(kept).toEqual([['Lemon bars', 'url']]);
+    expect((component as unknown as { pendingRecipe: () => PendingRecipe | null }).pendingRecipe()?.id).toBe(7);
   });
 
   it('opens shared text without an address ready to be read as the recipe', async () => {

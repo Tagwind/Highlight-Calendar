@@ -279,6 +279,7 @@ Settings → Calendars: connect accounts (existing wizard), pick calendars, pull
   2. `recipe-scrapers`, for sites it knows and for older-style recipe data.
   3. Ollama, given the page's main text.
 - If a site refuses the app (bot protection) or no recipe is found, the dialog offers **Paste the recipe's text** (copied from the page in the phone's browser, then read by Ollama) or **Scan a screenshot**.
+- A recipe read from a link, text or photo goes into **To review** as soon as it's read, then opens in the form. Save adds it to the recipe box; Discard deletes it; closing the form keeps it waiting (with any changes), to finish later on the kiosk (Meals → Recipes, under To review; a notification says recipes are waiting). The form warns when it may be a recipe you already have (same web page, same or similar name, or same ingredients).
 - The Paste buttons only appear on https or localhost, because browsers keep the clipboard from plain-http pages. Long-press → Paste in the box works everywhere.
 - **Share to the app** (Android, Chrome or Edge): install the app with the browser menu → **Add to Home screen / Install app**. **Highlight Calendar** then appears in the browser's Share menu, and sharing a recipe page opens it in "Recipe from link". Shared text without a link opens in "Paste the recipe".
   - This needs the app opened over **https**. On plain `http://highlight:5000`, Add to Home screen only makes a shortcut, and the app isn't added to the Share menu.

@@ -3,7 +3,25 @@
     <div class="body">
       <h2 class="heading">{{ editing() ? 'Change recipe' : imported() ? 'Check the recipe' : 'New recipe' }}</h2>
       @if (imported()) {
-        <p class="hint">Check what was read and fix anything that came out wrong before saving it.</p>
+        <p class="hint">
+          Check what was read and fix anything that came out wrong before saving it.
+          @if (pending()) {
+            Close it to finish later.
+          }
+        </p>
+      }
+      @if (duplicates().length) {
+        <div class="duplicates" role="note">
+          <p class="duplicates__title">You may already have this</p>
+          <ul class="duplicates__list">
+            @for (d of duplicates(); track d.kind + d.id) {
+              <li>
+                <strong>{{ d.title }}</strong>: {{ duplicateReasons[d.reason]
+                }}{{ d.kind === 'pending' ? ', also waiting for review' : '' }}
+              </li>
+            }
+          </ul>
+        </div>
       }
 
       @if (imageUrl(); as src) {
@@ -231,6 +249,11 @@
     </div>
 
     <div class="footer">
+      @if (pending() && !editing()) {
+        <button type="button" class="secondary secondary--danger" [disabled]="saving()" (click)="discard()">
+          Discard
+        </button>
+      }
       <button type="submit" class="save" [disabled]="saving()">
         {{ saving() ? 'Saving…' : editing() ? 'Save' : planDay() ? 'Save and plan' : 'Save recipe' }}
       </button>

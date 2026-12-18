@@ -12,6 +12,25 @@
   }
 }
 
+// A warning, not an error: it may well be a different recipe
+.duplicates {
+  padding: 10px 14px;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  background: color-mix(in srgb, #f5b301 16%, transparent);
+  border: 1px solid color-mix(in srgb, #f5b301 45%, transparent);
+  border-radius: var(--radius-md);
+
+  &__title {
+    margin: 0 0 4px;
+    font-weight: 700;
+  }
+  &__list {
+    margin: 0;
+    padding-left: 1.1em;
+  }
+}
+
 // Planning is optional: set apart from the recipe itself
 .plan {
   padding-top: 16px;

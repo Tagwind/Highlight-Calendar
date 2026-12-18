@@ -1,6 +1,6 @@
 import { Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { Dialog } from '../../base-components';
-import { Recipe, RecipeDraft, RecipeSource } from '../../models';
+import { PendingRecipe, Recipe, RecipeDraft, RecipeSource } from '../../models';
 import { ApiError, MealService, ToastService } from '../../services';
 import { RecipeFormDialog } from '../recipe-form-dialog/recipe-form-dialog';
 
@@ -26,6 +26,9 @@ const MIN_RECIPE_TEXT = 20;
  * What is read opens in the recipe form to be checked, and saving it there adds it: nothing is saved without that.
  * Made for the phone, where the camera and copied links are to hand.
  *   <hl-recipe-import #recipes />  <hl-tile (click)="recipes.scan()" … />  <hl-tile (click)="recipes.fromLink()" … />
+ *
+ * What is read is put on the review list straight away (MealService.addPending), so closing the form without saving
+ * leaves it there to finish later, here or on the big screen; the form also says if it may be a recipe already kept.
  *
  * When the server can't read a page (the site turns it away, or there's no recipe to be found) the link dialog
  * offers the other ways in: pasting the recipe's text, copied from the page in the phone's browser, or a
@@ -57,6 +60,8 @@ export class RecipeImport {
   protected readonly canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText;
 
   protected readonly draft = signal<RecipeDraft | null>(null);
+  /** What was read, on the review list (null if putting it there failed: then it is only the draft). */
+  protected readonly pendingRecipe = signal<PendingRecipe | null>(null);
   protected readonly source = signal<RecipeSource>('url');
   protected readonly formOpen = signal(false);
 
@@ -175,6 +180,14 @@ export class RecipeImport {
     try {
       const draft = await reader(request.signal);
       if (request.signal.aborted) return;
+      let pending: PendingRecipe | null = null;
+      try {
+        pending = await this.meals.addPending(draft, source);
+      } catch {
+        // Not kept for later (the failure is reported): it can still be checked and saved now
+      }
+      if (request.signal.aborted) return;
+      this.pendingRecipe.set(pending);
       this.draft.set(draft);
       this.source.set(source);
       this.stage.set('closed');

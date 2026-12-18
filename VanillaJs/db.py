@@ -741,6 +741,22 @@ def _v16_recipe_categories(db):
     )
 
 
+def _v17_pending_recipes(db):
+    """pending_recipes: recipes read from a web page, pasted text or a photo (or sent by Hermes), waiting for someone
+    to check them (blueprints/pending_recipes.py). draft is the recipe as recipe_import.clean_draft shapes it, as
+    JSON, changes made so far included."""
+    db.execute(
+        """CREATE TABLE pending_recipes (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               draft TEXT NOT NULL,                      -- JSON: the recipe as the form edits it
+               source TEXT NOT NULL,                     -- 'url' | 'photo' | 'email' | 'chat' | 'manual'
+               source_detail TEXT,                       -- e.g. who emailed it
+               created_at TEXT NOT NULL DEFAULT (datetime('now')),
+               updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+           )"""
+    )
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -769,6 +785,7 @@ MIGRATIONS = (
     (_v14_major_events, False),
     (_v15_meals, False),
     (_v16_recipe_categories, False),
+    (_v17_pending_recipes, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

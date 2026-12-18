@@ -5,11 +5,13 @@ import {
   MEAL_SLOT_LABELS,
   MEAL_SLOTS,
   MealSlot,
+  PendingRecipe,
   Recipe,
   RECIPE_CATEGORIES,
   RECIPE_CATEGORY_LABELS,
   RecipeCategory,
   RecipeDraft,
+  RecipeDuplicate,
   RecipeSource,
 } from '../../models';
 import { MealService, ToastService } from '../../services';
@@ -30,7 +32,12 @@ const minutes = (text: string) => (text.trim() ? (/^\d{1,5}$/.test(text.trim()) 
  * saved. A new recipe can be put on the meal plan as it is saved.
  *   new:      <hl-recipe-form-dialog [(open)]="open" />
  *   imported: <hl-recipe-form-dialog [(open)]="open" [draft]="draft" source="url" />
+ *   review:   <hl-recipe-form-dialog [(open)]="open" [pending]="pending" />
  *   edit:     <hl-recipe-form-dialog [(open)]="open" [recipe]="recipe" />
+ *
+ * A recipe waiting for review ([pending]) says which recipes it may duplicate, and can be discarded. Saving it adds
+ * it to the recipe box and takes it off the review list; closing the form leaves it there, with the changes made so
+ * far, to be finished later on any screen.
  */
 @Component({
   selector: 'hl-recipe-form-dialog',
@@ -46,6 +53,8 @@ export class RecipeFormDialog {
   readonly draft = input<RecipeDraft | null>(null);
   /** For a new recipe: where it came from. */
   readonly source = input<RecipeSource>('manual');
+  /** A recipe waiting for review, to check: in place of draft and source. */
+  readonly pending = input<PendingRecipe | null>(null);
 
   readonly saved = output<Recipe>();
 
@@ -82,7 +91,21 @@ export class RecipeFormDialog {
   protected readonly submitted = signal(false);
   protected readonly problem = signal<string | null>(null);
   protected readonly editing = computed(() => this.recipe() !== null);
-  protected readonly imported = computed(() => !this.editing() && this.source() !== 'manual');
+  protected readonly imported = computed(() => !this.editing() && (!!this.pending() || this.source() !== 'manual'));
+  /** Recipes this one may be: kept already, or waiting for review too. */
+  protected readonly duplicates = computed<RecipeDuplicate[]>(() =>
+    this.editing() ? [] : (this.pending()?.duplicates ?? []),
+  );
+  protected readonly duplicateReasons: Record<RecipeDuplicate['reason'], string> = {
+    url: 'the same web page',
+    name: 'the same name',
+    ingredients: 'the same ingredients',
+  };
+
+  /** How the form was last closed: saved or discarded; anything else (closed) keeps a pending recipe for later. */
+  private outcome: 'saved' | 'discarded' | null = null;
+  /** The recipe as the form was opened with it, to tell whether anything was changed before closing it. */
+  private opened = '';
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim());
   protected readonly timeError = computed(
     () => this.submitted() && (Number.isNaN(minutes(this.prep())) || Number.isNaN(minutes(this.cook()))),
@@ -93,13 +116,19 @@ export class RecipeFormDialog {
   });
 
   constructor() {
+    let wasOpen = false;
     effect(() => {
-      if (this.open()) untracked(() => this.reset());
+      const open = this.open();
+      untracked(() => {
+        if (open && !wasOpen) this.reset();
+        if (!open && wasOpen) this.onClosed();
+        wasOpen = open;
+      });
     });
   }
 
   private reset() {
-    const r: RecipeDraft | null = this.recipe() ?? this.draft();
+    const r: RecipeDraft | null = this.recipe() ?? this.pending()?.recipe ?? this.draft();
     this.title.set(r?.title ?? '');
     this.category.set(r?.category ?? null);
     this.servings.set(r?.servings ?? '');
@@ -116,6 +145,64 @@ export class RecipeFormDialog {
     this.submitted.set(false);
     this.saving.set(false);
     this.problem.set(null);
+    this.outcome = null;
+    this.opened = JSON.stringify(this.currentDraft());
+  }
+
+  /** The recipe as it stands in the form, kept as it is (nothing checked): for one closed before it is saved. */
+  private currentDraft(): RecipeDraft {
+    const whole = (text: string) => {
+      const m = minutes(text);
+      return m === null || Number.isNaN(m) ? null : m;
+    };
+    return {
+      title: this.title().trim() || null,
+      description: this.description().trim() || null,
+      ingredients: lines(this.ingredients()),
+      steps: lines(this.steps()),
+      category: this.category(),
+      servings: this.servings().trim() || null,
+      prep_minutes: whole(this.prep()),
+      cook_minutes: whole(this.cook()),
+      image_url: this.imageUrl(),
+      source_url: this.sourceUrl().trim() || null,
+      notes: this.notes().trim() || null,
+    };
+  }
+
+  /** Closed without saving or discarding: a recipe waiting for review stays waiting, with the changes made to it. */
+  private async onClosed() {
+    const pending = this.pending();
+    if (!pending || this.outcome) return;
+    const draft = this.currentDraft();
+    if (JSON.stringify(draft) !== this.opened) {
+      try {
+        await this.meals.updatePending(pending.id, draft);
+      } catch {
+        this.toast.show({
+          title: "Couldn't keep your changes",
+          description: 'The recipe as read is still waiting.',
+          kind: 'error',
+        });
+        return;
+      }
+    }
+    this.toast.show({ title: 'Saved for later', description: 'Find it under To review in the recipe box.' });
+  }
+
+  protected async discard() {
+    const pending = this.pending();
+    if (!pending || this.saving()) return;
+    this.saving.set(true);
+    try {
+      await this.meals.discardPending(pending.id);
+      this.outcome = 'discarded';
+      this.open.set(false);
+    } catch (err) {
+      this.problem.set(err instanceof Error ? err.message : "The recipe couldn't be discarded.");
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   /** The meal slot a recipe in this section is planned for: its own, or dinner (desserts, and none). */
@@ -174,9 +261,18 @@ export class RecipeFormDialog {
     this.saving.set(true);
     try {
       const existing = this.recipe();
+      const pending = this.pending();
       const recipe = existing
         ? await this.meals.updateRecipe(existing.id, input)
-        : await this.meals.addRecipe({ ...input, source: this.source() });
+        : pending
+          ? await this.meals.addRecipe({
+              ...input,
+              source: pending.source,
+              source_detail: pending.source_detail,
+              pending_id: pending.id,
+            })
+          : await this.meals.addRecipe({ ...input, source: this.source() });
+      this.outcome = 'saved';
       const day = this.planDay();
       if (!existing && day) {
         try {

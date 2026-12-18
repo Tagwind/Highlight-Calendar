@@ -65,8 +65,8 @@
       <div class="body">
         <h2 class="heading">Paste the recipe</h2>
         <p class="hint">
-          On the recipe's page, select the ingredients and the steps, copy them, and paste them here. Copying the
-          whole page works too.
+          On the recipe's page, select the ingredients and the steps, copy them, and paste them here. Copying the whole
+          page works too.
         </p>
         <textarea
           #textInput
@@ -92,4 +92,10 @@
   }
 </hl-dialog>
 
-<hl-recipe-form-dialog [(open)]="formOpen" [draft]="draft()" [source]="source()" (saved)="onSaved($event)" />
+<hl-recipe-form-dialog
+  [(open)]="formOpen"
+  [draft]="draft()"
+  [source]="source()"
+  [pending]="pendingRecipe()"
+  (saved)="onSaved($event)"
+/>

@@ -77,6 +77,20 @@
   }
 }
 
+// What waits for review: set apart above the sections
+.review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.count--review {
+  color: #8a5a00;
+  background: #ffe7a3;
+}
+
 .count {
   min-width: 1.5em;
   padding: 1px 6px;
@@ -345,8 +359,10 @@
     }
   }
 
+  // One column no wider than the drawer, so a long name is cut short (…) rather than widening the row
   &__list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     margin: 0;
     padding: 0;
@@ -355,6 +371,7 @@
 
   &__group {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
 
@@ -429,5 +446,9 @@
   &__meta {
     font-size: 0.8125rem;
     color: var(--text-secondary);
+
+    &--warn {
+      color: #8a5a00;
+    }
   }
 }

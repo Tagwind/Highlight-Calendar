@@ -9,8 +9,9 @@ Meals API: the recipe box and the week's meal plan (the recipes and meals tables
   * A meal is one thing planned for a day and a slot (breakfast, lunch, dinner, snack). It may point at a recipe and
     keeps its own title, so deleting the recipe leaves it on the plan. A slot can hold several (a main and a side).
 
-Hermes can add a recipe the same way the app does: POST /api/recipes/from-image with the photo, then POST
-/api/recipes with the draft and source "email" or "chat" (source_detail: who sent it).
+Hermes can hand over a recipe for someone to check, as the phone does: POST /api/recipes/from-image with the photo,
+then POST /api/pending-recipes with the draft and source "email" or "chat" (source_detail: who sent it). It then
+waits in the recipe box's review list (blueprints/pending_recipes.py) until it is saved or discarded.
 
 Register with:
     from blueprints.meals import meals_bp
@@ -25,6 +26,7 @@ from flask import Blueprint, jsonify, request
 from ai_event_pipeline import AiError
 from api_utils import json_object
 from blueprints.events_ai import _BadRequest, _image_from
+from blueprints.pending_recipes import take_pending
 from db import _json_list, get_db
 from recipe_import import (
     MAX_LINE, MAX_LINES, MAX_MINUTES, MAX_SERVINGS, MAX_TEXT, MAX_TITLE, MAX_URL, RECIPE_CATEGORIES,
@@ -214,7 +216,8 @@ def get_recipe(recipe_id):
 @meals_bp.route("/api/recipes", methods=["POST"])
 def create_recipe():
     """Body: the recipe's fields (title required), plus source (manual, url, photo, email, chat; default manual) and
-    source_detail (e.g. who emailed it)."""
+    source_detail (e.g. who emailed it). pending_id: the recipe waiting for review this is (pending_recipes), taken
+    off that list in the same step; 404, and nothing added, when it was already saved or discarded elsewhere."""
     data = json_object()
     try:
         values = _recipe_values(data, partial=False)
@@ -223,10 +226,15 @@ def create_recipe():
             raise _Bad(f"source must be one of {', '.join(RECIPE_SOURCES)}")
         values["source"] = source
         values["source_detail"] = _optional_text(data, "source_detail", MAX_SOURCE_DETAIL, "source_detail")
+        pending_id = data.get("pending_id")
+        if pending_id is not None and (isinstance(pending_id, bool) or not isinstance(pending_id, int)):
+            raise _Bad("pending_id must be the id of a recipe waiting for review")
     except _Bad as exc:
         return _error(str(exc))
     db = get_db()
     try:
+        if pending_id is not None and not take_pending(db, pending_id):
+            return _error("That recipe was already saved or discarded", 404)
         columns = ", ".join(values)
         marks = ", ".join("?" for _ in values)
         recipe_id = db.execute(f"INSERT INTO recipes ({columns}) VALUES ({marks})", tuple(values.values())).lastrowid

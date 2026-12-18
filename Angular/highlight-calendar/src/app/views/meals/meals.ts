@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { Drawer, FabAction, FloatingActionButton } from '../../base-components';
 import { MealFormDialog } from '../../complex/meal-form-dialog/meal-form-dialog';
 import { formatMinutes, RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-detail-dialog';
@@ -9,6 +9,7 @@ import {
   MEAL_SLOT_LABELS,
   MEAL_SLOTS,
   MealSlot,
+  PendingRecipe,
   Recipe,
   RECIPE_CATEGORIES,
   RECIPE_CATEGORY_LABELS,
@@ -26,7 +27,8 @@ type BoxSection = RecipeCategory | 'none' | 'all';
 /**
  * The week's meals as a grid: a column a day (Sunday first), a row a slot. Tapping an empty cell plans a meal
  * there; tapping a meal changes it. The + button adds a meal or a recipe, and Recipes opens the recipe box, in
- * sections (breakfast, lunch, dinner, snacks, dessert, and the recipes in none).
+ * sections (breakfast, lunch, dinner, snacks, dessert, and the recipes in none), under the recipes waiting for review
+ * (read on the phone, or sent by Hermes), which open in the recipe form to be checked.
  * Reading recipes from links and photos is on the phone (the companion app), where they are easier to come by.
  */
 @Component({
@@ -43,6 +45,7 @@ export class Meals {
   protected readonly slotLabels = MEAL_SLOT_LABELS;
   protected readonly weekStart = this.mealService.weekStart;
   protected readonly recipes = this.mealService.recipes;
+  protected readonly pending = this.mealService.pending;
   protected readonly loading = this.mealService.loadingWeek;
 
   protected readonly fabActions: FabAction[] = [
@@ -135,6 +138,7 @@ export class Meals {
   });
   protected readonly recipeFormOpen = signal(false);
   protected readonly editingRecipe = signal<Recipe | null>(null);
+  protected readonly reviewing = signal<PendingRecipe | null>(null);
   protected readonly detailOpen = signal(false);
   protected readonly shownRecipe = signal<Recipe | null>(null);
 
@@ -143,6 +147,13 @@ export class Meals {
     // have been since they were last loaded, then every minute, as the calendar does, and when the screen is
     // looked at again after being hidden
     this.mealService.refresh();
+    // The review notification's click (app.ts) asks for the recipe box
+    effect(() => {
+      if (!this.mealService.reviewRequested()) return;
+      this.mealService.reviewRequested.set(false);
+      this.section.set('all');
+      this.boxOpen.set(true);
+    });
     const timer = setInterval(() => this.mealService.refresh(), REFRESH_MS);
     const onVisible = () => {
       if (document.visibilityState === 'visible') this.mealService.refresh();
@@ -195,12 +206,35 @@ export class Meals {
 
   protected newRecipe() {
     this.editingRecipe.set(null);
+    this.reviewing.set(null);
     this.recipeFormOpen.set(true);
   }
 
   protected editRecipe(recipe: Recipe) {
     this.editingRecipe.set(recipe);
+    this.reviewing.set(null);
     this.recipeFormOpen.set(true);
+  }
+
+  /** Opens a recipe waiting for review in the recipe form, to save or discard (or close, to leave it waiting). */
+  protected review(pending: PendingRecipe) {
+    this.editingRecipe.set(null);
+    this.reviewing.set(pending);
+    this.recipeFormOpen.set(true);
+  }
+
+  private readonly sourceNames: Partial<Record<string, string>> = {
+    url: 'From a link',
+    photo: 'From a photo',
+    email: 'Emailed',
+    chat: 'From Hermes',
+  };
+
+  /** Where a recipe waiting for review came from, and whether it may be one already kept. */
+  protected pendingMeta(p: PendingRecipe): string {
+    let origin = this.sourceNames[p.source] ?? 'Added';
+    if (p.source_detail) origin += ` by ${p.source_detail}`;
+    return p.duplicates.length ? `${origin} · May be a duplicate` : origin;
   }
 
   protected showRecipe(recipe: Recipe | number) {

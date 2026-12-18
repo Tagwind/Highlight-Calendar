@@ -1,8 +1,8 @@
 import { computed, inject, Injectable, linkedSignal, resource, ResourceRef, signal } from '@angular/core';
-import { Meal, MealInput, Recipe, RecipeDraft, RecipeInput } from '../models';
+import { Meal, MealInput, PendingRecipe, Recipe, RecipeDraft, RecipeInput, RecipeSource } from '../models';
 import { toISO, weekRange } from '../utils/date-utils';
 import { shrinkImage } from '../utils/image';
-import { ApiClient } from './api-client';
+import { ApiClient, ApiError } from './api-client';
 
 /** Sorts meals the way the server lists them: by day, then slot, then when they were added. */
 const SLOT_ORDER = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 } as const;
@@ -27,6 +27,9 @@ function lastLoaded<T>(res: ResourceRef<T[]>) {
  * The recipe box and the meal plan. `weekStart` (a Sunday) picks the week of meals loaded; the meals screen moves
  * it. Recipes are read from a web page, copied text or a photo as drafts (fromUrl, fromText, fromPhoto), which
  * the recipe form saves. refresh() loads both again, for what was added on another screen (e.g. from the phone).
+ *
+ * What is read is put on the review list first (addPending), so it isn't lost when the form is closed before it is
+ * saved: it waits there, changes and all, to be finished on any screen (the meals screen's recipe box lists them).
  */
 @Injectable({ providedIn: 'root' })
 export class MealService {
@@ -50,8 +53,17 @@ export class MealService {
     defaultValue: [],
   });
 
+  private readonly pendingRes = resource({
+    loader: ({ abortSignal }) => this.api.get<PendingRecipe[]>('/api/pending-recipes', { signal: abortSignal }),
+    defaultValue: [],
+  });
+
   /** The meals planned for the week starting on weekStart. */
   readonly meals = lastLoaded(this.mealsRes);
+  /** Recipes waiting to be checked, the newest first. */
+  readonly pending = lastLoaded(this.pendingRes);
+  /** Asks the meals screen to open the recipe box (the review notification's click). It sets this back. */
+  readonly reviewRequested = signal(false);
   /** Every recipe, by name. */
   readonly recipes = lastLoaded(this.recipesRes);
   /** A week's meals are being loaded for the first time (not refreshed): the grid can show it's waiting. */
@@ -61,6 +73,7 @@ export class MealService {
   refresh() {
     this.mealsRes.reload();
     this.recipesRes.reload();
+    this.pendingRes.reload();
   }
 
   // --- meals ---
@@ -85,9 +98,11 @@ export class MealService {
 
   // --- recipes ---
 
+  /** Adds a recipe to the box. With pending_id, it is the recipe waiting for review, which leaves that list. */
   async addRecipe(input: RecipeInput): Promise<Recipe> {
     const recipe = await this.api.send<Recipe>('POST', '/api/recipes', input);
     this.recipes.set([...this.recipes(), recipe].sort(byTitle));
+    if (input.pending_id !== undefined) this.dropPending(input.pending_id);
     return recipe;
   }
 
@@ -104,9 +119,44 @@ export class MealService {
     this.meals.set(this.meals().map((m) => (m.recipe_id === id ? { ...m, recipe_id: null } : m)));
   }
 
+  // --- waiting for review ---
+
+  /** Puts what was read on the review list, and gives it back with the recipes it may duplicate. */
+  async addPending(recipe: RecipeDraft, source: RecipeSource): Promise<PendingRecipe> {
+    const pending = await this.api.send<PendingRecipe>('POST', '/api/pending-recipes', { recipe, source });
+    this.pending.set([pending, ...this.pending().filter((p) => p.id !== pending.id)]);
+    return pending;
+  }
+
+  /** Keeps the changes made to one before its form was closed. */
+  async updatePending(id: number, recipe: RecipeDraft): Promise<PendingRecipe> {
+    const pending = await this.api.send<PendingRecipe>('PATCH', `/api/pending-recipes/${id}`, { recipe });
+    this.pending.set(this.pending().map((p) => (p.id === id ? pending : p)));
+    return pending;
+  }
+
+  /** Discards one. Already gone (checked on another screen) counts as done. */
+  async discardPending(id: number): Promise<void> {
+    try {
+      await this.api.send('DELETE', `/api/pending-recipes/${id}`);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) throw err;
+    }
+    this.dropPending(id);
+  }
+
+  private dropPending(id: number) {
+    this.pending.set(this.pending().filter((p) => p.id !== id));
+  }
+
   /** Reads the recipe on a web page. Nothing is saved: the draft goes to the recipe form. */
   async fromUrl(url: string, signal?: AbortSignal): Promise<RecipeDraft> {
-    const { recipe } = await this.api.send<{ recipe: RecipeDraft }>('POST', '/api/recipes/from-url', { url }, { signal });
+    const { recipe } = await this.api.send<{ recipe: RecipeDraft }>(
+      'POST',
+      '/api/recipes/from-url',
+      { url },
+      { signal },
+    );
     return recipe;
   }
 
