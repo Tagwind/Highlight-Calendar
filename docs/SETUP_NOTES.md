@@ -27,7 +27,7 @@ Keep this file up to date when a feature adds a setup step. Steps marked 🧙 co
 
 Python app in `VanillaJs/`.
 
-1. Create a virtual environment and install `requirements.txt`.
+1. Create a virtual environment and install `requirements.txt`. Install it again after updating the app, since new features can add packages (e.g. `recipe-scrapers` for reading recipe links). Without that package, recipe links still work, but more of them go to Ollama.
 2. Create `VanillaJs/.env` (never commit it). Settings it reads:
 
 | Setting | Required | What it is |
@@ -273,8 +273,16 @@ Settings → Calendars: connect accounts (existing wizard), pick calendars, pull
 ## 8. Phone (companion app)
 
 - Open the app's address on the phone (the Pi, e.g. `http://highlight:5000` or `http://192.168.1.144:5000`). Phone-sized screens open the companion app automatically.
-- Recipes: **Scan recipe** reads a photo with Ollama (section 4). **Recipe from link** needs no AI for most recipe sites (they include recipe data); pages without it fall back to Ollama. The Paste button only appears on https or localhost (browsers keep the clipboard from plain-http pages); long-press → Paste in the box works everywhere.
-- ❓ Later: "Add to Home Screen" (a web app manifest and icon) so it opens like an app. With a manifest `share_target`, a recipe page could be shared straight from the phone's browser into "Recipe from link".
+- Recipes: **Scan recipe** reads a photo with Ollama (section 4).
+- **Recipe from link** tries these in order:
+  1. The recipe data most recipe sites include in the page. This needs no AI.
+  2. `recipe-scrapers`, for sites it knows and for older-style recipe data.
+  3. Ollama, given the page's main text.
+- If a site refuses the app (bot protection) or no recipe is found, the dialog offers **Paste the recipe's text** (copied from the page in the phone's browser, then read by Ollama) or **Scan a screenshot**.
+- The Paste buttons only appear on https or localhost, because browsers keep the clipboard from plain-http pages. Long-press → Paste in the box works everywhere.
+- **Share to the app** (Android, Chrome or Edge): install the app with the browser menu → **Add to Home screen / Install app**. **Highlight Calendar** then appears in the browser's Share menu, and sharing a recipe page opens it in "Recipe from link". Shared text without a link opens in "Paste the recipe".
+  - This needs the app opened over **https**. On plain `http://highlight:5000`, Add to Home screen only makes a shortcut, and the app isn't added to the Share menu.
+  - iPhones don't support sharing into web apps. Copy the link instead.
 
 ---
 

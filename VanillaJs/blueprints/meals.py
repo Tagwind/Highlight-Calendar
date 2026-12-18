@@ -2,8 +2,9 @@
 Meals API: the recipe box and the week's meal plan (the recipes and meals tables, db.py _v15_meals).
 
   * A recipe has a title, ingredients and steps (lists of lines) and a few optional details. It is typed in, or read
-    from a web page or a photo (POST /api/recipes/from-url, /from-image; recipe_import.py), which only gives a draft:
-    the app opens it in the recipe form, and saving it there is what adds it (POST /api/recipes).
+    from a web page, copied text or a photo (POST /api/recipes/from-url, /from-text, /from-image; recipe_import.py),
+    which only gives a draft: the app opens it in the recipe form, and saving it there is what adds it
+    (POST /api/recipes).
   * A meal is one thing planned for a day and a slot (breakfast, lunch, dinner, snack). It may point at a recipe and
     keeps its own title, so deleting the recipe leaves it on the plan. A slot can hold several (a main and a side).
 
@@ -25,7 +26,8 @@ from api_utils import json_object
 from blueprints.events_ai import _BadRequest, _image_from
 from db import _json_list, get_db
 from recipe_import import (
-    MAX_LINE, MAX_LINES, MAX_MINUTES, MAX_SERVINGS, MAX_TEXT, MAX_TITLE, MAX_URL, recipe_from_image, recipe_from_url,
+    MAX_LINE, MAX_LINES, MAX_MINUTES, MAX_SERVINGS, MAX_TEXT, MAX_TITLE, MAX_URL, recipe_from_image, recipe_from_text,
+    recipe_from_url,
 )
 
 meals_bp = Blueprint("meals", __name__)
@@ -263,6 +265,17 @@ def recipe_draft_from_url():
     data = json_object()
     try:
         return jsonify({"recipe": recipe_from_url(data.get("url"))})
+    except AiError as exc:
+        return _ai_error(exc)
+
+
+@meals_bp.route("/api/recipes/from-text", methods=["POST"])
+def recipe_draft_from_text():
+    """Body: {text, url?}. The AI reads the recipe in text copied from a page the app couldn't open (`url`, kept as
+    the recipe's source). Answers {recipe: draft} (nothing is saved). 422 when no recipe was found."""
+    data = json_object()
+    try:
+        return jsonify({"recipe": recipe_from_text(data.get("text"), data.get("url"))})
     except AiError as exc:
         return _ai_error(exc)
 

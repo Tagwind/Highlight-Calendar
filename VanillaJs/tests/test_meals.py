@@ -139,10 +139,12 @@ def ollama_answers(recipe):
 
 
 pages = {}
+sent_headers = []
 
 
 def fake_get(url, **kwargs):
     assert kwargs.get("allow_redirects") is False, "redirects must be followed by hand"
+    sent_headers.append(kwargs.get("headers") or {})
     status, headers, text = pages[url]
     return FakeResponse(status, headers=headers, text=text)
 
@@ -165,7 +167,13 @@ pages["http://93.184.216.34/moved"] = (301, {"Location": "/chili"}, "")
 assert c.post("/api/recipes/from-url", json={"url": "http://93.184.216.34/moved"}).status_code == 200
 pages["http://93.184.216.34/blocked"] = (403, HTML, "")
 r = c.post("/api/recipes/from-url", json={"url": "http://93.184.216.34/blocked"})
-assert r.status_code == 422 and "photo" in r.get_json()["error"], r.get_json()
+assert r.status_code == 422 and "wouldn't let" in r.get_json()["error"], r.get_json()
+# Cloudflare's "checking your browser" page is a refusal too, whatever its status
+pages["http://93.184.216.34/challenge"] = (503, {**HTML, "cf-mitigated": "challenge"}, "<html>Just a moment</html>")
+r = c.post("/api/recipes/from-url", json={"url": "http://93.184.216.34/challenge"})
+assert r.status_code == 422 and "wouldn't let" in r.get_json()["error"], r.get_json()
+# Asked for as the app (bot checks challenge a request pretending to be a browser), never anonymously
+assert all("HighlightCalendar" in h["User-Agent"] and h.get("Accept-Language") for h in sent_headers), sent_headers[-1]
 pages["http://93.184.216.34/file.pdf"] = (200, {"Content-Type": "application/pdf"}, "%PDF")
 assert c.post("/api/recipes/from-url", json={"url": "http://93.184.216.34/file.pdf"}).status_code == 400
 assert not ollama_calls
@@ -192,6 +200,57 @@ ollama_answers({"title": "", "description": None, "servings": None, "prep_minute
 r = c.post("/api/recipes/from-url", json={"url": "http://93.184.216.34/soup"})
 assert r.status_code == 422 and "No recipe" in r.get_json()["error"], r.get_json()
 print("6 ok: a page without recipe data is read by the AI, and one with no recipe says so")
+
+# Recipe data as microdata (no JSON-LD): recipe-scrapers reads it, with no AI
+MICRODATA = """<html><head><title>Flapjacks</title></head><body>
+<div itemscope itemtype="https://schema.org/Recipe">
+  <h1 itemprop="name">Oat flapjacks</h1>
+  <meta itemprop="prepTime" content="PT10M"><meta itemprop="cookTime" content="PT25M">
+  <span itemprop="recipeYield">12 squares</span>
+  <ul><li itemprop="recipeIngredient">250 g oats</li><li itemprop="recipeIngredient">125 g butter</li></ul>
+  <ol itemprop="recipeInstructions"><li>Melt the butter.</li><li>Stir in the oats and bake.</li></ol>
+</div></body></html>"""
+pages["http://93.184.216.34/flapjacks"] = (200, HTML, MICRODATA)
+calls_before = len(ollama_calls)
+r = c.post("/api/recipes/from-url", json={"url": "http://93.184.216.34/flapjacks"})
+assert r.status_code == 200, r.get_json()
+flapjacks = r.get_json()["recipe"]
+assert flapjacks["title"] == "Oat flapjacks" and flapjacks["ingredients"] == ["250 g oats", "125 g butter"], flapjacks
+assert flapjacks["steps"] and flapjacks["prep_minutes"] == 10 and flapjacks["cook_minutes"] == 25, flapjacks
+assert len(ollama_calls) == calls_before, "microdata needs no AI"
+
+# The AI is given the page's main part, without menus, sidebars and comments
+BLOG = ("<html><head><title>Stew</title></head><body class='comments-open'><header>Site menu</header>"
+        "<aside>Popular: brownies</aside><main><article><header><h1>Winter stew</h1></header>"
+        "<p>" + "A long story about winter. " * 20 + "</p><ul><li>2 carrots</li><li>500 g beef</li></ul>"
+        "<div id='comments'><ol class='comment-list'><li>Loved it! Added chilli.</li></ol></div>"
+        "</article></main><footer>Copyright</footer></body></html>")
+pages["http://93.184.216.34/stew"] = (200, HTML, BLOG)
+ollama_answers({"title": "Winter stew", "description": None, "servings": None, "prep_minutes": None,
+                "cook_minutes": None, "ingredients": ["2 carrots", "500 g beef"], "steps": ["Stew."], "notes": None})
+assert c.post("/api/recipes/from-url", json={"url": "http://93.184.216.34/stew"}).status_code == 200
+prompt = ollama_calls[-1]["messages"][0]["content"]
+assert "Winter stew" in prompt and "2 carrots" in prompt, prompt
+for left_out in ("Site menu", "brownies", "Added chilli", "Copyright"):
+    assert left_out not in prompt, left_out
+print("6b ok: microdata is read without the AI, and the AI gets only the page's main part")
+
+# Text copied from a page the app couldn't open
+ollama_answers({"title": "Lemon bars", "description": None, "servings": None, "prep_minutes": None,
+                "cook_minutes": None, "ingredients": ["3 lemons"], "steps": ["Bake."], "notes": None})
+r = c.post("/api/recipes/from-text", json={"text": "Lemon bars\n3 lemons\nBake.", "url": "https://example.com/bars"})
+assert r.status_code == 200, r.get_json()
+assert r.get_json()["recipe"]["source_url"] == "https://example.com/bars", r.get_json()
+assert "3 lemons" in ollama_calls[-1]["messages"][0]["content"]
+r = c.post("/api/recipes/from-text", json={"text": "Lemon bars", "url": "javascript:alert(1)"})
+assert r.status_code == 200 and r.get_json()["recipe"]["source_url"] is None, r.get_json()
+for bad in ({}, {"text": "   "}, {"text": 42}):
+    assert c.post("/api/recipes/from-text", json=bad).status_code == 400, bad
+ollama_answers({"title": "", "description": None, "servings": None, "prep_minutes": None, "cook_minutes": None,
+                "ingredients": [], "steps": [], "notes": None})
+r = c.post("/api/recipes/from-text", json={"text": "Our trip to the beach"})
+assert r.status_code == 422 and "No recipe" in r.get_json()["error"], r.get_json()
+print("6c ok: pasted text is read by the AI, keeping where it came from")
 
 # --- reading recipes from photos ---------------------------------------------------------------------------------
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64

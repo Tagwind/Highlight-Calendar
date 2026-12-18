@@ -54,3 +54,23 @@
     font-size: 0.9375rem;
   }
 }
+
+.fallbacks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  .secondary {
+    padding: 12px 16px;
+  }
+}
+
+.recipe-text {
+  min-height: 180px;
+}
+
+.paste {
+  align-self: flex-start;
+  padding: 10px 16px;
+  font-size: 0.9375rem;
+}

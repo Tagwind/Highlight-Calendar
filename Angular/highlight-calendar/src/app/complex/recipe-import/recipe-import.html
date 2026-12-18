@@ -5,12 +5,19 @@
   @if (stage() === 'reading') {
     <div class="reading" role="status">
       <span class="spinner" aria-hidden="true"></span>
-      @if (reading() === 'photo') {
-        <p>Reading the recipe in your photo…</p>
-        <p class="hint">This can take up to half a minute the first time.</p>
-      } @else {
-        <p>Reading the recipe on that page…</p>
-        <p class="hint">Pages without recipe data take a little longer.</p>
+      @switch (reading()) {
+        @case ('photo') {
+          <p>Reading the recipe in your photo…</p>
+          <p class="hint">This can take up to half a minute the first time.</p>
+        }
+        @case ('page') {
+          <p>Reading the recipe on that page…</p>
+          <p class="hint">Pages without recipe data take a little longer.</p>
+        }
+        @case ('text') {
+          <p>Reading the recipe you pasted…</p>
+          <p class="hint">This can take up to half a minute the first time.</p>
+        }
       }
       <button type="button" class="secondary" (click)="setOpen(false)">Cancel</button>
     </div>
@@ -31,13 +38,49 @@
             placeholder="https://…"
             aria-label="Web address of the recipe"
             [value]="url()"
-            [class.invalid]="submitted() && !!problem()"
+            [class.invalid]="submitted() && !!problem() && !pageFailed()"
             (input)="url.set(urlInput.value)"
           />
           @if (canPaste) {
-            <button type="button" class="secondary" (click)="paste()">Paste</button>
+            <button type="button" class="secondary" (click)="paste('url')">Paste</button>
           }
         </div>
+        @if (problem(); as message) {
+          <p class="problem" role="alert">{{ message }}</p>
+        }
+        @if (pageFailed()) {
+          <div class="fallbacks">
+            <p class="hint">You can still add it from the page in your browser:</p>
+            <button type="button" class="secondary" (click)="pasteText()">Paste the recipe's text</button>
+            <button type="button" class="secondary" (click)="scanScreenshot()">Scan a screenshot</button>
+          </div>
+        }
+      </div>
+      <div class="footer">
+        <button type="submit" class="save">{{ pageFailed() ? 'Try again' : 'Read recipe' }}</button>
+      </div>
+    </form>
+  } @else if (stage() === 'text') {
+    <form class="form" novalidate (submit)="readText($event)">
+      <div class="body">
+        <h2 class="heading">Paste the recipe</h2>
+        <p class="hint">
+          On the recipe's page, select the ingredients and the steps, copy them, and paste them here. Copying the
+          whole page works too.
+        </p>
+        <textarea
+          #textInput
+          class="text recipe-text"
+          rows="8"
+          aria-label="The recipe's text"
+          placeholder="Ingredients…&#10;Steps…"
+          [value]="text()"
+          [class.invalid]="submitted() && !!problem()"
+          (input)="text.set(textInput.value)"
+        ></textarea>
+        @if (canPaste) {
+          <button type="button" class="secondary paste" (click)="paste('text')">Paste</button>
+        }
         @if (problem(); as message) {
           <p class="problem" role="alert">{{ message }}</p>
         }

@@ -13,7 +13,8 @@ const byTitle = (a: Recipe, b: Recipe) =>
 
 /**
  * The recipe box and the meal plan. `weekStart` (a Sunday) picks the week of meals loaded; the meals screen moves
- * it. Recipes are read from a web page or a photo as drafts (fromUrl, fromPhoto), which the recipe form saves.
+ * it. Recipes are read from a web page, copied text or a photo as drafts (fromUrl, fromText, fromPhoto), which
+ * the recipe form saves.
  */
 @Injectable({ providedIn: 'root' })
 export class MealService {
@@ -83,6 +84,20 @@ export class MealService {
   /** Reads the recipe on a web page. Nothing is saved: the draft goes to the recipe form. */
   async fromUrl(url: string, signal?: AbortSignal): Promise<RecipeDraft> {
     const { recipe } = await this.api.send<{ recipe: RecipeDraft }>('POST', '/api/recipes/from-url', { url }, { signal });
+    return recipe;
+  }
+
+  /**
+   * Has the AI read the recipe in text copied from a page (one the server couldn't open, or anything else). `url`
+   * is the page it came from, kept as the recipe's source.
+   */
+  async fromText(text: string, url: string | null, signal?: AbortSignal): Promise<RecipeDraft> {
+    const { recipe } = await this.api.send<{ recipe: RecipeDraft }>(
+      'POST',
+      '/api/recipes/from-text',
+      { text, url },
+      { signal },
+    );
     return recipe;
   }
 

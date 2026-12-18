@@ -2,10 +2,15 @@
 Reads a recipe from a web page or a photo, as a draft for the recipe form. Nothing is saved here: the app opens the
 draft in the recipe form, where it is checked and saved through POST /api/recipes.
 
-A web page is read in two ways, the first that works:
+A web page is fetched here (so the address checks below apply), then read in three ways, the first that works:
   1. The recipe data most recipe sites put in the page for search engines (schema.org Recipe, as JSON-LD). Exact,
-     and needs no AI.
-  2. Otherwise the page's text goes to the AI (ask_ollama in ai_event_pipeline.py), which picks the recipe out.
+     and needs no AI. Read here first: it keeps a recipe's sections ("For the sauce:") as the library doesn't.
+  2. recipe-scrapers, for the rest: parsers written for hundreds of recipe sites, and the same recipe data put in
+     as microdata (itemprop="recipeIngredient") rather than JSON-LD, as older sites and plugins do.
+  3. The AI (ask_ollama in ai_event_pipeline.py), given the page's main text: its <main> or <article>, without
+     menus, sidebars and comments.
+When a site won't let the app in (bot protection) or there is no recipe to be found, the phone offers the other
+ways in: the recipe's text, copied from the page and pasted (recipe_from_text), or a screenshot (recipe_from_image).
 A photo (a recipe card, a cookbook page, a screenshot) always goes to the AI.
 
 Only public web pages are fetched: an address on the home network (the router, the Pi, ...) is refused, since the
@@ -32,14 +37,32 @@ from ai_event_pipeline import AiError, ask_ollama
 
 logger = logging.getLogger(__name__)
 
+try:
+    from recipe_scrapers import scrape_html
+except ImportError:  # not installed yet (pip install -r requirements.txt): the other ways of reading still work
+    scrape_html = None
+    logger.warning("recipe-scrapers isn't installed: recipe links are read from their JSON-LD or by the AI only")
+
 FETCH_TIMEOUT_SECONDS = 15
 MAX_REDIRECTS = 5
 # Recipe pages are big (ads, comments). The recipe data sits well inside this; past it the page is cut off.
 MAX_PAGE_BYTES = 5 * 1024 * 1024
 # The page text given to the AI: the recipe is in there, and with the prompt and answer it fits the 8k context
 MAX_AI_TEXT = 12_000
-# Some sites turn away requests that don't look like a browser's
-USER_AGENT = "Mozilla/5.0 (compatible; HighlightCalendar/1.0; recipe import)"
+# How the app asks for a page. Honestly, as an app and not a browser: bot protection (Cloudflare) sees through a
+# request that claims to be Chrome without being it, and challenges it, where an app that says what it is gets the
+# page (tried on 20 recipe sites, Dec 2026: claiming to be Chrome lost three sites and won none; sending no name at
+# all lost more). Sites that still refuse are left to the phone: pasting the recipe's text, or a screenshot.
+REQUEST_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; HighlightCalendar/1.0; recipe import)",
+    "Accept": "text/html,application/xhtml+xml",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+# The main part of a page (its <main> or <article>) is given to the AI instead of the whole page when it holds at
+# least this much text
+MIN_MAIN_TEXT = 500
+# Pasted text: more than any recipe, less than a whole book
+MAX_PASTED_TEXT = 100_000
 
 MAX_TITLE = 200
 MAX_TEXT = 2000
@@ -174,7 +197,7 @@ def fetch_page(url):
         try:
             response = requests.get(
                 url, timeout=FETCH_TIMEOUT_SECONDS, allow_redirects=False, stream=True,
-                headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
+                headers=REQUEST_HEADERS,
             )
         except requests.Timeout:
             raise RecipeImportError("The site took too long to answer. Try again later.", 422)
@@ -185,9 +208,9 @@ def fetch_page(url):
             if response.is_redirect:
                 url = urljoin(url, response.headers.get("Location", ""))
                 continue
-            if response.status_code in (401, 403, 429):
-                raise RecipeImportError("The site wouldn't share that page with the app. Try a photo or a "
-                                        "screenshot of the recipe instead.", 422)
+            # A bot check: refused outright, or a "checking your browser" page in place of the recipe
+            if response.status_code in (401, 403, 429) or response.headers.get("cf-mitigated") == "challenge":
+                raise RecipeImportError("The site wouldn't let the app read that page.", 422)
             if response.status_code == 404:
                 raise RecipeImportError("That page doesn't exist. Check the address.", 400)
             if not response.ok:
@@ -213,10 +236,18 @@ def fetch_page(url):
 # ---------------------------------------------------------------------------------------------------------------
 
 class _PageReader(HTMLParser):
-    """Collects a page's JSON-LD blocks, its share image, and its visible text."""
+    """Collects a page's JSON-LD blocks, its share image, and its visible text, both all of it and that of its main
+    part (<main>, <article>), leaving out menus, sidebars and comments."""
 
-    _SKIP = {"script", "style", "noscript", "svg", "template", "iframe"}
+    _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track",
+             "wbr"}
+    # Never text worth reading: code, pictures, menus, sidebars
+    _SKIP = {"script", "style", "noscript", "svg", "template", "iframe", "nav", "aside"}
+    _MAIN = {"main", "article"}
     _BLOCK = {"p", "div", "li", "br", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "ul", "ol"}
+    # The comments under a post: id="comments", class="comment-list", ... (but not <body class="comments-open">)
+    _COMMENTS = re.compile(r"\bcomments?\b", re.IGNORECASE)
+    _NEVER_COMMENTS = {"html", "body", "main", "article"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -224,10 +255,27 @@ class _PageReader(HTMLParser):
         self.image = None
         self.title = None
         self._text = []
+        self._main = []
+        self._open = []  # (tag, skipped, main) of each element we are inside
         self._skipping = 0
+        self._in_main = 0
         self._in_ld = False
         self._in_title = False
         self._buffer = []
+
+    def _skipped(self, tag, attrs):
+        if tag in self._SKIP:
+            return True
+        # The site's own header and footer, but not an article's (which may hold the recipe's name)
+        if tag in ("header", "footer") and not self._in_main:
+            return True
+        names = f"{attrs.get('id') or ''} {attrs.get('class') or ''}"
+        return tag not in self._NEVER_COMMENTS and bool(self._COMMENTS.search(names))
+
+    def _newline(self):
+        self._text.append("\n")
+        if self._in_main:
+            self._main.append("\n")
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -238,10 +286,15 @@ class _PageReader(HTMLParser):
             self.image = self.image or attrs.get("content")
         if tag == "title" and not self._skipping and self.title is None:  # not an <svg>'s own <title>
             self._in_title = True
-        if tag in self._SKIP:
-            self._skipping += 1
-        elif tag in self._BLOCK:
-            self._text.append("\n")
+        if tag in self._BLOCK:
+            self._newline()
+        if tag in self._VOID:
+            return
+        skipped = self._skipped(tag, attrs)
+        main = tag in self._MAIN or (attrs.get("role") or "").lower() == "main"
+        self._open.append((tag, skipped, main))
+        self._skipping += skipped
+        self._in_main += main
 
     def handle_endtag(self, tag):
         if tag == "script" and self._in_ld:
@@ -249,10 +302,16 @@ class _PageReader(HTMLParser):
             self.json_ld.append("".join(self._buffer))
         if tag == "title":
             self._in_title = False
-        if tag in self._SKIP and self._skipping:
-            self._skipping -= 1
-        elif tag in self._BLOCK:
-            self._text.append("\n")
+        if tag in self._BLOCK:
+            self._newline()
+        # Close it, and whatever was left open inside it. A closing tag with nothing to close is ignored.
+        if any(open_tag == tag for open_tag, _, _ in self._open):
+            while self._open:
+                open_tag, skipped, main = self._open.pop()
+                self._skipping -= skipped
+                self._in_main -= main
+                if open_tag == tag:
+                    break
 
     def handle_data(self, data):
         if self._in_ld:
@@ -261,10 +320,21 @@ class _PageReader(HTMLParser):
             self.title = (self.title or "") + data
         elif not self._skipping:
             self._text.append(data)
+            if self._in_main:
+                self._main.append(data)
+
+    @staticmethod
+    def _tidy(parts):
+        lines = (" ".join(line.split()) for line in "".join(parts).splitlines())
+        return "\n".join(line for line in lines if line)
 
     def visible_text(self):
-        lines = (" ".join(line.split()) for line in "".join(self._text).splitlines())
-        return "\n".join(line for line in lines if line)
+        return self._tidy(self._text)
+
+    def main_text(self):
+        """The text of the page's main part, or of the whole page when it has none worth the name."""
+        main = self._tidy(self._main)
+        return main if len(main) >= MIN_MAIN_TEXT else self.visible_text()
 
 
 def _is_recipe(node):
@@ -365,6 +435,41 @@ def recipe_from_json_ld(blocks):
     return None
 
 
+def _scraped(scraper, field):
+    """One field from recipe-scrapers, or None when the page hasn't it (each field raises in its own way)."""
+    try:
+        return getattr(scraper, field)()
+    except Exception:
+        return None
+
+
+def recipe_from_scraper(html, url):
+    """A draft read by recipe-scrapers, or None when it finds no recipe (or isn't installed)."""
+    if scrape_html is None:
+        return None
+    try:
+        scraper = scrape_html(html, org_url=url, supported_only=False)
+    except Exception as exc:  # no recipe data on a site it has no parser for, or a page it can't make sense of
+        logger.info("recipe-scrapers couldn't read %s: %s", url, exc)
+        return None
+    image = _scraped(scraper, "image")
+    draft = clean_draft({
+        "title": _scraped(scraper, "title"),
+        "description": _scraped(scraper, "description"),
+        "ingredients": _scraped(scraper, "ingredients"),
+        "steps": _scraped(scraper, "instructions_list"),
+        "servings": _scraped(scraper, "yields"),
+        "prep_minutes": _scraped(scraper, "prep_time"),
+        "cook_minutes": _scraped(scraper, "cook_time"),
+        "image_url": urljoin(url, image) if isinstance(image, str) and image else None,
+    })
+    if draft["prep_minutes"] is None and draft["cook_minutes"] is None:
+        draft["cook_minutes"] = _minutes(_scraped(scraper, "total_time"))
+    if not draft["title"] or not (draft["ingredients"] or draft["steps"]):
+        return None
+    return draft
+
+
 def _from_ai(prompt, image_bytes=None, *, what):
     draft = clean_draft(ask_ollama(prompt, RECIPE_SCHEMA, image_bytes, what=what))
     if not draft["title"] or not (draft["ingredients"] or draft["steps"]):
@@ -373,17 +478,17 @@ def _from_ai(prompt, image_bytes=None, *, what):
 
 
 def recipe_from_html(html, url):
-    """A draft from a page's HTML: its recipe data if it has some, else what the AI makes of its text. None when
-    there is no recipe in it."""
+    """A draft from a page's HTML: its recipe data if it has some, else what the AI makes of its main text. None
+    when there is no recipe in it."""
     reader = _PageReader()
     try:
         reader.feed(html)
         reader.close()
     except Exception:  # a page broken enough to trip the parser: use what was read so far
         logger.info("Couldn't parse all of %s", url, exc_info=True)
-    draft = recipe_from_json_ld(reader.json_ld)
+    draft = recipe_from_json_ld(reader.json_ld) or recipe_from_scraper(html, url)
     if draft is None:
-        text = reader.visible_text()
+        text = reader.main_text()
         if len(text) < 80:
             return None
         title = _text(reader.title, MAX_TITLE) or ""
@@ -405,6 +510,24 @@ def recipe_from_url(url):
     draft = recipe_from_html(html, final_url)
     if draft is None:
         raise RecipeImportError("No recipe was found on that page.", 422)
+    return draft
+
+
+def recipe_from_text(text, url=None):
+    """A draft read by the AI from a recipe's text, copied from a page the app couldn't open (or from anywhere).
+    `url` is the page it came from, if known. Raises RecipeImportError (or AiError) for anything the user should see."""
+    if not isinstance(text, str) or not text.strip():
+        raise RecipeImportError("Paste the recipe's text", 400)
+    text = text.strip()[:MAX_PASTED_TEXT]
+    prompt = (
+        "Below is text someone copied from a recipe: maybe the whole page, with other things around the recipe. "
+        "Find the recipe in it and give it back.\n"
+        f"{_RECIPE_RULES}\n\n--- TEXT ---\n{text[:MAX_AI_TEXT]}"
+    )
+    draft = _from_ai(prompt, what="the text")
+    if draft is None:
+        raise RecipeImportError("No recipe was found in that text. Copy the ingredients and the steps too.", 422)
+    draft["source_url"] = _http_url(url)
     return draft
 
 

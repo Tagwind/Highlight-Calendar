@@ -4,18 +4,32 @@ import { Recipe, RecipeDraft, RecipeSource } from '../../models';
 import { ApiError, MealService, ToastService } from '../../services';
 import { RecipeFormDialog } from '../recipe-form-dialog/recipe-form-dialog';
 
-type Stage = 'closed' | 'link' | 'reading';
+type Stage = 'closed' | 'link' | 'text' | 'reading';
+
+/** What another app shared with this one (the web app manifest's share_target): any of the three may be missing. */
+export interface SharedContent {
+  title?: string | null;
+  text?: string | null;
+  url?: string | null;
+}
 
 /** The first web address in some text: a share from another app often comes as "Title https://…". */
 function findUrl(text: string): string | null {
   return text.match(/https?:\/\/[^\s<>"']+/i)?.[0] ?? null;
 }
 
+/** Shorter than this, pasted text can't hold a recipe's ingredients and steps. */
+const MIN_RECIPE_TEXT = 20;
+
 /**
- * Adds a recipe from a photo (a recipe card, a cookbook page, a screenshot) or a web page. What is read opens in
- * the recipe form to be checked, and saving it there adds it: nothing is saved without that. Made for the phone,
- * where the camera and copied links are to hand.
+ * Adds a recipe from a photo (a recipe card, a cookbook page, a screenshot), a web page, or text copied from one.
+ * What is read opens in the recipe form to be checked, and saving it there adds it: nothing is saved without that.
+ * Made for the phone, where the camera and copied links are to hand.
  *   <hl-recipe-import #recipes />  <hl-tile (click)="recipes.scan()" … />  <hl-tile (click)="recipes.fromLink()" … />
+ *
+ * When the server can't read a page (the site turns it away, or there's no recipe to be found) the link dialog
+ * offers the other ways in: pasting the recipe's text, copied from the page in the phone's browser, or a
+ * screenshot of it.
  */
 @Component({
   selector: 'hl-recipe-import',
@@ -32,10 +46,13 @@ export class RecipeImport {
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('file');
 
   protected readonly stage = signal<Stage>('closed');
-  protected readonly reading = signal<'photo' | 'page'>('photo');
+  protected readonly reading = signal<'photo' | 'page' | 'text'>('photo');
   protected readonly url = signal('');
+  protected readonly text = signal('');
   protected readonly problem = signal<string | null>(null);
   protected readonly submitted = signal(false);
+  /** The server couldn't read the page: offer pasting its text or a screenshot instead. */
+  protected readonly pageFailed = signal(false);
   /** The clipboard can be read here (only on https or localhost). */
   protected readonly canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText;
 
@@ -55,15 +72,48 @@ export class RecipeImport {
   /** Asks for the web address of a recipe. */
   fromLink() {
     this.url.set('');
-    this.problem.set(null);
-    this.submitted.set(false);
+    this.text.set('');
+    this.reset();
     this.stage.set('link');
   }
 
-  protected async paste() {
+  /**
+   * Reads what another app shared: a page's address is read straight away (falling back as a pasted link does);
+   * text without one opens ready to be read as the recipe's text.
+   */
+  fromShare(shared: SharedContent) {
+    const text = (shared.text ?? '').trim();
+    const url = findUrl(shared.url ?? '') ?? findUrl(text);
+    this.reset();
+    if (url) {
+      this.url.set(url);
+      this.text.set('');
+      void this.readPage(url);
+    } else if (text) {
+      const title = (shared.title ?? '').trim();
+      this.url.set('');
+      this.text.set(title && !text.startsWith(title) ? `${title}\n${text}` : text);
+      this.stage.set('text');
+    }
+  }
+
+  /** From the link dialog, after the page couldn't be read: the recipe's text, copied from the page, instead. */
+  protected pasteText() {
+    this.reset();
+    this.stage.set('text');
+  }
+
+  /** From the link dialog, after the page couldn't be read: a screenshot of the recipe instead. */
+  protected scanScreenshot() {
+    this.stage.set('closed');
+    this.scan();
+  }
+
+  protected async paste(into: 'url' | 'text') {
     try {
-      const text = await navigator.clipboard.readText();
-      this.url.set(findUrl(text) ?? text.trim());
+      const copied = await navigator.clipboard.readText();
+      if (into === 'url') this.url.set(findUrl(copied) ?? copied.trim());
+      else this.text.set(copied.trim());
       this.problem.set(null);
     } catch {
       this.problem.set("Couldn't read what you copied. Press and hold in the box and choose Paste.");
@@ -75,10 +125,23 @@ export class RecipeImport {
     this.submitted.set(true);
     const url = findUrl(this.url());
     if (!url) {
+      this.pageFailed.set(false);
       this.problem.set('Paste the web address of the recipe, starting with https://');
       return;
     }
-    await this.read('page', (signal) => this.meals.fromUrl(url, signal), 'url');
+    await this.readPage(url);
+  }
+
+  protected async readText(event: Event) {
+    event.preventDefault();
+    this.submitted.set(true);
+    const text = this.text().trim();
+    if (text.length < MIN_RECIPE_TEXT) {
+      this.problem.set('Paste the recipe: its ingredients and its steps.');
+      return;
+    }
+    const url = findUrl(this.url());
+    await this.read('text', (signal) => this.meals.fromText(text, url, signal), url ? 'url' : 'manual');
   }
 
   protected async onPicked(input: HTMLInputElement) {
@@ -87,9 +150,19 @@ export class RecipeImport {
     await this.read('photo', (signal) => this.meals.fromPhoto(photo, signal), 'photo');
   }
 
-  /** Reads a recipe, then opens it in the form. On failure a link goes back to its box, with the reason. */
+  private readPage(url: string) {
+    return this.read('page', (signal) => this.meals.fromUrl(url, signal), 'url');
+  }
+
+  private reset() {
+    this.problem.set(null);
+    this.submitted.set(false);
+    this.pageFailed.set(false);
+  }
+
+  /** Reads a recipe, then opens it in the form. On failure a link or text goes back to its box, with the reason. */
   private async read(
-    what: 'photo' | 'page',
+    what: 'photo' | 'page' | 'text',
     reader: (signal: AbortSignal) => Promise<RecipeDraft>,
     source: RecipeSource,
   ) {
@@ -97,6 +170,7 @@ export class RecipeImport {
     const request = (this.request = new AbortController());
     this.reading.set(what);
     this.problem.set(null);
+    this.pageFailed.set(false);
     this.stage.set('reading');
     try {
       const draft = await reader(request.signal);
@@ -109,14 +183,16 @@ export class RecipeImport {
       if (request.signal.aborted) return;
       const reported = err instanceof ApiError && err.reported;
       const message = err instanceof Error ? err.message : undefined;
-      if (what === 'page') {
-        // Back to the link, so it can be fixed or tried again
-        this.stage.set('link');
-        this.problem.set(reported ? null : (message ?? "Couldn't read that page."));
-      } else {
+      if (what === 'photo') {
         this.stage.set('closed');
         if (!reported) this.toasts.show({ title: "Couldn't read the recipe", description: message, kind: 'error' });
+        return;
       }
+      // Back to the box, so it can be fixed or tried again
+      this.stage.set(what === 'page' ? 'link' : 'text');
+      this.problem.set(reported ? null : (message ?? "Couldn't read the recipe."));
+      // 422: the page was reached but not read (turned away, or no recipe found), which the other ways may get round
+      this.pageFailed.set(what === 'page' && err instanceof ApiError && err.status === 422);
     } finally {
       if (this.request === request) this.request = null;
     }
