@@ -59,8 +59,17 @@
   flex: 1;
   min-height: 0;
   // Room under the last item for the floating add button
-  padding: 4px 14px 96px;
+  padding: 0 14px 96px;
   overflow-y: auto;
+}
+
+// Holds the add box at the top of the card while the items scroll under it
+.add-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px 0 6px;
+  background: var(--tone-card);
 }
 
 // A dashed box: a button until tapped, then the box to type in
@@ -73,7 +82,6 @@
   width: 100%;
   min-height: 52px;
   padding: 0 16px;
-  margin-bottom: 6px;
   font-weight: 700;
   color: var(--tone-text);
   cursor: pointer;
@@ -240,7 +248,10 @@
     font-size: 1.1rem;
   }
   .body {
-    padding: 2px 10px 10px;
+    padding: 0 10px 10px;
+  }
+  .add-bar {
+    padding-top: 2px;
   }
   .add {
     min-height: 44px;

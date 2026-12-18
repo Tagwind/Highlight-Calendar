@@ -1,0 +1,1 @@
+import{Sn as uc,in as lc,mn as rI,yn as tE}from"./main-JUYKXEAA.js";var l=class t{static ɵfac=function(e){return new(e||t)};static ɵcmp=tE({type:t,selectors:[[`hl-meals`]],decls:2,vars:0,template:function(e,i){e&1&&(lc(0,`p`),rI(1,`meals works!`),uc())},encapsulation:2})};export{l as Meals};

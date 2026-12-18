@@ -22,28 +22,30 @@
 </header>
 
 <div class="body">
-  @if (adding()) {
-    <form class="add add--typing" (submit)="submit($event, addInput)">
-      <span class="add__plus" aria-hidden="true">+</span>
-      <input
-        #addInput
-        type="text"
-        class="add__input"
-        autocomplete="off"
-        maxlength="200"
-        enterkeyhint="done"
-        placeholder="Add item"
-        [attr.aria-label]="'Add an item to ' + list().name"
-        (keydown)="onAddKey($event, addInput)"
-        (blur)="onAddBlur(addInput)"
-      />
-    </form>
-  } @else {
-    <button type="button" class="add" (click)="adding.set(true)">
-      <span class="add__plus" aria-hidden="true">+</span>
-      Add item
-    </button>
-  }
+  <div class="add-bar">
+    @if (adding()) {
+      <form class="add add--typing" (submit)="submit($event, addInput)">
+        <span class="add__plus" aria-hidden="true">+</span>
+        <input
+          #addInput
+          type="text"
+          class="add__input"
+          autocomplete="off"
+          maxlength="200"
+          enterkeyhint="done"
+          placeholder="Add item"
+          [attr.aria-label]="'Add an item to ' + list().name"
+          (keydown)="onAddKey($event, addInput)"
+          (blur)="onAddBlur(addInput)"
+        />
+      </form>
+    } @else {
+      <button type="button" class="add" (click)="adding.set(true)">
+        <span class="add__plus" aria-hidden="true">+</span>
+        Add item
+      </button>
+    }
+  </div>
 
   @if (!open().length && (compact() || !done().length)) {
     <p class="empty">Nothing on this list yet.</p>
