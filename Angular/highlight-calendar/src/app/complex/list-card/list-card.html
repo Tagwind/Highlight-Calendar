@@ -1,15 +1,17 @@
 <header class="header">
   <h2 class="name">{{ list().name }}</h2>
   <span class="count" [attr.aria-label]="open().length + ' items left'">{{ open().length }}</span>
-  <button
-    type="button"
-    class="delete"
-    [attr.aria-label]="(list().standard ? 'Clear ' : 'Delete ') + list().name"
-    [title]="list().standard ? 'Clear list' : 'Delete list'"
-    (click)="delete.emit()"
-  >
-    <hl-icon name="trash" [size]="20" />
-  </button>
+  @if (!compact()) {
+    <button
+      type="button"
+      class="delete"
+      [attr.aria-label]="(list().standard ? 'Clear ' : 'Delete ') + list().name"
+      [title]="list().standard ? 'Clear list' : 'Delete list'"
+      (click)="delete.emit()"
+    >
+      <hl-icon name="trash" [size]="20" />
+    </button>
+  }
 </header>
 
 <div class="body">
@@ -36,7 +38,7 @@
     </button>
   }
 
-  @if (!open().length && !done().length) {
+  @if (!open().length && (compact() || !done().length)) {
     <p class="empty">Nothing on this list yet.</p>
   }
 
@@ -51,7 +53,7 @@
     }
   </ul>
 
-  @if (done().length; as count) {
+  @if (!compact() && done().length; as count) {
     <section class="section">
       <h3 class="section__title">
         <button

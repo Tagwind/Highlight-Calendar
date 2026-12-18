@@ -1,0 +1,228 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.panel-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--accent);
+
+  &__title {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 800;
+
+    a {
+      color: var(--text-primary);
+      text-decoration: none;
+    }
+  }
+  &__range {
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+  }
+}
+
+.add {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &:hover {
+    background: var(--accent-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+// Four tiles across, two rows: the seven days, then next week
+.grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-height: 0;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 10px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text-primary) 4%, var(--bg-surface));
+
+  &--today {
+    background: color-mix(in srgb, var(--accent) 8%, var(--bg-surface));
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
+
+    .day__number {
+      display: grid;
+      place-items: center;
+      min-width: 1.7em;
+      height: 1.7em;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+    }
+  }
+
+  &--next {
+    background: color-mix(in srgb, var(--accent) 5%, var(--bg-surface));
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 4px;
+  }
+  &__name {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+  &__number {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  &__count {
+    padding: 2px 4px 8px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+  // A busy day scrolls within its tile instead of stretching the grid
+  &__events {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+}
+
+// A soft card in the event's color, with a solid edge on the left
+.event {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border-left: 4px solid var(--tone);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tone) 28%, var(--bg-surface));
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &:hover {
+    filter: brightness(1.04);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--tone);
+    outline-offset: 1px;
+  }
+
+  &__title {
+    overflow: hidden;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__time {
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  // An event with no color (a local event for nobody) is outlined
+  &--outline {
+    border-left-color: var(--text-secondary);
+    background: var(--bg-surface);
+    box-shadow: inset 0 0 0 1px var(--border-subtle);
+  }
+}
+
+.next {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+
+  &__row {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 4px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+
+    &:hover {
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+    }
+  }
+  &__dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  &__day {
+    flex: none;
+    width: 2.5em;
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+  &__title {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    color: var(--text-primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__more {
+    padding: 4px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+}

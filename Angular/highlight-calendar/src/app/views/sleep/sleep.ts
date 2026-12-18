@@ -64,6 +64,12 @@ export class Sleep {
     return previous ? this.router.serializeUrl(previous) : '/home';
   })();
 
+  /** The photo to start on (its path in the folder): the one tapped in Home's photo frame, if that opened Sleep. */
+  private startPhoto: string | null = (() => {
+    const photo = this.router.currentNavigation()?.extras.state?.['photo'];
+    return typeof photo === 'string' ? photo : null;
+  })();
+
   private queue: string[] = [];
   private seconds = 10;
   private nextId = 0;
@@ -205,6 +211,11 @@ export class Sleep {
       if (!batch.folder) return this.status.set('no-folder');
       if (batch.count === 0) return this.status.set('empty');
       this.queue = batch.photos;
+      if (this.startPhoto) {
+        // Carries on from the photo that was showing on Home, once
+        this.queue = [this.startPhoto, ...this.queue.filter((p) => p !== this.startPhoto)];
+        this.startPhoto = null;
+      }
       await this.showNext();
     } catch (err) {
       this.fail(err instanceof Error ? err.message : "Couldn't load the photos");

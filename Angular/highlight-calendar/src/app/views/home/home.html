@@ -1,1 +1,21 @@
-<p>home works!</p>
+<hl-week-glance class="panel week" />
+
+<section class="panel lists" aria-label="Lists">
+  <header class="panel-header">
+    <hl-icon name="lists" [size]="22" />
+    <h2 class="panel-header__title">Lists</h2>
+    <a class="see-all" routerLink="/lists">
+      See all
+      <hl-icon name="chevron-right" [size]="16" />
+    </a>
+  </header>
+  <div class="lists__row">
+    @for (list of lists(); track list.id) {
+      <hl-list-card compact [list]="list" (addItem)="addItem(list, $event)" (toggleItem)="toggle($event)" />
+    } @empty {
+      <p class="lists__empty">No lists yet.</p>
+    }
+  </div>
+</section>
+
+<hl-photo-frame class="photos" (opened)="openSlideshow($event)" />

@@ -1,0 +1,21 @@
+<button type="button" class="frame" aria-label="Show photos full screen" (click)="open()">
+  @for (slide of slides(); track slide.id) {
+    <div class="slide">
+      <!-- The same photo, blurred, fills the edges a photo of another shape leaves -->
+      <img class="slide__backdrop" [src]="slide.url" alt="" />
+      <img class="slide__photo" [src]="slide.url" alt="" />
+    </div>
+  }
+
+  @switch (status()) {
+    @case ('no-folder') {
+      <span class="message">Choose a photo folder in Settings to show photos here.</span>
+    }
+    @case ('empty') {
+      <span class="message">No photos were found in the photo folder.</span>
+    }
+    @case ('error') {
+      <span class="message">The photos couldn't be loaded.</span>
+    }
+  }
+</button>

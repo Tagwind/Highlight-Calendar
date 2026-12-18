@@ -17,3 +17,5 @@ export * from './reward-card/reward-card';
 export * from './reward-form-dialog/reward-form-dialog';
 export * from './list-card/list-card';
 export * from './list-form-dialog/list-form-dialog';
+export * from './week-glance/week-glance';
+export * from './photo-frame/photo-frame';

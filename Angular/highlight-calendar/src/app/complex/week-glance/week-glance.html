@@ -1,0 +1,60 @@
+<header class="panel-header">
+  <hl-icon name="calendar" [size]="22" />
+  <h2 class="panel-header__title"><a routerLink="/calendar">Calendar</a></h2>
+  <span class="panel-header__range">{{ rangeLabel() }}</span>
+  <button type="button" class="add" (click)="add()">
+    <hl-icon name="plus" [size]="16" />
+    Add event
+  </button>
+</header>
+
+<div class="grid">
+  @for (day of days(); track day.date.getTime()) {
+    <section class="day" [class.day--today]="day.today" [attr.aria-label]="day.name + ' ' + day.date.getDate()">
+      <div class="day__head">
+        <span class="day__name">{{ day.name }}</span>
+        <span class="day__number">{{ day.date.getDate() }}</span>
+      </div>
+      <div class="day__count">
+        {{ day.events.length ? day.events.length + (day.events.length === 1 ? ' event' : ' events') : 'Nothing planned' }}
+      </div>
+      <div class="day__events">
+        @for (item of day.events; track $index) {
+          <button
+            type="button"
+            class="event"
+            [class.event--outline]="!tone(item.ev)"
+            [style.--tone]="tone(item.ev)"
+            (click)="edit(item.ev)"
+          >
+            <span class="event__title">{{ item.ev.title }}</span>
+            <span class="event__time">{{ item.time }}</span>
+          </button>
+        }
+      </div>
+    </section>
+  }
+
+  <section class="day day--next" aria-label="Next week">
+    <div class="day__head"><span class="day__name">Next Week</span></div>
+    <div class="day__count">
+      {{ nextWeek().label }} · {{ nextWeek().count }} {{ nextWeek().count === 1 ? 'event' : 'events' }}
+    </div>
+    <ul class="next">
+      @for (row of nextWeek().rows; track $index) {
+        <li>
+          <button type="button" class="next__row" (click)="edit(row.ev)">
+            <span class="next__dot" [style.background]="tone(row.ev) ?? 'var(--text-secondary)'"></span>
+            <span class="next__day">{{ row.day }}</span>
+            <span class="next__title">{{ row.ev.title }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+    @if (nextWeek().more; as more) {
+      <a class="next__more" routerLink="/calendar">+{{ more }} more</a>
+    }
+  </section>
+</div>
+
+<hl-event-form-dialog [(open)]="formOpen" [date]="formDate()" [event]="editing()" (saved)="onSaved()" />

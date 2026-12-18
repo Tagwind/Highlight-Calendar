@@ -1,0 +1,91 @@
+// The week on the left, half the screen; lists over photos on the right
+:host {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    'week lists'
+    'week photos';
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.panel {
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  border-radius: calc(var(--radius-md) + 4px);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.week {
+  grid-area: week;
+}
+.photos {
+  grid-area: photos;
+}
+
+.lists {
+  display: flex;
+  grid-area: lists;
+  flex-direction: column;
+
+  // Each list fills its share of the row; past three or so they scroll sideways
+  &__row {
+    display: flex;
+    flex: 1;
+    gap: 12px;
+    min-height: 0;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+
+    hl-list-card {
+      flex: 1 0 200px;
+      box-shadow: none;
+    }
+  }
+  &__empty {
+    margin: auto;
+    color: var(--text-secondary);
+  }
+}
+
+.panel-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--accent);
+
+  &__title {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+}
+
+.see-all {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 6px 10px 6px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 6%, var(--bg-surface));
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    background: color-mix(in srgb, var(--text-primary) 10%, var(--bg-surface));
+  }
+}

@@ -1,4 +1,4 @@
-import { afterRenderEffect, Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, booleanAttribute, Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
 import { Icon } from '../../icon';
 import { ItemList, ListItem } from '../../models';
 
@@ -7,16 +7,20 @@ import { ItemList, ListItem } from '../../models';
  * delete button; then an add box, the open items and, under them, the completed ones. Tapping an item ticks it off;
  * tapping a completed one puts it back.
  *   <hl-list-card [list]="list" (addItem)="…" (toggleItem)="…" (delete)="…" />
+ * `compact` is the smaller card for a panel on Home: no delete button, no completed items, no room kept for a
+ * floating button.
  */
 @Component({
   selector: 'hl-list-card',
   imports: [Icon],
   templateUrl: './list-card.html',
   styleUrl: './list-card.scss',
-  host: { '[style.--tone]': 'list().color' },
+  host: { '[style.--tone]': 'list().color', '[class.compact]': 'compact()' },
 })
 export class ListCard {
   readonly list = input.required<ItemList>();
+  /** The smaller card for Home: just the add box and the open items. */
+  readonly compact = input(false, { transform: booleanAttribute });
   /** Enter was pressed in the add box with this text (trimmed, never empty). The box is cleared for the next one. */
   readonly addItem = output<string>();
   /** An item was tapped: tick it off, or put a completed one back. */
