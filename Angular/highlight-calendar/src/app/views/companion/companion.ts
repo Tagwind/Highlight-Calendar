@@ -1,15 +1,20 @@
-import { afterNextRender, Component, inject, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Tile } from '../../base-components';
 import { EventFormDialog } from '../../complex/event-form-dialog/event-form-dialog';
 import { GiveStarsDialog } from '../../complex/give-stars-dialog/give-stars-dialog';
+import { PendingRecipeList } from '../../complex/pending-recipe-list/pending-recipe-list';
 import { PhotoEvents } from '../../complex/photo-events/photo-events';
 import { RecipeImport } from '../../complex/recipe-import/recipe-import';
 import { RewardFormDialog } from '../../complex/reward-form-dialog/reward-form-dialog';
 import { TaskFormDialog } from '../../complex/task-form-dialog/task-form-dialog';
 import { AppSettingsService } from '../../services/app-settings.service';
+import { MealService } from '../../services/meal.service';
 import { PendingEventsService } from '../../services/pending-events.service';
 import { ToastService } from '../../services/toast.service';
+
+/** How often the To review lists are loaded again while the app is open. */
+const REFRESH_MS = 60_000;
 
 /**
  * The companion app: what a phone opens to. A title over a grid of tiles,
@@ -20,16 +25,27 @@ import { ToastService } from '../../services/toast.service';
  * reads it.
  */
 @Component({
-  imports: [EventFormDialog, GiveStarsDialog, PhotoEvents, RecipeImport, RewardFormDialog, TaskFormDialog, Tile],
+  imports: [
+    EventFormDialog,
+    GiveStarsDialog,
+    PendingRecipeList,
+    PhotoEvents,
+    RecipeImport,
+    RewardFormDialog,
+    TaskFormDialog,
+    Tile,
+  ],
   selector: 'hl-companion',
   styleUrl: './companion.scss',
   templateUrl: './companion.html',
-  // Events can be found while the app is in the background (a scan left running, later an email)
+  // Events can be found while the app is in the background (a scan left running, later an email), and recipes
+  // checked on the kiosk meanwhile
   host: { '(document:visibilitychange)': 'onVisibility()' },
 })
 export class Companion {
   protected readonly settings = inject(AppSettingsService);
   protected readonly pending = inject(PendingEventsService);
+  protected readonly meals = inject(MealService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
 
@@ -40,9 +56,19 @@ export class Companion {
 
   private readonly recipeImport = viewChild.required(RecipeImport);
 
+  /** Events and recipes waiting to be checked: To review lists both. */
+  private readonly reviewCount = computed(() => this.pending.count() + this.meals.pending().length);
+  /** Both lists have loaded and nothing is waiting in either. */
+  protected readonly reviewEmpty = computed(
+    () => this.pending.loaded() && this.meals.pendingSettled() && !this.reviewCount(),
+  );
+
   constructor() {
     void this.pending.load();
     afterNextRender(() => this.readShared());
+    // A recipe saved or discarded on the kiosk leaves the list here too, without reopening the app
+    const timer = setInterval(() => this.refreshReview(), REFRESH_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 
   /** Something shared from another app (see the manifest's share_target), read as a recipe. */
@@ -56,11 +82,16 @@ export class Companion {
   }
 
   protected onVisibility() {
-    if (document.visibilityState === 'visible') void this.pending.load();
+    if (document.visibilityState === 'visible') this.refreshReview();
+  }
+
+  private refreshReview() {
+    void this.pending.load();
+    this.meals.refreshPending();
   }
 
   protected reviewCaption(): string {
-    const count = this.pending.count();
+    const count = this.reviewCount();
     if (!this.pending.loaded()) return '';
     return count ? `${count} waiting` : 'Nothing waiting';
   }

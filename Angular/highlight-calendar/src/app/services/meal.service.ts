@@ -1,8 +1,9 @@
-import { computed, inject, Injectable, linkedSignal, resource, ResourceRef, signal } from '@angular/core';
+import { computed, inject, Injectable, Injector, linkedSignal, resource, ResourceRef, signal } from '@angular/core';
 import { Meal, MealInput, PendingRecipe, Recipe, RecipeDraft, RecipeInput, RecipeSource } from '../models';
 import { toISO, weekRange } from '../utils/date-utils';
 import { shrinkImage } from '../utils/image';
 import { ApiClient, ApiError } from './api-client';
+import { NotificationService } from './notification.service';
 
 /** Sorts meals the way the server lists them: by day, then slot, then when they were added. */
 const SLOT_ORDER = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 } as const;
@@ -34,6 +35,7 @@ function lastLoaded<T>(res: ResourceRef<T[]>) {
 @Injectable({ providedIn: 'root' })
 export class MealService {
   private readonly api = inject(ApiClient);
+  private readonly injector = inject(Injector);
 
   /** The Sunday the loaded week starts on. */
   readonly weekStart = signal(weekRange(new Date()).start);
@@ -81,6 +83,11 @@ export class MealService {
     this.pendingRes.reload();
   }
 
+  /** Loads the review list again (the phone's To review tile), for what was checked on another screen. */
+  refreshPending() {
+    this.pendingRes.reload();
+  }
+
   // --- meals ---
 
   async addMeal(input: MealInput): Promise<Meal> {
@@ -107,7 +114,10 @@ export class MealService {
   async addRecipe(input: RecipeInput): Promise<Recipe> {
     const recipe = await this.api.send<Recipe>('POST', '/api/recipes', input);
     this.recipes.set([...this.recipes(), recipe].sort(byTitle));
-    if (input.pending_id !== undefined) this.dropPending(input.pending_id);
+    if (input.pending_id !== undefined) {
+      this.dropPending(input.pending_id);
+      this.pendingChanged();
+    }
     return recipe;
   }
 
@@ -130,6 +140,7 @@ export class MealService {
   async addPending(recipe: RecipeDraft, source: RecipeSource): Promise<PendingRecipe> {
     const pending = await this.api.send<PendingRecipe>('POST', '/api/pending-recipes', { recipe, source });
     this.pending.set([pending, ...this.pending().filter((p) => p.id !== pending.id)]);
+    this.pendingChanged();
     return pending;
   }
 
@@ -137,6 +148,7 @@ export class MealService {
   async updatePending(id: number, recipe: RecipeDraft): Promise<PendingRecipe> {
     const pending = await this.api.send<PendingRecipe>('PATCH', `/api/pending-recipes/${id}`, { recipe });
     this.pending.set(this.pending().map((p) => (p.id === id ? pending : p)));
+    this.pendingChanged();
     return pending;
   }
 
@@ -148,10 +160,20 @@ export class MealService {
       if (!(err instanceof ApiError && err.status === 404)) throw err;
     }
     this.dropPending(id);
+    this.pendingChanged();
   }
 
   private dropPending(id: number) {
     this.pending.set(this.pending().filter((p) => p.id !== id));
+  }
+
+  /**
+   * The server has updated the "recipes to review" notification to match the list (or taken it away): load the
+   * notification center again now, rather than at its next refresh. Asked for here, not injected up front, so the
+   * service still works where there is no notification center.
+   */
+  private pendingChanged() {
+    void this.injector.get(NotificationService).refresh();
   }
 
   /** Reads the recipe on a web page. Nothing is saved: the draft goes to the recipe form. */

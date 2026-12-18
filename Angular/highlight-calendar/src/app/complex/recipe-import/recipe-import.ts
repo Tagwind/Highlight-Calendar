@@ -165,6 +165,18 @@ export class RecipeImport {
     this.pageFailed.set(false);
   }
 
+  /** Opens a recipe already waiting for review (the phone's To review list) in the form. */
+  review(pending: PendingRecipe) {
+    this.request?.abort();
+    this.request = null;
+    this.reset();
+    this.stage.set('closed');
+    this.pendingRecipe.set(pending);
+    this.draft.set(pending.recipe);
+    this.source.set(pending.source);
+    this.formOpen.set(true);
+  }
+
   /** Reads a recipe, then opens it in the form. On failure a link or text goes back to its box, with the reason. */
   private async read(
     what: 'photo' | 'page' | 'text',

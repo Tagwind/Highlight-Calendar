@@ -1,0 +1,18 @@
+<ul class="list">
+  @for (p of items(); track p.id) {
+    <li>
+      <button type="button" class="row" (click)="picked.emit(p)">
+        @if (p.recipe.image_url) {
+          <img class="row__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="p.recipe.image_url" />
+        } @else {
+          <span class="row__img row__img--blank"><hl-icon name="meals" [size]="22" /></span>
+        }
+        <span class="row__text">
+          <span class="row__title">{{ p.recipe.title || 'Untitled' }}</span>
+          <span class="row__meta" [class.row__meta--warn]="p.duplicates.length">{{ meta(p) }}</span>
+        </span>
+        <hl-icon name="chevron-right" [size]="18" />
+      </button>
+    </li>
+  }
+</ul>

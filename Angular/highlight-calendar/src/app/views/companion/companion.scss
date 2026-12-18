@@ -39,3 +39,23 @@
 .companion__wide {
   grid-column: 1 / -1;
 }
+
+// The recipes part of the To review sheet (photo-events lists the events above it)
+.review-group {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.review-hint {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.review-group:first-child {
+  margin-top: 0;
+}

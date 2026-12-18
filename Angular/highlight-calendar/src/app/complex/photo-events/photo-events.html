@@ -3,7 +3,7 @@
 
 <hl-drawer
   [side]="side()"
-  [heading]="stage() === 'reading' ? 'Reading your photo' : 'Events to review'"
+  [heading]="stage() === 'reading' ? 'Reading your photo' : others() ? 'To review' : 'Events to review'"
   [open]="sheetOpen()"
   (openChange)="setSheetOpen($event)"
 >
@@ -15,66 +15,72 @@
       <p class="hint">You can close this: what it finds will wait under To review.</p>
     </div>
   } @else {
-    <p class="hint">Tap an event to check it and add it to the calendar.</p>
-    <ul class="found">
-      @for (item of items(); track item.id) {
-        @let duplicate = duplicates().get(item.id);
-        <li class="found__row">
-          <button
-            type="button"
-            class="found__item"
-            [class.found__item--duplicate]="duplicate"
-            [disabled]="busy().has(item.id)"
-            (click)="review(item)"
-          >
-            <span class="found__text">
-              <span class="found__title">
-                {{ item.title }}
-                @if (item.batch_id === newBatch()) {
-                  <hl-chip size="sm" variant="soft" class="found__new">New</hl-chip>
+    @if (items().length) {
+      @if (others()) {
+        <h3 class="group">Events</h3>
+      }
+      <p class="hint">Tap an event to check it and add it to the calendar.</p>
+      <ul class="found">
+        @for (item of items(); track item.id) {
+          @let duplicate = duplicates().get(item.id);
+          <li class="found__row">
+            <button
+              type="button"
+              class="found__item"
+              [class.found__item--duplicate]="duplicate"
+              [disabled]="busy().has(item.id)"
+              (click)="review(item)"
+            >
+              <span class="found__text">
+                <span class="found__title">
+                  {{ item.title }}
+                  @if (item.batch_id === newBatch()) {
+                    <hl-chip size="sm" variant="soft" class="found__new">New</hl-chip>
+                  }
+                </span>
+                <span class="found__when">{{ when(item) }}</span>
+                @if (item.location) {
+                  <span class="found__where">{{ item.location }}</span>
                 }
-              </span>
-              <span class="found__when">{{ when(item) }}</span>
-              @if (item.location) {
-                <span class="found__where">{{ item.location }}</span>
-              }
-              @if (forProfiles(item); as people) {
-                @if (people.length) {
-                  <span class="found__for">
-                    For
-                    @for (p of people; track p.id; let last = $last) {
-                      <span class="found__person"
-                        ><span class="found__dot" [style.background]="p.color"></span>{{ p.name
-                        }}{{ last ? '' : ', ' }}</span
-                      >
-                    }
+                @if (forProfiles(item); as people) {
+                  @if (people.length) {
+                    <span class="found__for">
+                      For
+                      @for (p of people; track p.id; let last = $last) {
+                        <span class="found__person"
+                          ><span class="found__dot" [style.background]="p.color"></span>{{ p.name
+                          }}{{ last ? '' : ', ' }}</span
+                        >
+                      }
+                    </span>
+                  }
+                }
+                @if (from(item); as from) {
+                  <span class="found__from">{{ from }}</span>
+                }
+                @if (duplicate) {
+                  <span class="found__duplicate">
+                    Already on your calendar? “{{ duplicate.title }}”, {{ existingWhen(duplicate) }}
                   </span>
                 }
-              }
-              @if (from(item); as from) {
-                <span class="found__from">{{ from }}</span>
-              }
-              @if (duplicate) {
-                <span class="found__duplicate">
-                  Already on your calendar? “{{ duplicate.title }}”, {{ existingWhen(duplicate) }}
-                </span>
-              }
-            </span>
-            <hl-icon name="chevron-right" [size]="20" />
-          </button>
-          <button
-            type="button"
-            class="found__dismiss"
-            title="Dismiss"
-            [attr.aria-label]="'Dismiss ' + item.title"
-            [disabled]="busy().has(item.id)"
-            (click)="dismiss(item)"
-          >
-            <hl-icon name="trash" [size]="18" />
-          </button>
-        </li>
-      }
-    </ul>
+              </span>
+              <hl-icon name="chevron-right" [size]="20" />
+            </button>
+            <button
+              type="button"
+              class="found__dismiss"
+              title="Dismiss"
+              [attr.aria-label]="'Dismiss ' + item.title"
+              [disabled]="busy().has(item.id)"
+              (click)="dismiss(item)"
+            >
+              <hl-icon name="trash" [size]="18" />
+            </button>
+          </li>
+        }
+      </ul>
+    }
+    <ng-content />
   }
   <div drawer-footer class="footer">
     <hl-button [label]="stage() === 'reading' ? 'Close' : 'Done'" (click)="close()" />

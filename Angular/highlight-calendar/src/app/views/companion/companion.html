@@ -6,7 +6,7 @@
       icon="tasks"
       label="To review"
       [caption]="reviewCaption()"
-      [disabled]="pending.loaded() && !pending.count()"
+      [disabled]="reviewEmpty()"
       (click)="photoEvents.open()"
     />
     <hl-tile icon="calendar" label="Add event" caption="On the calendar" (click)="eventFormOpen.set(true)" />
@@ -26,7 +26,13 @@
   </div>
 </div>
 
-<hl-photo-events #photoEvents />
+<hl-photo-events #photoEvents [others]="meals.pending().length">
+  @if (meals.pending().length) {
+    <h3 class="review-group">Recipes</h3>
+    <p class="review-hint">Tap a recipe to check it and add it to the recipe box.</p>
+    <hl-pending-recipe-list [items]="meals.pending()" (picked)="photoEvents.close(); recipeImport.review($event)" />
+  }
+</hl-photo-events>
 <hl-recipe-import #recipeImport />
 <hl-event-form-dialog [(open)]="eventFormOpen" (saved)="onEventSaved()" />
 <hl-task-form-dialog [(open)]="taskFormOpen" (saved)="onTaskSaved()" />

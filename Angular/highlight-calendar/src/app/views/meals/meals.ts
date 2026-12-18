@@ -2,6 +2,7 @@ import { Component, computed, DestroyRef, effect, inject, signal } from '@angula
 import { Drawer, FabAction, FloatingActionButton } from '../../base-components';
 import { MealFormDialog } from '../../complex/meal-form-dialog/meal-form-dialog';
 import { formatMinutes, RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-detail-dialog';
+import { PendingRecipeList } from '../../complex/pending-recipe-list/pending-recipe-list';
 import { RecipeFormDialog } from '../../complex/recipe-form-dialog/recipe-form-dialog';
 import { Icon } from '../../icon';
 import {
@@ -32,7 +33,15 @@ type BoxSection = RecipeCategory | 'none' | 'all';
  * Reading recipes from links and photos is on the phone (the companion app), where they are easier to come by.
  */
 @Component({
-  imports: [Drawer, FloatingActionButton, Icon, MealFormDialog, RecipeDetailDialog, RecipeFormDialog],
+  imports: [
+    Drawer,
+    FloatingActionButton,
+    Icon,
+    MealFormDialog,
+    PendingRecipeList,
+    RecipeDetailDialog,
+    RecipeFormDialog,
+  ],
   selector: 'hl-meals',
   styleUrl: './meals.scss',
   templateUrl: './meals.html',
@@ -229,20 +238,6 @@ export class Meals {
     this.editingRecipe.set(null);
     this.reviewing.set(pending);
     this.recipeFormOpen.set(true);
-  }
-
-  private readonly sourceNames: Partial<Record<string, string>> = {
-    url: 'From a link',
-    photo: 'From a photo',
-    email: 'Emailed',
-    chat: 'From Hermes',
-  };
-
-  /** Where a recipe waiting for review came from, and whether it may be one already kept. */
-  protected pendingMeta(p: PendingRecipe): string {
-    let origin = this.sourceNames[p.source] ?? 'Added';
-    if (p.source_detail) origin += ` by ${p.source_detail}`;
-    return p.duplicates.length ? `${origin} · May be a duplicate` : origin;
   }
 
   protected showRecipe(recipe: Recipe | number) {

@@ -110,6 +110,11 @@ export class NotificationService {
     });
   }
 
+  /** Loads the saved list again now, for a change made elsewhere that the server notified about. */
+  refresh(): Promise<void> {
+    return this.load();
+  }
+
   /** Saves a notification and adds it to the list. Resolves to it as saved. */
   async notify(options: NotificationOptions): Promise<AppNotification> {
     const row = await this.api.send<NotificationRow>('POST', API, {

@@ -81,32 +81,7 @@
     @if (pending().length) {
       <section class="review" aria-labelledby="review-heading">
         <h3 class="box__heading" id="review-heading">To review</h3>
-        <ul class="box__list">
-          @for (p of pending(); track p.id) {
-            <li>
-              <button type="button" class="recipe recipe--review" (click)="review(p)">
-                @if (p.recipe.image_url) {
-                  <img
-                    class="recipe__img"
-                    alt=""
-                    loading="lazy"
-                    referrerpolicy="no-referrer"
-                    [src]="p.recipe.image_url"
-                  />
-                } @else {
-                  <span class="recipe__img recipe__img--blank"><hl-icon name="meals" [size]="22" /></span>
-                }
-                <span class="recipe__text">
-                  <span class="recipe__title">{{ p.recipe.title || 'Untitled' }}</span>
-                  <span class="recipe__meta" [class.recipe__meta--warn]="p.duplicates.length">{{
-                    pendingMeta(p)
-                  }}</span>
-                </span>
-                <hl-icon name="chevron-right" [size]="18" />
-              </button>
-            </li>
-          }
-        </ul>
+        <hl-pending-recipe-list [items]="pending()" (picked)="review($event)" />
       </section>
     }
 

@@ -37,6 +37,11 @@ type Stage = 'closed' | 'reading' | 'review';
 export class PhotoEvents {
   /** Where the list slides in from: a sheet from the bottom on a phone, a panel from the side on a large screen. */
   readonly side = input<DrawerSide>('bottom');
+  /**
+   * How many other things are waiting, listed by what is put inside (the companion's recipes): the sheet then
+   * opens with no events waiting, and its heading says To review.
+   */
+  readonly others = input(0);
 
   private readonly pending = inject(PendingEventsService);
   private readonly api = inject(ApiClient);
@@ -80,7 +85,7 @@ export class PhotoEvents {
     this.stage.set('review');
     await this.pending.load();
     await this.loadExisting();
-    if (!this.items().length) this.stage.set('closed');
+    if (!this.items().length && !this.others()) this.stage.set('closed');
   }
 
   protected async onPicked(input: HTMLInputElement) {
@@ -153,7 +158,7 @@ export class PhotoEvents {
         return next;
       });
     }
-    if (!this.items().length && this.stage() === 'review') this.stage.set('closed');
+    if (!this.items().length && !this.others() && this.stage() === 'review') this.stage.set('closed');
   }
 
   /**
@@ -161,6 +166,7 @@ export class PhotoEvents {
    * midnight or time zones). If that fails nothing is marked: the warning is a help, not a gate.
    */
   private async loadExisting() {
+    if (!this.items().length) return;
     const days = this.items()
       .flatMap((d) => [d.date, d.end_date ?? d.date])
       .sort();
@@ -181,7 +187,7 @@ export class PhotoEvents {
    * The sheet was closed. A photo still being read is let go: the server finishes reading it and keeps what it
    * finds, which shows up in the list next time.
    */
-  protected close() {
+  close() {
     this.request?.abort();
     this.request = null;
     this.stage.set('closed');
