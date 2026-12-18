@@ -297,6 +297,117 @@
         <div class="setting-group">
           <div class="setting-row">
             <div>
+              <label class="setting-row__label" for="slideshow-folder">Sleep slideshow folder</label>
+              <div class="setting-row__desc">
+                The Sleep button shows a slideshow of the photos in this folder and every folder inside it. It's a folder
+                the calendar's server can open: on the Pi, where the network share is mounted (/mnt/photos); on a
+                Windows PC, a mapped drive (Z:\Photos) or a network path (\\nas\photos)
+              </div>
+            </div>
+            <div class="name-input setting-row__control--wide">
+              <hl-text-input
+                inputId="slideshow-folder"
+                describedBy="slideshow-folder-status"
+                placeholder="/mnt/photos"
+                [maxlength]="500"
+                [invalid]="!!slideshowError()"
+                [value]="slideshowFolder()"
+                (valueChange)="onSlideshowFolder($event)"
+              />
+              <div id="slideshow-folder-status">
+                @if (slideshowError(); as error) {
+                  <p class="name-input__error">{{ error }}</p>
+                } @else if (slideshowChecking()) {
+                  <p class="setting-row__desc">Looking for photos…</p>
+                } @else if (slideshowStatus(); as status) {
+                  <p class="setting-row__desc">{{ status }}</p>
+                }
+              </div>
+              @if (slideshowFolder().trim()) {
+                <button
+                  type="button"
+                  class="link-button"
+                  [disabled]="slideshowChecking()"
+                  (click)="checkSlideshowFolder(true)"
+                >
+                  Look for new photos
+                </button>
+              }
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-row__label">Time per photo</div>
+              <div class="setting-row__desc">How long each photo stays on the sleep screen</div>
+            </div>
+            <div class="setting-row__control">
+              <hl-drop-down
+                [options]="slideshowSecondsOptions"
+                [value]="'' + slideshowSeconds()"
+                (valueChange)="onSlideshowSeconds($event)"
+              />
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-row__label">No repeats</div>
+              <div class="setting-row__desc">
+                Show every photo once, in a random order, before any photo comes around again. Off, photos are picked
+                at random and some can repeat before others have been shown
+              </div>
+            </div>
+            <div class="setting-row__control">
+              <hl-toggle
+                ariaLabel="No repeats"
+                [checked]="slideshowNoRepeats()"
+                (checkedChange)="onSlideshowNoRepeats($event)"
+              />
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-row__label">Fall asleep at</div>
+              <div class="setting-row__desc">
+                Each day the calendar goes to the sleep screen by itself at this time, and wakes up at the time below.
+                Touching it wakes it for a while. Leave either one empty and it never sleeps by itself
+              </div>
+            </div>
+            <div class="setting-row__control">
+              <hl-date-picker
+                view="time"
+                ariaLabel="Fall asleep at"
+                placeholder="Never"
+                [hourFormat]="appSettings.timeFormat()"
+                [stepMinute]="5"
+                [value]="sleepStartPicked()"
+                (valueChange)="onSleepStart($event)"
+              />
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-row__label">Wake up at</div>
+              <div class="setting-row__desc">When the calendar leaves the sleep screen and goes back to where it was</div>
+            </div>
+            <div class="setting-row__control">
+              <hl-date-picker
+                view="time"
+                ariaLabel="Wake up at"
+                placeholder="Never"
+                [hourFormat]="appSettings.timeFormat()"
+                [stepMinute]="5"
+                [value]="sleepEndPicked()"
+                (valueChange)="onSleepEnd($event)"
+              />
+              @if (appSettings.sleepSaveError(); as error) {
+                <p class="time-zone__error">{{ error }}</p>
+              }
+            </div>
+          </div>
+        </div>
+        <div class="setting-group">
+          <div class="setting-row">
+            <div>
               <div class="setting-row__label">Weather</div>
               <div class="setting-row__desc">Show the current weather in the header</div>
             </div>

@@ -52,6 +52,12 @@ interface TaskSettings {
   seasons: SeasonStarts;
 }
 
+/** The auto sleep window, as HH:MM; '' in either means the calendar never goes to sleep by itself. */
+interface SleepWindow {
+  sleep_start: string;
+  sleep_end: string;
+}
+
 interface WeatherSettings {
   enabled: boolean;
   units: WeatherUnits;
@@ -108,12 +114,19 @@ export class AppSettingsService {
   readonly taskSettingsLoaded = signal(false);
   readonly taskSaveError = signal<string | null>(null);
 
+  /** When the calendar falls asleep by itself (HH:MM), or '' for never. */
+  readonly sleepStart = signal('');
+  /** When it wakes up again (HH:MM), or '' for never. */
+  readonly sleepEnd = signal('');
+  readonly sleepSaveError = signal<string | null>(null);
+
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private edited = new Set<string>();
   private pendingTime: Partial<TimeSettings> = {};
   private pendingWeather: Partial<WeatherSettings> = {};
   private pendingCountdown: Partial<CountdownSettings> = {};
   private pendingTasks: Partial<TaskSettings> = {};
+  private pendingSleep: Partial<SleepWindow> = {};
 
   constructor() {
     void this.loadCalendarName();
@@ -121,6 +134,25 @@ export class AppSettingsService {
     void this.loadWeatherSettings();
     void this.loadCountdownSettings();
     void this.loadTaskSettings();
+    void this.loadSleepWindow();
+  }
+
+  /** Pass HH:MM, or '' so the calendar never falls asleep by itself. */
+  setSleepStart(time: string) {
+    if (time && !POPUP_TIME.test(time)) return;
+    this.edited.add('sleep_start');
+    this.sleepStart.set(time);
+    this.pendingSleep.sleep_start = time;
+    this.debounce('sleep', () => this.saveSleep());
+  }
+
+  /** Pass HH:MM, or '' so the calendar never falls asleep by itself. */
+  setSleepEnd(time: string) {
+    if (time && !POPUP_TIME.test(time)) return;
+    this.edited.add('sleep_end');
+    this.sleepEnd.set(time);
+    this.pendingSleep.sleep_end = time;
+    this.debounce('sleep', () => this.saveSleep());
   }
 
   /** Shows the name right away and saves it once typing pauses. */
@@ -282,6 +314,26 @@ export class AppSettingsService {
     const changes = this.pendingTasks;
     this.pendingTasks = {};
     return this.save('/api/settings/tasks', 'PATCH', changes, this.taskSaveError);
+  }
+
+  private saveSleep() {
+    const changes = this.pendingSleep;
+    this.pendingSleep = {};
+    return this.save('/api/settings/slideshow', 'PATCH', changes, this.sleepSaveError);
+  }
+
+  private async loadSleepWindow() {
+    try {
+      const saved = await this.api.get<SleepWindow>('/api/settings/slideshow');
+      if (!this.edited.has('sleep_start') && POPUP_TIME.test(saved.sleep_start ?? '')) {
+        this.sleepStart.set(saved.sleep_start);
+      }
+      if (!this.edited.has('sleep_end') && POPUP_TIME.test(saved.sleep_end ?? '')) {
+        this.sleepEnd.set(saved.sleep_end);
+      }
+    } catch {
+      // Backend unreachable: the calendar stays awake
+    }
   }
 
   private async loadTaskSettings() {

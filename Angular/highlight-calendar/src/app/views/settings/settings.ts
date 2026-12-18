@@ -21,7 +21,9 @@ import {
   COUNTDOWN_CYCLE_SECONDS,
   DEFAULT_CALENDAR_NAME,
   RewardService,
+  SlideshowService,
 } from '../../services';
+import { SLIDESHOW_SECONDS, SlideshowSeconds } from '../../models';
 
 /** How long typing in the reward email box pauses before it is saved. */
 const EMAIL_SAVE_DELAY_MS = 800;
@@ -183,6 +185,7 @@ export class Settings {
 
   constructor() {
     void this.loadRewardSettings();
+    void this.loadSlideshowSettings();
     effect((onCleanup) => {
       const typed = this.cityQuery().trim();
       const timer = setTimeout(() => this.debouncedQuery.set(typed), typed ? CITY_SEARCH_DELAY_MS : 0);
@@ -221,6 +224,32 @@ export class Settings {
     if (!(value instanceof Date)) return; // cleared: keep the time it had
     const pad = (n: number) => String(n).padStart(2, '0');
     this.appSettings.setCountdownPopupTime(`${pad(value.getHours())}:${pad(value.getMinutes())}`);
+  }
+
+  /** A sleep window time (HH:MM, or '' for none) as the time picker wants it: a Date at that time, or null. */
+  private pickedTime(time: string): Date | null {
+    if (!time) return null;
+    const [hours, minutes] = time.split(':').map(Number);
+    return new Date(2000, 0, 1, hours, minutes);
+  }
+  protected readonly sleepStartPicked = computed(() => this.pickedTime(this.appSettings.sleepStart()));
+  protected readonly sleepEndPicked = computed(() => this.pickedTime(this.appSettings.sleepEnd()));
+
+  /** A picked time as HH:MM; cleared ('') means the calendar never sleeps by itself. */
+  private timeOf(value: DatePickerValue): string | null {
+    if (value === null) return '';
+    if (!(value instanceof Date)) return null;
+    return `${pad(value.getHours())}:${pad(value.getMinutes())}`;
+  }
+
+  protected onSleepStart(value: DatePickerValue) {
+    const time = this.timeOf(value);
+    if (time !== null) this.appSettings.setSleepStart(time);
+  }
+
+  protected onSleepEnd(value: DatePickerValue) {
+    const time = this.timeOf(value);
+    if (time !== null) this.appSettings.setSleepEnd(time);
   }
 
   protected onCompletedTasks(value: string | string[] | null) {
@@ -283,6 +312,102 @@ export class Settings {
       this.rewardEmailError.set(err instanceof Error ? err.message : 'The test email could not be sent');
     } finally {
       this.testEmailSending.set(false);
+    }
+  }
+
+  // ── Sleep slideshow ───────────────────────────────────────────
+  private readonly slideshow = inject(SlideshowService);
+  /** The photo folder, as typed. */
+  protected readonly slideshowFolder = signal('');
+  protected readonly slideshowSeconds = signal<SlideshowSeconds>(10);
+  protected readonly slideshowError = signal<string | null>(null);
+  /** What a look through the folder found, e.g. "Found 1,234 photos". */
+  protected readonly slideshowStatus = signal<string | null>(null);
+  protected readonly slideshowChecking = signal(false);
+  protected readonly slideshowNoRepeats = signal(true);
+  protected readonly slideshowSecondsOptions: DropDownOption[] = SLIDESHOW_SECONDS.map((s) => ({
+    value: String(s),
+    label: s < 60 ? `${s} seconds` : s === 60 ? '1 minute' : `${s / 60} minutes`,
+  }));
+  private slideshowTimer: ReturnType<typeof setTimeout> | undefined;
+  private slideshowEdited = false;
+  /** Counts folder checks, so an older one finishing late doesn't overwrite a newer one's result. */
+  private slideshowCheck = 0;
+
+  private async loadSlideshowSettings() {
+    try {
+      const saved = await this.slideshow.getSettings();
+      const seconds = SLIDESHOW_SECONDS.find((s) => s === saved.seconds);
+      if (seconds !== undefined) this.slideshowSeconds.set(seconds);
+      if (typeof saved.no_repeats === 'boolean') this.slideshowNoRepeats.set(saved.no_repeats);
+      if (!this.slideshowEdited && typeof saved.folder === 'string') {
+        this.slideshowFolder.set(saved.folder);
+        if (saved.folder) void this.checkSlideshowFolder(false);
+      }
+    } catch {
+      // Backend unreachable: the box starts empty
+    }
+  }
+
+  protected onSlideshowFolder(value: string) {
+    this.slideshowEdited = true;
+    this.slideshowFolder.set(value);
+    this.slideshowStatus.set(null);
+    clearTimeout(this.slideshowTimer);
+    this.slideshowTimer = setTimeout(() => void this.saveSlideshowFolder(), EMAIL_SAVE_DELAY_MS);
+  }
+
+  private async saveSlideshowFolder() {
+    try {
+      const saved = await this.slideshow.saveSettings({ folder: this.slideshowFolder() });
+      this.slideshowError.set(null);
+      if (saved.folder) await this.checkSlideshowFolder(true);
+    } catch (err) {
+      this.slideshowError.set(err instanceof Error ? err.message : 'Could not save');
+    }
+  }
+
+  /** Asks the server to look through the folder, and shows how many photos it found. */
+  protected async checkSlideshowFolder(refresh: boolean) {
+    const check = ++this.slideshowCheck;
+    this.slideshowChecking.set(true);
+    try {
+      const { folder, count } = await this.slideshow.countPhotos(refresh);
+      if (check !== this.slideshowCheck) return;
+      this.slideshowError.set(null);
+      this.slideshowStatus.set(
+        !folder
+          ? null
+          : count
+            ? `Found ${count.toLocaleString()} photo${count === 1 ? '' : 's'}`
+            : 'No photos found in this folder or the folders inside it',
+      );
+    } catch (err) {
+      if (check !== this.slideshowCheck) return;
+      this.slideshowStatus.set(null);
+      this.slideshowError.set(err instanceof Error ? err.message : "Couldn't check the folder");
+    } finally {
+      if (check === this.slideshowCheck) this.slideshowChecking.set(false);
+    }
+  }
+
+  protected async onSlideshowNoRepeats(on: boolean) {
+    this.slideshowNoRepeats.set(on);
+    try {
+      await this.slideshow.saveSettings({ no_repeats: on });
+    } catch (err) {
+      this.slideshowError.set(err instanceof Error ? err.message : 'Could not save');
+    }
+  }
+
+  protected async onSlideshowSeconds(value: string | string[] | null) {
+    const seconds = SLIDESHOW_SECONDS.find((s) => String(s) === value);
+    if (seconds === undefined) return;
+    this.slideshowSeconds.set(seconds);
+    try {
+      await this.slideshow.saveSettings({ seconds });
+    } catch (err) {
+      this.slideshowError.set(err instanceof Error ? err.message : 'Could not save');
     }
   }
 

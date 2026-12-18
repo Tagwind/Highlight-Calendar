@@ -51,6 +51,12 @@ export const routes: Routes = [
     loadComponent: () => import('./views/word-game/word-game').then((m) => m.WordGame),
   },
   {
+    path: 'sleep',
+    // A photo slideshow over the whole screen: no sidebar, no header bar
+    data: { fullScreen: true, bare: true },
+    loadComponent: () => import('./views/sleep/sleep').then((m) => m.Sleep),
+  },
+  {
     path: 'settings',
     // Settings fills the whole area beside the sidebar: no header bar, no page padding
     data: { fullScreen: true },

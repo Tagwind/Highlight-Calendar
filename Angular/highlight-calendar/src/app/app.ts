@@ -9,6 +9,7 @@ import { ReminderDialog } from './complex/reminder-dialog/reminder-dialog';
 import { TodayPopup } from './complex/today-popup/today-popup';
 import { ToastHost } from './complex/toast-host/toast-host';
 import { Icon } from './icon';
+import { AutoSleepService } from './services/auto-sleep.service';
 import { NotificationService } from './services/notification.service';
 import { ThemeService } from './services/theme.service';
 import { ConfirmDialog } from './base-components';
@@ -70,6 +71,8 @@ export class App {
     );
     // The backend sends this when the AI adds events to the review list (pending_events.REVIEW_ACTION)
     this.notifications.registerAction('open-review', () => this.reviewList()?.open());
+    // Falls asleep and wakes by itself during the sleep window chosen in Settings
+    inject(AutoSleepService).start();
   }
 
   /** The deepest active route's data, updated on every navigation. */
@@ -90,4 +93,7 @@ export class App {
 
   /** True in the companion app (route data `companion`): hides the sidebar and the header bar. */
   protected companion = computed(() => this.routeData()['companion'] === true);
+
+  /** True when the sidebar is hidden: in the companion app, and on screens that ask (route data `bare`, e.g. Sleep). */
+  protected bare = computed(() => this.companion() || this.routeData()['bare'] === true);
 }

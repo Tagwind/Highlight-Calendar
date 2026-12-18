@@ -1,6 +1,7 @@
 export * from './api-client';
 export * from './app-error-handler';
 export * from './app-settings.service';
+export * from './auto-sleep.service';
 export * from './calendar-state';
 export * from './confirm.service';
 export * from './countdown.service';
@@ -14,6 +15,7 @@ export * from './profile.service';
 export * from './profile-filter.service';
 export * from './reminder.service';
 export * from './reward.service';
+export * from './slideshow.service';
 export * from './task-day';
 export * from './task-profile-filter';
 export * from './task.service';

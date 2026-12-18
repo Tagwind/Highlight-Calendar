@@ -23,6 +23,7 @@ from blueprints.tasks import tasks_bp
 from blueprints.rewards import rewards_bp
 from blueprints.lists import lists_bp
 from blueprints.notifications import notifications_bp
+from blueprints.slideshow import slideshow_bp
 
 app = Flask(__name__)
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
@@ -36,6 +37,7 @@ app.register_blueprint(tasks_bp)
 app.register_blueprint(rewards_bp)
 app.register_blueprint(lists_bp)
 app.register_blueprint(notifications_bp)
+app.register_blueprint(slideshow_bp)
 
 with app.app_context():
     init_db()  # creates calendar_accounts / synced_calendars / events / app_settings / profile tables if missing

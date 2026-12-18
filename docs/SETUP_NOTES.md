@@ -18,6 +18,7 @@ Keep this file up to date when a feature adds a setup step. Steps marked 🧙 co
 | Google Calendar sync | Google Cloud, through OAuth | Optional |
 | Ollama (AI that reads photos) | A PC with an NVIDIA GPU, in Docker | Optional, for "Scan event" |
 | Hermes Agent (AI assistant) | Same PC, in Docker | Optional, for email-to-event and for sending reward emails |
+| Photo share | A NAS or PC sharing a folder of photos | Optional, for the Sleep slideshow |
 | Phone | Any phone on the home network | Optional, opens the companion app |
 
 ---
@@ -224,7 +225,36 @@ These happen in the app (🧙 wizard candidates):
 - The PC (and Hermes) must be on for emails to go out. Once Flask moves to the Pi, the Pi has to reach the PC on port 8644.
 - To change the secret: `hermes webhook rm highlight-email`, make it again (step 3), update `VanillaJs/.env`, and restart Flask.
 
-## 6. Settings inside the app (🧙 all wizard candidates)
+## 6. Photos for the Sleep slideshow (optional)
+
+The Sleep button in the sidebar shows a full-screen slideshow (with the time) of every photo in one folder **and all the folders inside it**. The backend reads the photos, not the browser, so the folder has to be one **the machine running Flask** can open.
+
+Settings → General → "Sleep slideshow folder" takes the path, then shows how many photos it found (or why it couldn't open the folder).
+
+**On the Pi:** mount the share, then give the mount point (e.g. `/mnt/photos`).
+1. `sudo apt install cifs-utils`
+2. `sudo mkdir -p /mnt/photos`
+3. Put the share's login in `/etc/samba/photos-credentials` (`username=...` and `password=...` on two lines), then `sudo chmod 600 /etc/samba/photos-credentials`.
+4. Add to `/etc/fstab` (one line; read-only is enough):
+   `//nas/photos /mnt/photos cifs credentials=/etc/samba/photos-credentials,ro,uid=pi,gid=pi,iocharset=utf8,_netdev,x-systemd.automount 0 0`
+5. `sudo systemctl daemon-reload && sudo mount -a`, then `ls /mnt/photos` to check.
+
+`x-systemd.automount` mounts it when first used, so a NAS that is still starting up doesn't hold up the Pi's boot. Use the user `highlight.service` runs as for `uid`/`gid`.
+
+**On a Windows PC running Flask:** a mapped drive (`Z:\Photos`) works when Flask runs as the same signed-in user who mapped it (as `python app.py` in a terminal does). A Windows service doesn't see mapped drives: give the network path (`\nas\photos`) instead.
+
+**What it shows**
+- Images browsers can display: jpg, png, gif, webp, bmp, avif. Not HEIC (iPhone's default; set the iPhone to "Most Compatible" or export as JPEG) and not videos.
+- Thumbnail, hidden and recycle-bin folders are skipped (`@eaDir` on Synology, `#recycle`, `$RECYCLE.BIN`, folders starting with `.`).
+- Photos are shuffled. With "No repeats" on (the default), every photo is shown once before any comes around again; new photos join the ones still to come. Where it is in the round is kept in memory, so restarting the server starts a new round. Speed is set in Settings ("Time per photo").
+- The server remembers what it found for 15 minutes, because walking a big share is slow. "Look for new photos" in Settings looks again right away.
+- If the share goes away, the screen says so and tries again every minute.
+
+**Gotchas**
+- Photos are sent at full size. Big camera files over Wi-Fi can take a moment each, but the next photo is loaded before it's shown, so the screen never goes blank.
+- Anyone on the home network can view the photos in that folder through the app (it has no sign-in, section 1).
+
+## 7. Settings inside the app (🧙 all wizard candidates)
 
 Settings → General:
 - Calendar name: shown in the header and the companion app.
@@ -232,13 +262,14 @@ Settings → General:
 - Weather: on/off, city, units.
 - Countdown cycling; the time the "today is the day" pop-up starts.
 - Completed tasks behavior; "Up for grabs" and "Honey do" list names.
+- Sleep slideshow: the photo folder (section 6), the time per photo, and the auto sleep window ("Fall asleep at" / "Wake up at", e.g. 11 PM to 6 AM; either blank = never sleeps by itself). Touching the screen wakes it for a while; it goes back to sleep after 2 minutes untouched. Phones never auto-sleep.
 - Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Sent through Hermes (section 5, "Sending email through Hermes"); until that is set up the setting says so. A failed reward email shows in the notification center.
 
 Settings → Profiles: the people in the household (name, color, icon), which calendars are theirs, and family/multi-person profiles.
 
 Settings → Calendars: connect accounts (existing wizard), pick calendars, pull-only or two-way sync, auto-sync on/off.
 
-## 7. Phone (companion app)
+## 8. Phone (companion app)
 
 - Open the app's address on the phone (the Pi, e.g. `http://highlight:5000` or `http://192.168.1.144:5000`). Phone-sized screens open the companion app automatically.
 - ❓ Later: "Add to Home Screen" (a web app manifest and icon) so it opens like an app.
@@ -247,7 +278,7 @@ Settings → Calendars: connect accounts (existing wizard), pick calendars, pull
 
 ## First-run wizard: ideas
 
-**What it can and can't do.** The wizard runs inside the app, so everything in sections 1–3 has to be done before it can appear. It can cover section 6, connect calendars, and test the optional AI connection.
+**What it can and can't do.** The wizard runs inside the app, so everything in sections 1–3 has to be done before it can appear. It can cover section 7 and the slideshow folder (section 6), connect calendars, and test the optional AI connection.
 
 **How to tell it's the first run.** Store a `setup_complete` setting in `app_settings`, set when the wizard finishes or is skipped. Don't guess from "no profiles yet", because someone could delete them all.
 

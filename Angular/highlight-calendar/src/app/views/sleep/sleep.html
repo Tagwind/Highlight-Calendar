@@ -1,0 +1,29 @@
+@for (slide of slides(); track slide.id) {
+  <div class="slide">
+    <!-- The same photo, blurred, fills the edges a photo of another shape leaves -->
+    <img class="slide__backdrop" [src]="slide.url" alt="" />
+    <img class="slide__photo" [src]="slide.url" alt="" />
+  </div>
+}
+
+<div class="clock" [class.clock--alone]="status() !== 'playing'">
+  <div class="clock__time">{{ time() }}</div>
+  <div class="clock__date">{{ date() }}</div>
+</div>
+
+@switch (status()) {
+  @case ('no-folder') {
+    <div class="message">
+      <p>Choose a photo folder in Settings to show a slideshow here.</p>
+      <button type="button" class="message__button" (click)="openSettings($event)">Open Settings</button>
+    </div>
+  }
+  @case ('empty') {
+    <div class="message"><p>No photos were found in the photo folder.</p></div>
+  }
+  @case ('error') {
+    <div class="message" role="alert"><p>{{ error() }}</p></div>
+  }
+}
+
+<p class="hint">Touch anywhere to wake</p>
