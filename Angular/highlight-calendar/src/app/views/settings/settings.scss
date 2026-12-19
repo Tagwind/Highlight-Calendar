@@ -111,24 +111,60 @@
   margin-bottom: 32px;
 }
 
-/* ── Setting rows ───────────────────────────────────────────────────── */
-.setting-group {
-  display: flex;
-  align-items: stretch;
-  flex-direction: column;
-  border-bottom: 1px solid var(--border-subtle, #e0e0e0);
+/* ── Setting groups ─────────────────────────────────────────────────── */
+// A heading, then a card of related settings, one per row with a line between them
+.setting-heading {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #666);
+  margin: 0 0 8px 4px;
 }
 
+.setting-heading__desc {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-secondary, #666);
+  margin: -4px 0 10px 4px;
+}
+
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface, #fff);
+  border: 1px solid var(--border-subtle, #e0e0e0);
+  border-radius: var(--radius-md, 12px);
+  padding: 0 20px;
+  margin-bottom: 32px;
+
+  > .time-zone__error {
+    padding: 0 0 14px;
+  }
+}
+
+.setting-group__empty {
+  padding: 16px 0;
+}
+
+/* ── Setting rows ───────────────────────────────────────────────────── */
+// Label and description on the left, the control on the right; every control's right edge lines up
 .setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding: 22px 0;
+  gap: 32px;
+  padding: 16px 0;
+
+  & + & {
+    border-top: 1px solid var(--border-subtle, #e0e0e0);
+  }
 }
 
-.setting-group:last-child {
-  border-bottom: none;
+.setting-row__text {
+  flex: 1;
+  min-width: 0;
+  max-width: 520px;
 }
 
 .setting-row__label {
@@ -145,6 +181,24 @@
   line-height: 1.5;
 }
 
+.setting-row__control {
+  width: 260px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+
+  // Fields fill the column; switches, time pickers, notes and buttons sit against its right edge.
+  // :where keeps this weak, so a control's own sizing (the season's day box) still wins
+  > :where(hl-drop-down, hl-text-input) {
+    width: 100%;
+  }
+}
+
+.setting-row__control--wide {
+  width: 360px;
+}
+
 /* ── Daily Word players ─────────────────────────────────────────────── */
 .word-player {
   padding: 12px 0;
@@ -158,13 +212,16 @@
       margin: 0;
     }
   }
+  // The switch and the difficulty side by side: size to them rather than the usual control column, and keep the
+  // drop-down at its own width instead of filling the column (which pushed it past the card's edge)
   &__toggles {
-    display: flex;
+    width: auto;
+    flex-direction: row;
     align-items: center;
     gap: 24px;
   }
   &__difficulty {
-    min-width: 12rem;
+    width: 12rem;
   }
 }
 
@@ -172,7 +229,7 @@
 .smart-home {
   // Connected: "Sign in again" and "Disconnect", side by side, wrapping rather than running off the edge
   &__actions {
-    display: flex;
+    flex-direction: row;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
@@ -306,18 +363,9 @@
   outline-offset: 2px;
 }
 
-.setting-row__control {
-  width: 260px;
-  flex-shrink: 0;
-}
-
-.setting-row__control--wide {
-  width: 360px;
-}
-
 // A season's start: the month, then the day
 .season-start {
-  display: flex;
+  flex-direction: row;
   gap: 8px;
 
   &__month {
@@ -331,7 +379,9 @@
 }
 
 .setting-credit {
-  margin: 16px 0 0;
+  margin: 0;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--border-subtle, #e0e0e0);
   font-size: 0.8rem;
   color: var(--text-secondary);
 }
@@ -410,15 +460,20 @@
     margin-bottom: 16px;
   }
 
+  .setting-group {
+    padding: 0 14px;
+    margin-bottom: 24px;
+  }
   .setting-row {
     flex-direction: column;
     align-items: stretch;
     gap: 12px;
-    padding: 16px 0;
+    padding: 14px 0;
   }
   .setting-row__control,
   .setting-row__control--wide {
     width: 100%;
+    align-items: stretch;
   }
   // A lone switch stays beside its label
   .setting-row:has(> .setting-row__control > hl-toggle:only-child) {

@@ -13,13 +13,14 @@
       <div class="section active">
         <div class="section__title">General</div>
         <div class="section__subtitle">Manage your app preferences and appearance.</div>
+        <h3 class="setting-heading">Appearance</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <label class="setting-row__label" for="calendar-name">Calendar Name</label>
               <div class="setting-row__desc">Choose a name for your calendar</div>
             </div>
-            <div class="name-input">
+            <div class="name-input setting-row__control">
               <hl-text-input
                 inputId="calendar-name"
                 describedBy="calendar-name-error"
@@ -34,10 +35,8 @@
               }
             </div>
           </div>
-        </div>
-        <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Theme</div>
               <div class="setting-row__desc">Choose a color theme for the entire application.</div>
             </div>
@@ -62,9 +61,10 @@
             </div>
           </div>
         </div>
+        <h3 class="setting-heading">Date &amp; time</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Time zone</div>
               <div class="setting-row__desc">Choose a time zone for your calendar</div>
             </div>
@@ -82,7 +82,7 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Time format</div>
               <div class="setting-row__desc">Show the clock as 12-hour or 24-hour time</div>
             </div>
@@ -95,9 +95,10 @@
             </div>
           </div>
         </div>
+        <h3 class="setting-heading">Countdowns</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Countdown cycling</div>
               <div class="setting-row__desc">When several events are counting down, how often the header switches</div>
             </div>
@@ -109,10 +110,8 @@
               />
             </div>
           </div>
-        </div>
-        <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">"Today is the day" pop-up time</div>
               <div class="setting-row__desc">
                 On the day of a countdown event the pop-up waits until this time, so it doesn't go off while everyone is
@@ -135,9 +134,10 @@
             </div>
           </div>
         </div>
+        <h3 class="setting-heading">Tasks</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Completed tasks</div>
               <div class="setting-row__desc">
                 What the task screen does with a task once it is done: hide it, keep it in the list as done, or move it
@@ -155,10 +155,8 @@
               }
             </div>
           </div>
-        </div>
-        <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Up for grabs list</div>
               <div class="setting-row__desc">
                 Show a shared list on the task screen for chores anyone can do. Whoever completes one is asked, and gets
@@ -174,11 +172,11 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <label class="setting-row__label" for="up-for-grabs-name">Up for grabs list name</label>
               <div class="setting-row__desc">What the shared list is called</div>
             </div>
-            <div class="name-input">
+            <div class="name-input setting-row__control">
               <hl-text-input
                 inputId="up-for-grabs-name"
                 [placeholder]="grabsNameDefault"
@@ -190,9 +188,10 @@
             </div>
           </div>
         </div>
+        <h3 class="setting-heading">Honey do list</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Honey do list</div>
               <div class="setting-row__desc">
                 Show a list on the task screen for chores around the house, sorted by season. A seasonal chore comes
@@ -208,11 +207,11 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <label class="setting-row__label" for="honey-do-name">Honey do list name</label>
               <div class="setting-row__desc">What the list is called</div>
             </div>
-            <div class="name-input">
+            <div class="name-input setting-row__control">
               <hl-text-input
                 inputId="honey-do-name"
                 [placeholder]="honeyNameDefault"
@@ -225,7 +224,7 @@
           </div>
           @for (s of seasons; track s.value) {
             <div class="setting-row">
-              <div>
+              <div class="setting-row__text">
                 <div class="setting-row__label">{{ s.label }} starts</div>
                 <div class="setting-row__desc">
                   @if ($first) {
@@ -255,16 +254,17 @@
             </div>
           }
         </div>
+        <h3 class="setting-heading">Rewards</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <label class="setting-row__label" for="reward-email">Reward emails</label>
               <div class="setting-row__desc">
                 Who gets an email when a reward is redeemed. Separate several addresses with commas; leave empty for
                 none
               </div>
             </div>
-            <div class="name-input setting-row__control--wide">
+            <div class="name-input setting-row__control setting-row__control--wide">
               <hl-text-input
                 inputId="reward-email"
                 type="email"
@@ -295,9 +295,10 @@
             </div>
           </div>
         </div>
+        <h3 class="setting-heading">Sleep screen</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <label class="setting-row__label" for="slideshow-folder">Sleep slideshow folder</label>
               <div class="setting-row__desc">
                 The Sleep button shows a slideshow of the photos in this folder and every folder inside it. It's a
@@ -305,7 +306,7 @@
                 Windows PC, a mapped drive (Z:\Photos) or a network path (\\nas\photos)
               </div>
             </div>
-            <div class="name-input setting-row__control--wide">
+            <div class="name-input setting-row__control setting-row__control--wide">
               <hl-text-input
                 inputId="slideshow-folder"
                 describedBy="slideshow-folder-status"
@@ -337,7 +338,7 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Time per photo</div>
               <div class="setting-row__desc">How long each photo stays on the sleep screen</div>
             </div>
@@ -350,7 +351,7 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">No repeats</div>
               <div class="setting-row__desc">
                 Show every photo once, in a random order, before any photo comes around again. Off, photos are picked at
@@ -366,7 +367,7 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Fall asleep at</div>
               <div class="setting-row__desc">
                 Each day the calendar goes to the sleep screen by itself at this time, and wakes up at the time below.
@@ -385,7 +386,7 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Wake up at</div>
               <div class="setting-row__desc">
                 When the calendar leaves the sleep screen and goes back to where it was
@@ -406,9 +407,10 @@
             </div>
           </div>
         </div>
+        <h3 class="setting-heading">Weather</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Weather</div>
               <div class="setting-row__desc">
                 Show the current weather in the header; tap it for the 14-day forecast
@@ -423,7 +425,7 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">City</div>
               <div class="setting-row__desc">Search by name, or add a state or country (Springfield, Illinois)</div>
             </div>
@@ -447,7 +449,7 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Units</div>
               <div class="setting-row__desc">Choose how temperatures are shown</div>
             </div>
@@ -460,10 +462,10 @@
               />
             </div>
           </div>
+          <p class="setting-credit">
+            <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>
+          </p>
         </div>
-        <p class="setting-credit">
-          <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>
-        </p>
       </div>
     }
     @case ('profiles') {
@@ -496,9 +498,10 @@
           A word-guessing game. Each player gets their own word every day and plays it once, and earns stars for solving
           it.
         </div>
+        <h3 class="setting-heading">Game</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Daily Word</div>
               <div class="setting-row__desc">Show the game in the side menu</div>
             </div>
@@ -514,9 +517,10 @@
             <p class="time-zone__error" role="alert">{{ error }}</p>
           }
         </div>
+        <h3 class="setting-heading">Stars</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Stars for {{ wordGame.settings.value().win_within }} tries or fewer</div>
               <div class="setting-row__desc">Solving it quickly</div>
             </div>
@@ -531,7 +535,7 @@
             </div>
           </div>
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Stars for more tries</div>
               <div class="setting-row__desc">
                 Solving it in {{ wordGame.settings.value().win_within + 1 }} to 6 tries. Not solving it earns none
@@ -548,15 +552,11 @@
             </div>
           </div>
         </div>
+        <h3 class="setting-heading">Who plays</h3>
+        <p class="setting-heading__desc">
+          Players are on the "Who's playing?" screen. A new difficulty starts with the next day's word.
+        </p>
         <div class="setting-group">
-          <div class="setting-row">
-            <div>
-              <div class="setting-row__label">Who plays</div>
-              <div class="setting-row__desc">
-                Players are on the "Who's playing?" screen. A new difficulty starts with the next day's word.
-              </div>
-            </div>
-          </div>
           @for (p of wordGamePlayers(); track p.profile.id) {
             <div class="setting-row word-player">
               <div class="word-player__who">
@@ -587,7 +587,7 @@
               </div>
             </div>
           } @empty {
-            <p class="setting-row__desc">No profiles yet. Add one under Profiles.</p>
+            <p class="setting-row__desc setting-group__empty">No profiles yet. Add one under Profiles.</p>
           }
         </div>
       </div>
@@ -596,9 +596,10 @@
       <div class="section active">
         <div class="section__title">Smart Home</div>
         <div class="section__subtitle">Control your Home Assistant lights and devices from a map of the house.</div>
+        <h3 class="setting-heading">General</h3>
         <div class="setting-group">
           <div class="setting-row">
-            <div>
+            <div class="setting-row__text">
               <div class="setting-row__label">Smart Home</div>
               <div class="setting-row__desc">Show Smart Home in the side menu</div>
             </div>
@@ -612,11 +613,12 @@
           </div>
         </div>
         @if (smartHome.enabled()) {
+          <h3 class="setting-heading">Home Assistant</h3>
           <div class="setting-group">
             @if (smartHome.settings.value(); as ha) {
               @if (ha.connected) {
                 <div class="setting-row">
-                  <div>
+                  <div class="setting-row__text">
                     <div class="setting-row__label">Connected to {{ ha.home || 'Home Assistant' }}</div>
                     <div class="setting-row__desc">
                       {{ ha.url }}
@@ -637,7 +639,7 @@
                 </div>
               } @else {
                 <div class="setting-row">
-                  <div>
+                  <div class="setting-row__text">
                     <label class="setting-row__label" for="home-assistant-url">Home Assistant address</label>
                     <div class="setting-row__desc">
                       You sign in on Home Assistant's own page and come back here. The calendar then keeps a token of
