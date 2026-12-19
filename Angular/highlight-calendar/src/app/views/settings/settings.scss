@@ -168,6 +168,28 @@
   }
 }
 
+/* ── Smart Home ─────────────────────────────────────────────────────── */
+.smart-home {
+  // Connected: "Sign in again" and "Disconnect", side by side, wrapping rather than running off the edge
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  // Not connected: the address, with the sign-in button under it
+  &__connect {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+
+    hl-button {
+      align-self: flex-end;
+    }
+  }
+}
+
 /* ── Theme picker ───────────────────────────────────────────────────── */
 .theme-options {
   display: flex;

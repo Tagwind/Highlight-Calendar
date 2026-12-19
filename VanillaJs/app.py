@@ -29,6 +29,7 @@ from blueprints.notifications import notifications_bp
 from blueprints.slideshow import slideshow_bp
 from blueprints.weather import weather_bp
 from blueprints.word_game import word_game_bp
+from blueprints.smart_home import smart_home_bp
 
 app = Flask(__name__)
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
@@ -48,6 +49,7 @@ app.register_blueprint(notifications_bp)
 app.register_blueprint(slideshow_bp)
 app.register_blueprint(weather_bp)
 app.register_blueprint(word_game_bp)
+app.register_blueprint(smart_home_bp)
 
 with app.app_context():
     init_db()  # creates calendar_accounts / synced_calendars / events / app_settings / profile tables if missing

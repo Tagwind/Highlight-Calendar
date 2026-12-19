@@ -13,6 +13,7 @@ import { AutoSleepService } from './services/auto-sleep.service';
 import { MealService } from './services/meal.service';
 import { NotificationService } from './services/notification.service';
 import { ThemeService } from './services/theme.service';
+import { SmartHomeService } from './services/smart-home.service';
 import { WordGameService } from './services/word-game.service';
 import { ConfirmDialog } from './base-components';
 import { isPhoneSized } from './device';
@@ -59,6 +60,7 @@ interface NavItem {
 })
 export class App {
   private readonly wordGame = inject(WordGameService);
+  private readonly smartHome = inject(SmartHomeService);
 
   private readonly allTopNav: NavItem[] = [
     { path: '/home', label: 'Home', icon: 'home' },
@@ -66,7 +68,8 @@ export class App {
     { path: '/tasks', label: 'Tasks', icon: 'tasks' },
     { path: '/rewards', label: 'Rewards', icon: 'rewards' },
     { path: '/meals', label: 'Meals', icon: 'meals' },
-    { path: '/smarthome', label: 'Smart Home', icon: 'smart-home' },
+    // Off until it is turned on in Settings › Smart Home
+    { path: '/smarthome', label: 'Smart Home', icon: 'smart-home', when: () => this.smartHome.enabled() },
     // Off until it is turned on in Settings › Daily Word
     { path: '/wordgame', label: 'Daily Word', icon: 'word-game', when: () => this.wordGame.enabled() },
     { path: '/lists', label: 'Lists', icon: 'lists' },

@@ -1,0 +1,65 @@
+import { computed, inject, Injectable, resource } from '@angular/core';
+import { SmartHomeSettings } from '../models';
+import { ApiClient } from './api-client';
+
+const OFF: SmartHomeSettings = { enabled: false, url: '', connected: false, user: '', home: '' };
+
+/** The Smart Home screen's settings: off until turned on in Settings › Smart Home. */
+@Injectable({ providedIn: 'root' })
+export class SmartHomeService {
+  private readonly api = inject(ApiClient);
+
+  readonly settings = resource({
+    loader: ({ abortSignal }) => this.fetchSettings(abortSignal),
+    defaultValue: OFF,
+  });
+  /** The screen is turned on (it is off until the settings say otherwise). */
+  readonly enabled = computed(() => this.settings.value().enabled);
+
+  /** Asks the server whether the screen is on, for the route guard (it can run before the settings have loaded). */
+  async isEnabled(): Promise<boolean> {
+    try {
+      return (await this.fetchSettings()).enabled;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Starts "Sign in with Home Assistant": the whole page goes to the server, which sends it on to Home Assistant's
+   * sign-in. It comes back to Settings › Smart Home, with `#smart-home=error&message=…` when it didn't work.
+   */
+  signIn(url: string): void {
+    window.location.href = `/auth/home-assistant/login?${new URLSearchParams({ url })}`;
+  }
+
+  /**
+   * Forgets the connection. Resolves false when the server couldn't delete its token in Home Assistant (it is then
+   * left under Profile › Security there, for deleting by hand).
+   */
+  async disconnect(): Promise<boolean> {
+    const result = await this.api.send<SmartHomeSettings & { token_deleted: boolean }>(
+      'DELETE',
+      '/api/smart-home/connection',
+    );
+    const { token_deleted, ...settings } = result;
+    this.settings.set(settings);
+    return token_deleted;
+  }
+
+  /** Saves a change, showing it straight away; on failure the saved settings come back and it rejects. */
+  async updateSettings(change: Partial<Pick<SmartHomeSettings, 'enabled'>>): Promise<void> {
+    this.settings.set({ ...this.settings.value(), ...change });
+    try {
+      this.settings.set(await this.api.send<SmartHomeSettings>('PATCH', '/api/settings/smart-home', change));
+    } catch (err) {
+      this.settings.reload();
+      throw err;
+    }
+  }
+
+  private async fetchSettings(signal?: AbortSignal): Promise<SmartHomeSettings> {
+    const saved = await this.api.get<Partial<SmartHomeSettings>>('/api/settings/smart-home', { signal });
+    return { ...OFF, ...saved, enabled: saved.enabled === true, connected: saved.connected === true };
+  }
+}

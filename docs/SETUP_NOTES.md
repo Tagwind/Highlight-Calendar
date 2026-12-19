@@ -326,6 +326,31 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 
 ---
 
+## 10. Smart Home: Home Assistant (optional)
+
+**What it is.** A Smart Home screen for controlling Home Assistant devices (a map of the house is planned). Off until turned on in **Settings › Smart Home**. While it's off, it's hidden from the side menu and `/smarthome` goes to Home.
+
+**Install (once, on each machine running the backend).** The backend talks to HA's websocket through `websocket-client`, which is in `requirements.txt`. On the Pi: `venv/bin/pip install websocket-client`, or reinstall from `requirements.txt`. `home_assistant.py` is in `build.sh`'s file list.
+
+**Connecting: "Sign in with Home Assistant"**
+1. In **Settings › Smart Home**, turn it on, check the address (it suggests `http://homeassistant.local:8123`), and click **Sign in with Home Assistant**.
+2. Sign in on HA's own page. It sends you back to Settings showing "Connected to <home name>".
+3. Nothing needs setting up in HA first: no app registration, no `cors_allowed_origins`, and no token to copy.
+
+**How it works** (details in `VanillaJs/home_assistant.py`)
+- The app's own address is its `client_id`, and the callback (`/auth/home-assistant/callback`) is on the same host, so HA accepts it as is.
+- The code from the sign-in is traded for a 30-minute login. The backend uses that to create a long-lived token named **Highlight Calendar** (10 years), then revokes the short login.
+- The token is stored encrypted in `app_settings` (`smart_home_token`, through `token_crypto`) and never goes to the browser.
+- **Disconnect** deletes the token in HA as well. If HA can't be reached, the app says so and the token is left for deleting by hand under Profile › Security.
+- Signing in again replaces the token and deletes the old one in HA.
+
+**Gotchas**
+- HA's address must work from **both** the browser you sign in on **and** the backend, because the browser visits HA's sign-in page and the backend makes the calls. A fixed IP (a DHCP reservation in the router) is the safest choice. `.local` names don't resolve everywhere.
+- The `client_id` is the address the app was opened at (`http://localhost:4200/` with `ng serve`, `http://<pi>:5000/` on the Pi). HA shows it on its sign-in page, and that's expected.
+- The token is a full login to your HA user. To give the calendar less reach, sign in as a separate non-admin HA user.
+
+---
+
 ## First-run wizard: ideas
 
 **What it can and can't do.** The wizard runs inside the app, so everything in sections 1–3 has to be done before it can appear. It can cover section 7 and the slideshow folder (section 6), connect calendars, and test the optional AI connection.
@@ -342,7 +367,8 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 7. Optional AI: Ollama address with a "Test connection" button, or skip.
 8. Optional email: who gets reward emails, with "Send a test email" (only when Hermes email is set up, section 5), or skip.
 9. Optional Daily Word: turn it on, pick who plays and each player's difficulty, or skip (section 9).
-10. Done: show the phone address and a QR code for the companion app.
+10. Optional Smart Home: turn it on, enter the Home Assistant address and token, and "Test connection", or skip (section 10).
+11. Done: show the phone address and a QR code for the companion app.
 
 **Build notes**
 - The `Wizard` / `WizardStep` components in `complex/wizards/` already exist.

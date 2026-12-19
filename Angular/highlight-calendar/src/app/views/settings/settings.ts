@@ -7,6 +7,7 @@ import { MajorEventsPanel } from './major-events-panel/major-events-panel';
 import { Profiles } from './profiles/profiles';
 import {
   AvatarComponent,
+  Button,
   DatePicker,
   DatePickerValue,
   DropDown,
@@ -32,14 +33,24 @@ import {
   ProfileService,
   RewardService,
   SlideshowService,
+  ConfirmService,
+  SmartHomeService,
+  ToastService,
   WordGameService,
 } from '../../services';
-import { SLIDESHOW_SECONDS, SlideshowSeconds, WORD_GAME_DIFFICULTIES, WORD_GAME_MAX_STARS } from '../../models';
+import {
+  DEFAULT_HOME_ASSISTANT_URL,
+  SLIDESHOW_SECONDS,
+  SlideshowSeconds,
+  WORD_GAME_DIFFICULTIES,
+  WORD_GAME_MAX_STARS,
+} from '../../models';
 
 /** How long typing in the reward email box pauses before it is saved. */
 const EMAIL_SAVE_DELAY_MS = 800;
 
-type SectionId = 'general' | 'profiles' | 'calendar' | 'events' | 'wordgame' | 'notifications' | 'privacy';
+type SectionId =
+  'general' | 'profiles' | 'calendar' | 'events' | 'wordgame' | 'smarthome' | 'notifications' | 'privacy';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Days in each month of a year that isn't a leap year (a season can't start on Feb 29). */
@@ -63,6 +74,7 @@ function toCityOption(city: WeatherLocation): DropDownOption {
   selector: 'hl-settings',
   imports: [
     AvatarComponent,
+    Button,
     CalendarAccountsPanel,
     DatePicker,
     DropDown,
@@ -147,6 +159,7 @@ export class Settings {
     { id: 'calendar', label: 'Calendars', icon: '📅' },
     { id: 'events', label: 'Major events', icon: '🎉' },
     { id: 'wordgame', label: 'Daily Word', icon: '🔤' },
+    { id: 'smarthome', label: 'Smart Home', icon: '🏠' },
     { id: 'notifications', label: 'Notifications', icon: '🔔' },
     { id: 'privacy', label: 'Privacy', icon: '🔒' },
   ];
@@ -162,6 +175,7 @@ export class Settings {
   // ... and so does a link to #calendar-accounts while Settings is already open (from the notification center)
   private readonly followFragment = this.route.fragment.pipe(takeUntilDestroyed()).subscribe((f) => {
     if (f === 'calendar-accounts') this.section.set('calendar');
+    if (f?.startsWith('smart-home')) this.section.set('smarthome');
   });
 
   protected onZone(value: string | string[] | null) {
@@ -484,8 +498,75 @@ export class Settings {
     }
   }
 
+  // ── Smart Home ───────────────────────────────────────────────
+  protected readonly smartHome = inject(SmartHomeService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toast = inject(ToastService);
+  protected readonly smartHomeError = signal<string | null>(this.signInError(this.route.snapshot.fragment));
+  /** What's typed in the address box: the saved address, or where a new Home Assistant answers, until edited. */
+  protected readonly smartHomeUrlTyped = signal<string | null>(null);
+  protected readonly smartHomeUrl = computed(
+    () => this.smartHomeUrlTyped() ?? (this.smartHome.settings.value().url || DEFAULT_HOME_ASSISTANT_URL),
+  );
+  protected readonly disconnecting = signal(false);
+  protected readonly defaultHomeAssistantUrl = DEFAULT_HOME_ASSISTANT_URL;
+
+  protected onSmartHomeSignIn() {
+    const url = this.smartHomeUrl().trim();
+    if (!url) {
+      this.smartHomeError.set("Enter Home Assistant's address first");
+      return;
+    }
+    this.smartHome.signIn(url);
+  }
+
+  protected async onSmartHomeDisconnect() {
+    const { home } = this.smartHome.settings.value();
+    const confirmed = await this.confirm.ask({
+      title: 'Disconnect Home Assistant?',
+      message: `The calendar will stop controlling ${home || 'your home'} until you sign in again.`,
+      confirmLabel: 'Disconnect',
+      danger: true,
+    });
+    if (!confirmed) return;
+    this.smartHomeError.set(null);
+    this.disconnecting.set(true);
+    try {
+      const tokenDeleted = await this.smartHome.disconnect();
+      if (!tokenDeleted) {
+        this.toast.show({
+          title: 'Disconnected',
+          description:
+            'Home Assistant couldn\'t be reached, so its token is still there. Delete "Highlight Calendar" under ' +
+            'your profile › Security in Home Assistant.',
+          kind: 'info',
+        });
+      }
+    } catch (err) {
+      this.smartHomeError.set(err instanceof Error ? err.message : 'Could not disconnect');
+    } finally {
+      this.disconnecting.set(false);
+    }
+  }
+
+  /** The reason a "Sign in with Home Assistant" came back without connecting (#smart-home=error&message=…). */
+  private signInError(fragment: string | null): string | null {
+    const params = new URLSearchParams(fragment ?? '');
+    return params.get('smart-home') === 'error' ? params.get('message') || "Signing in didn't work" : null;
+  }
+
+  protected async onSmartHome(enabled: boolean) {
+    this.smartHomeError.set(null);
+    try {
+      await this.smartHome.updateSettings({ enabled });
+    } catch (err) {
+      this.smartHomeError.set(err instanceof Error ? err.message : 'Could not save');
+    }
+  }
+
   private initialSection(): SectionId {
     const f = this.route.snapshot.fragment ?? '';
+    if (f.startsWith('smart-home')) return 'smarthome';
     return f === 'calendar-accounts' || f.startsWith('connect-wizard=') ? 'calendar' : 'general';
   }
 }

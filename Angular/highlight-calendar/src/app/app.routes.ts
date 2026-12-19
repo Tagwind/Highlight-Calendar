@@ -1,8 +1,17 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { isPhoneSized } from './device';
+import { SmartHomeService } from './services/smart-home.service';
 
 /** Where the app opens: the companion app on a phone, Home everywhere else. */
 const startPage = () => (isPhoneSized() ? 'companion' : 'home');
+
+/** Lets the Smart Home screen open only once it is turned on in Settings; until then its address leads Home. */
+async function smartHomeOn() {
+  const smartHome = inject(SmartHomeService);
+  const home = inject(Router).parseUrl('/home');
+  return (await smartHome.isEnabled()) || home;
+}
 
 export const routes: Routes = [
   {
@@ -50,6 +59,7 @@ export const routes: Routes = [
   },
   {
     path: 'smarthome',
+    canActivate: [smartHomeOn],
     loadComponent: () => import('./views/smart-home/smart-home').then((m) => m.SmartHome),
   },
   {

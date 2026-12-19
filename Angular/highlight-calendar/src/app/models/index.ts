@@ -9,3 +9,4 @@ export * from './weather';
 export * from './major-event';
 export * from './meal';
 export * from './word-game';
+export * from './smart-home';

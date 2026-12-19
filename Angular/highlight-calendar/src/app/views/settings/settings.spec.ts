@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { WordGameSettings } from '../../models';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { SmartHomeSettings, WordGameSettings } from '../../models';
+import { ConfirmService, SmartHomeService } from '../../services';
 import { Settings } from './settings';
 
 describe('Settings', () => {
@@ -134,5 +136,116 @@ describe('Settings › Daily Word', () => {
     await choose('Stars for solving it in more than 3 tries', 'None');
     expect(patches.slice(1)).toEqual([{ stars_quick: 5 }, { stars_pass: 0 }]);
     expect(dropDown('Stars for solving it in more than 3 tries').textContent).toContain('None');
+  });
+});
+
+describe('Settings › Smart Home', () => {
+  let fixture: ComponentFixture<Settings>;
+  let saved: SmartHomeSettings;
+  let requests: { method: string; body?: unknown }[];
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+    await fixture.whenStable();
+  };
+  const toggle = () => el().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Turn on Smart Home"]')!;
+  const button = (label: string) =>
+    Array.from(el().querySelectorAll<HTMLButtonElement>('hl-button button')).find((b) =>
+      b.textContent!.includes(label),
+    );
+  const address = () => el().querySelector<HTMLInputElement>('#home-assistant-url');
+
+  async function open(settings: Partial<SmartHomeSettings>, fragment: string | null = null) {
+    saved = { enabled: false, url: '', connected: false, user: '', home: '', ...settings };
+    requests = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/settings/smart-home')) {
+        if (init?.method === 'PATCH') {
+          const change = JSON.parse(init.body as string);
+          requests.push({ method: 'PATCH', body: change });
+          saved = { ...saved, ...change };
+        }
+        return Response.json(saved);
+      }
+      if (url === '/api/smart-home/connection' && init?.method === 'DELETE') {
+        requests.push({ method: 'DELETE' });
+        saved = { ...saved, connected: false, user: '', home: '' };
+        return Response.json({ ...saved, token_deleted: true });
+      }
+      return Response.json(url.startsWith('/api/settings/') ? {} : []);
+    });
+    await TestBed.configureTestingModule({
+      imports: [Settings],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { fragment }, fragment: of(fragment) } },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(Settings);
+    await settle();
+    if (!fragment) {
+      Array.from(el().querySelectorAll<HTMLButtonElement>('.nav__item'))
+        .find((b) => b.textContent!.includes('Smart Home'))!
+        .click();
+      await settle();
+    }
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts off, with nothing to connect, and turns on and off again', async () => {
+    await open({});
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(address()).toBeNull();
+
+    toggle().click();
+    await settle();
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    expect(address()).not.toBeNull();
+
+    toggle().click();
+    await settle();
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(requests).toEqual([
+      { method: 'PATCH', body: { enabled: true } },
+      { method: 'PATCH', body: { enabled: false } },
+    ]);
+  });
+
+  it('suggests where a new Home Assistant answers, and signs in at the address typed', async () => {
+    await open({ enabled: true });
+    const signIn = vi.spyOn(TestBed.inject(SmartHomeService), 'signIn').mockImplementation(() => undefined);
+    expect(address()!.value).toBe('http://homeassistant.local:8123');
+
+    address()!.value = '192.168.1.20:8123';
+    address()!.dispatchEvent(new Event('input'));
+    await settle();
+    button('Sign in with Home Assistant')!.click();
+    expect(signIn).toHaveBeenCalledWith('192.168.1.20:8123');
+  });
+
+  it('shows the connection, and disconnects after asking', async () => {
+    await open({ enabled: true, url: 'http://ha.test:8123', connected: true, user: 'Taylor', home: 'Our House' });
+    expect(el().textContent).toContain('Connected to Our House');
+    expect(el().textContent).toContain('signed in as Taylor');
+    expect(address()).toBeNull();
+
+    vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+    button('Disconnect')!.click();
+    await settle();
+    expect(requests).toEqual([{ method: 'DELETE' }]);
+    expect(el().textContent).not.toContain('Connected to');
+    expect(address()!.value).toBe('http://ha.test:8123');
+  });
+
+  it('opens on Smart Home with the reason when a sign-in comes back without connecting', async () => {
+    const message = "Couldn't reach Home Assistant at http://ha.test:8123.";
+    await open({ enabled: true }, new URLSearchParams({ 'smart-home': 'error', message }).toString());
+    expect(el().querySelector('.section__title')!.textContent).toBe('Smart Home');
+    expect(el().querySelector('[role="alert"]')!.textContent).toContain(message);
   });
 });
