@@ -5,7 +5,15 @@ import { Theme, ThemeService } from '../../services/theme.service';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { MajorEventsPanel } from './major-events-panel/major-events-panel';
 import { Profiles } from './profiles/profiles';
-import { DatePicker, DatePickerValue, DropDown, DropDownOption, TextInput, Toggle } from '../../base-components';
+import {
+  AvatarComponent,
+  DatePicker,
+  DatePickerValue,
+  DropDown,
+  DropDownOption,
+  TextInput,
+  Toggle,
+} from '../../base-components';
 import { deviceTimeZone, TIME_ZONE_SEARCH_NAMES, timeZoneList } from '../../utils/time-utils';
 import { locationKey, locationLabel, WeatherLocation } from '../../models/weather';
 import { WeatherService } from '../../services/weather.service';
@@ -21,15 +29,17 @@ import {
   HONEY_DO_NAME_MAX,
   COUNTDOWN_CYCLE_SECONDS,
   DEFAULT_CALENDAR_NAME,
+  ProfileService,
   RewardService,
   SlideshowService,
+  WordGameService,
 } from '../../services';
-import { SLIDESHOW_SECONDS, SlideshowSeconds } from '../../models';
+import { SLIDESHOW_SECONDS, SlideshowSeconds, WORD_GAME_DIFFICULTIES, WORD_GAME_MAX_STARS } from '../../models';
 
 /** How long typing in the reward email box pauses before it is saved. */
 const EMAIL_SAVE_DELAY_MS = 800;
 
-type SectionId = 'general' | 'profiles' | 'calendar' | 'events' | 'notifications' | 'privacy';
+type SectionId = 'general' | 'profiles' | 'calendar' | 'events' | 'wordgame' | 'notifications' | 'privacy';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Days in each month of a year that isn't a leap year (a season can't start on Feb 29). */
@@ -51,7 +61,16 @@ function toCityOption(city: WeatherLocation): DropDownOption {
 
 @Component({
   selector: 'hl-settings',
-  imports: [CalendarAccountsPanel, DatePicker, DropDown, MajorEventsPanel, Profiles, TextInput, Toggle],
+  imports: [
+    AvatarComponent,
+    CalendarAccountsPanel,
+    DatePicker,
+    DropDown,
+    MajorEventsPanel,
+    Profiles,
+    TextInput,
+    Toggle,
+  ],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })
@@ -127,6 +146,7 @@ export class Settings {
     { id: 'profiles', label: 'Profiles', icon: '👤' },
     { id: 'calendar', label: 'Calendars', icon: '📅' },
     { id: 'events', label: 'Major events', icon: '🎉' },
+    { id: 'wordgame', label: 'Daily Word', icon: '🔤' },
     { id: 'notifications', label: 'Notifications', icon: '🔔' },
     { id: 'privacy', label: 'Privacy', icon: '🔒' },
   ];
@@ -415,6 +435,53 @@ export class Settings {
 
   protected onTimeFormat(value: string | string[] | null) {
     if (value === '12' || value === '24') this.appSettings.setTimeFormat(value);
+  }
+
+  // ── Daily Word ───────────────────────────────────────────────
+  protected readonly wordGame = inject(WordGameService);
+  private readonly profileService = inject(ProfileService);
+  protected readonly wordGameError = signal<string | null>(null);
+  protected readonly difficultyOptions: DropDownOption[] = WORD_GAME_DIFFICULTIES.map((d) => ({ ...d }));
+  /** 0 ("None") up to the most the server allows. */
+  protected readonly starOptions: DropDownOption[] = Array.from({ length: WORD_GAME_MAX_STARS + 1 }, (_, n) => ({
+    value: String(n),
+    label: n ? `${n} ⭐` : 'None',
+  }));
+  /** Every profile, with whether it plays (off until turned on) and its difficulty (hard unless changed). */
+  protected readonly wordGamePlayers = computed(() => {
+    const flags = new Map(this.wordGame.settings.value().profiles.map((p) => [p.profile_id, p]));
+    return this.profileService.profiles.value().map((profile) => ({
+      profile,
+      enabled: flags.get(profile.id)?.enabled ?? false,
+      difficulty: flags.get(profile.id)?.difficulty ?? 'hard',
+    }));
+  });
+
+  protected onWordGame(enabled: boolean) {
+    void this.saveWordGame({ enabled });
+  }
+
+  protected onWordGamePlayer(profileId: number, enabled: boolean) {
+    void this.saveWordGame({ profiles: [{ profile_id: profileId, enabled }] });
+  }
+
+  protected onWordGameDifficulty(profileId: number, value: string | string[] | null) {
+    const difficulty = WORD_GAME_DIFFICULTIES.find((d) => d.value === value)?.value;
+    if (difficulty) void this.saveWordGame({ profiles: [{ profile_id: profileId, difficulty }] });
+  }
+
+  protected onWordGameStars(which: 'stars_quick' | 'stars_pass', value: string | string[] | null) {
+    const n = Number(value);
+    if (typeof value === 'string' && Number.isInteger(n)) void this.saveWordGame({ [which]: n });
+  }
+
+  private async saveWordGame(change: Parameters<WordGameService['updateSettings']>[0]) {
+    this.wordGameError.set(null);
+    try {
+      await this.wordGame.updateSettings(change);
+    } catch (err) {
+      this.wordGameError.set(err instanceof Error ? err.message : 'Could not save');
+    }
   }
 
   private initialSection(): SectionId {

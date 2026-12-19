@@ -145,6 +145,29 @@
   line-height: 1.5;
 }
 
+/* ── Daily Word players ─────────────────────────────────────────────── */
+.word-player {
+  padding: 12px 0;
+
+  &__who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    .setting-row__label {
+      margin: 0;
+    }
+  }
+  &__toggles {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+  &__difficulty {
+    min-width: 12rem;
+  }
+}
+
 /* ── Theme picker ───────────────────────────────────────────────────── */
 .theme-options {
   display: flex;

@@ -24,3 +24,4 @@ export * from './theme.service';
 export * from './toast.service';
 export * from './weather.service';
 export * from './meal.service';
+export * from './word-game.service';

@@ -28,3 +28,5 @@ export * from './recipe-detail-dialog/recipe-detail-dialog';
 export * from './recipe-import/recipe-import';
 export * from './word-board/word-board';
 export * from './word-keyboard/word-keyboard';
+export * from './word-game-picker/word-game-picker';
+export * from './word-game-stats/word-game-stats';

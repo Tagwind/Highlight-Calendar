@@ -1,7 +1,7 @@
 @if (!bare()) {
   <nav class="sidebar" aria-label="Main">
     <div class="sidebar__group">
-      @for (item of topNav; track item.path) {
+      @for (item of topNav(); track item.path) {
         <a class="sidebar__link" [routerLink]="item.path" routerLinkActive="active">
           <hl-icon [name]="item.icon" [size]="24" />
           <span>{{ item.label }}</span>

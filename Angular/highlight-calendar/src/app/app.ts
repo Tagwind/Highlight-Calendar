@@ -13,6 +13,7 @@ import { AutoSleepService } from './services/auto-sleep.service';
 import { MealService } from './services/meal.service';
 import { NotificationService } from './services/notification.service';
 import { ThemeService } from './services/theme.service';
+import { WordGameService } from './services/word-game.service';
 import { ConfirmDialog } from './base-components';
 import { isPhoneSized } from './device';
 
@@ -34,6 +35,8 @@ interface NavItem {
   path: string;
   label: string;
   icon: string;
+  /** Shown only while this is true; always shown without it. */
+  when?: () => boolean;
 }
 
 @Component({
@@ -55,17 +58,21 @@ interface NavItem {
   templateUrl: './app.html',
 })
 export class App {
-  /** Sidebar links, stacked from the top. */
-  protected readonly topNav: NavItem[] = [
+  private readonly wordGame = inject(WordGameService);
+
+  private readonly allTopNav: NavItem[] = [
     { path: '/home', label: 'Home', icon: 'home' },
     { path: '/calendar', label: 'Calendar', icon: 'calendar' },
     { path: '/tasks', label: 'Tasks', icon: 'tasks' },
     { path: '/rewards', label: 'Rewards', icon: 'rewards' },
     { path: '/meals', label: 'Meals', icon: 'meals' },
     { path: '/smarthome', label: 'Smart Home', icon: 'smart-home' },
-    { path: '/wordgame', label: 'Word Game', icon: 'word-game' },
+    // Off until it is turned on in Settings › Daily Word
+    { path: '/wordgame', label: 'Daily Word', icon: 'word-game', when: () => this.wordGame.enabled() },
     { path: '/lists', label: 'Lists', icon: 'lists' },
   ];
+  /** Sidebar links, stacked from the top. */
+  protected readonly topNav = computed(() => this.allTopNav.filter((item) => !item.when || item.when()));
   /** Sidebar links, stacked at the bottom. */
   protected readonly bottomNav: NavItem[] = [
     { path: '/sleep', label: 'Sleep', icon: 'sleep' },

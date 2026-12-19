@@ -21,7 +21,9 @@ describe('Lists', () => {
     await fixture.whenStable();
   };
   const card = (name: string) =>
-    [...el().querySelectorAll<HTMLElement>('hl-list-card')].find((c) => c.querySelector('.name')?.textContent === name)!;
+    [...el().querySelectorAll<HTMLElement>('hl-list-card')].find(
+      (c) => c.querySelector('.name')?.textContent === name,
+    )!;
 
   beforeEach(async () => {
     lists = [

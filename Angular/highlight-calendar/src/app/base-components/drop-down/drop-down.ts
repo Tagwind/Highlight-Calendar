@@ -59,6 +59,8 @@ export class DropDown {
   fitLargest = input(false, { transform: booleanAttribute });
   /** The trigger always shows this text, whatever is selected, e.g. "Filter". */
   fixedLabel = input<string | null>(null);
+  /** The trigger's accessible name, for a drop-down with no visible label of its own. */
+  ariaLabel = input<string | null>(null);
   /**
    * Draws each row from this template instead of the icon and label, e.g. a name with a switch:
    * `<ng-template #row let-opt let-selected="selected">…</ng-template>`. Clicking anywhere on a row still

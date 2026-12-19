@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
-import { LetterState, MAX_GUESSES, scoreGuess, WORD_LENGTH } from '../../utils/word-game';
+import { WordGameRow } from '../../models';
+import { LetterState } from '../../utils/word-game';
 
 interface Cell {
   letter: string;
@@ -13,45 +14,49 @@ interface Row {
   current: boolean;
 }
 
+const LABELS: Record<LetterState, string> = {
+  correct: 'in the right spot',
+  present: 'in the word, wrong spot',
+  absent: 'not in the word',
+};
+
 /**
- * The word game's grid: one row per guess, each letter colored by how it compares with the answer, then the row
- * being typed, then empty rows up to the number of guesses allowed. Rows flip over as they are guessed.
- *   <hl-word-board [guesses]="['crane']" [current]="'sl'" answer="slate" />
+ * The word game's grid: one row per guess, each letter colored as the server scored it, then the row being typed
+ * (while the game is on), then empty rows up to the number of guesses allowed. Rows flip over as they are guessed.
+ *   <hl-word-board [rows]="game.rows" [length]="5" [maxGuesses]="6" [current]="'sl'" [typing]="true" />
  *   <hl-word-board ... [shake]="tick" />   shakes the row being typed whenever tick changes (and isn't 0)
  */
 @Component({
   selector: 'hl-word-board',
   templateUrl: './word-board.html',
   styleUrl: './word-board.scss',
+  host: { '[style.--letters]': 'length()', '[style.--rows]': 'maxGuesses()' },
 })
 export class WordBoard {
-  readonly guesses = input.required<readonly string[]>();
-  readonly answer = input.required<string>();
+  readonly rows = input.required<readonly WordGameRow[]>();
+  /** Letters in the word. */
+  readonly length = input(5);
+  readonly maxGuesses = input(6);
   /** What has been typed of the next guess. */
   readonly current = input('');
+  /** The game is still on, so there is a row to type into. */
+  readonly typing = input(true);
   /** Change it (to anything but 0) to shake the row being typed, e.g. for a word that isn't allowed. */
   readonly shake = input(0);
 
-  protected readonly rows = computed<Row[]>(() => {
-    const answer = this.answer();
-    const rows: Row[] = this.guesses().map((guess) => {
-      const states = scoreGuess(guess, answer);
-      return { current: false, cells: [...guess].map((letter, i) => ({ letter, state: states[i] })) };
-    });
-    if (rows.length < MAX_GUESSES && !this.guesses().includes(answer)) {
-      const typed = this.current();
-      const cells = Array.from({ length: WORD_LENGTH }, (_, i) => ({ letter: typed[i] ?? '', state: null }));
-      rows.push({ current: true, cells });
-    }
-    while (rows.length < MAX_GUESSES) {
-      rows.push({ current: false, cells: Array.from({ length: WORD_LENGTH }, () => ({ letter: '', state: null })) });
-    }
-    return rows;
+  protected readonly grid = computed<Row[]>(() => {
+    const length = this.length();
+    const blank = (letters = '') => Array.from({ length }, (_, i) => ({ letter: letters[i] ?? '', state: null }));
+    const grid: Row[] = this.rows().map(({ guess, states }) => ({
+      current: false,
+      cells: [...guess].map((letter, i) => ({ letter, state: states[i] })),
+    }));
+    if (this.typing() && grid.length < this.maxGuesses()) grid.push({ current: true, cells: blank(this.current()) });
+    while (grid.length < this.maxGuesses()) grid.push({ current: false, cells: blank() });
+    return grid;
   });
 
   protected stateLabel(cell: Cell): string {
-    if (!cell.state) return cell.letter;
-    const what = { correct: 'in the right spot', present: 'in the word, wrong spot', absent: 'not in the word' };
-    return `${cell.letter}, ${what[cell.state]}`;
+    return cell.state ? `${cell.letter}, ${LABELS[cell.state]}` : cell.letter;
   }
 }

@@ -1,10 +1,4 @@
-<button
-  type="button"
-  class="trigger"
-  aria-haspopup="true"
-  [attr.aria-expanded]="open()"
-  (click)="open.set(!open())"
->
+<button type="button" class="trigger" aria-haspopup="true" [attr.aria-expanded]="open()" (click)="open.set(!open())">
   <span class="summary">{{ summary() }}</span>
   <hl-icon class="chevron" name="chevron-down" />
 </button>
@@ -18,11 +12,7 @@
 
     @for (cal of calendars(); track cal.id) {
       <label class="option">
-        <input
-          type="checkbox"
-          [checked]="selectedIds().includes(cal.id)"
-          (change)="toggle(cal.id)"
-        />
+        <input type="checkbox" [checked]="selectedIds().includes(cal.id)" (change)="toggle(cal.id)" />
         <span class="text">
           <span class="name">{{ cal.name }}</span>
           @if (cal.account) {
@@ -39,7 +29,11 @@
             [class.on]="primaryIds().includes(cal.id)"
             [attr.aria-pressed]="primaryIds().includes(cal.id)"
             [attr.aria-label]="'Primary calendar: ' + cal.name"
-            [title]="primaryIds().includes(cal.id) ? 'Primary: ticked when this profile is chosen for an event' : 'Make primary'"
+            [title]="
+              primaryIds().includes(cal.id)
+                ? 'Primary: ticked when this profile is chosen for an event'
+                : 'Make primary'
+            "
             (click)="togglePrimary(cal.id)"
           >
             <hl-icon name="star" [size]="16" />

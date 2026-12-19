@@ -1,0 +1,23 @@
+<div class="picker">
+  <h2 class="picker__title">Who's playing?</h2>
+  <div class="picker__people" role="group" aria-label="Who's playing">
+    @for (p of players(); track p.profile.id) {
+      @let stage = stageOf(p);
+      <div class="player" [class.player--busy]="busyId() === p.profile.id">
+        <hl-avatar
+          size="xl"
+          [clickable]="busyId() === null"
+          [icon]="p.profile.icon"
+          [color]="p.profile.color"
+          [label]="firstLetter(p.profile.name)"
+          [badge]="stage.badge"
+          [badgeColor]="stage.color"
+          [ariaLabel]="p.profile.name + ': ' + stage.hint"
+          (avatarClick)="pick.emit(p.profile.id)"
+        />
+        <span class="player__name">{{ p.profile.name }}</span>
+        <span class="player__hint" aria-hidden="true">{{ stage.hint }}</span>
+      </div>
+    }
+  </div>
+</div>

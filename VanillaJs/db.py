@@ -192,7 +192,7 @@ CREATE TABLE IF NOT EXISTS star_ledger (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     amount INTEGER NOT NULL,
-    reason TEXT NOT NULL,              -- 'task' | 'reward' | 'manual' (given or taken away by hand)
+    reason TEXT NOT NULL,              -- 'task' | 'reward' | 'manual' (given or taken away by hand) | 'word_game'
     completion_id INTEGER REFERENCES task_completions(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -757,6 +757,64 @@ def _v17_pending_recipes(db):
     )
 
 
+def _v18_word_game(db):
+    """word_game_wins: who solved the daily word game on which day (blueprints/word_game.py), and the stars it gave
+    them (a 'word_game' star_ledger row each). One row per profile per day, so the stars can't be claimed twice."""
+    db.execute(
+        """CREATE TABLE word_game_wins (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               day TEXT NOT NULL,                                -- YYYY-MM-DD, the puzzle's day
+               profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+               guesses INTEGER NOT NULL CHECK (guesses BETWEEN 1 AND 6),
+               stars INTEGER NOT NULL CHECK (stars >= 1),
+               created_at TEXT NOT NULL DEFAULT (datetime('now')),
+               UNIQUE (day, profile_id)
+           )"""
+    )
+
+
+def _v19_word_game_per_profile(db):
+    """word_games: the daily word game is played by one profile at a time, each with its own word (blueprints/
+    word_game.py). One row per profile per day holds the word, the guesses so far and how it ended, so a game can be
+    picked up on any screen and can't be played twice. Replaces word_game_wins (a shared game, never used: its
+    stars, if any, stay in star_ledger)."""
+    db.execute("DROP TABLE word_game_wins")
+    db.execute(
+        """CREATE TABLE word_games (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               day TEXT NOT NULL,                                -- YYYY-MM-DD in the calendar's time zone
+               profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+               kids INTEGER NOT NULL DEFAULT 0 CHECK (kids IN (0, 1)),  -- played with the kids' word list
+               answer TEXT NOT NULL,
+               guesses TEXT NOT NULL DEFAULT '[]',               -- JSON list of the words guessed, in order
+               status TEXT NOT NULL DEFAULT 'playing' CHECK (status IN ('playing', 'won', 'lost')),
+               stars INTEGER NOT NULL DEFAULT 0 CHECK (stars >= 0),
+               started_at TEXT NOT NULL DEFAULT (datetime('now')),
+               finished_at TEXT,
+               UNIQUE (day, profile_id)
+           )"""
+    )
+    db.execute("CREATE INDEX idx_word_games_profile ON word_games(profile_id, day)")
+
+
+def _v20_word_game_difficulty(db):
+    """The Daily Word has three difficulties instead of a kids' version: easy (3-letter words), medium (4-letter, what
+    the kids' version was) and hard (5-letter, the regular game). word_games gets a difficulty column, filled in from
+    kids (which is left in place, no longer used), and a profile's 'word_game_kids' setting becomes
+    'word_game_difficulty'."""
+    db.execute(
+        "ALTER TABLE word_games ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'hard' "
+        "CHECK (difficulty IN ('easy', 'medium', 'hard'))"
+    )
+    db.execute("UPDATE word_games SET difficulty = CASE WHEN kids = 1 THEN 'medium' ELSE 'hard' END")
+    db.execute(
+        """INSERT OR REPLACE INTO profile_settings (profile_id, key, value)
+           SELECT profile_id, 'word_game_difficulty', '"medium"' FROM profile_settings
+           WHERE key = 'word_game_kids' AND value = 'true'"""
+    )
+    db.execute("DELETE FROM profile_settings WHERE key = 'word_game_kids'")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -786,6 +844,9 @@ MIGRATIONS = (
     (_v15_meals, False),
     (_v16_recipe_categories, False),
     (_v17_pending_recipes, False),
+    (_v18_word_game, False),
+    (_v19_word_game_per_profile, False),
+    (_v20_word_game_difficulty, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

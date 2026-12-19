@@ -11,6 +11,7 @@
     tabindex="0"
     role="combobox"
     aria-haspopup="listbox"
+    [attr.aria-label]="ariaLabel()"
     [attr.aria-expanded]="isOpen()"
     [attr.aria-controls]="listId"
     (click)="toggle()"

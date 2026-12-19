@@ -1,13 +1,4 @@
-import {
-  Component,
-  ElementRef,
-  inject,
-  input,
-  model,
-  output,
-  signal,
-  computed,
-} from '@angular/core';
+import { Component, ElementRef, inject, input, model, output, signal, computed } from '@angular/core';
 import { Icon } from '../../../../icon';
 
 export interface CalendarOption {

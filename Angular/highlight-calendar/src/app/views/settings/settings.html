@@ -410,7 +410,9 @@
           <div class="setting-row">
             <div>
               <div class="setting-row__label">Weather</div>
-              <div class="setting-row__desc">Show the current weather in the header; tap it for the 14-day forecast</div>
+              <div class="setting-row__desc">
+                Show the current weather in the header; tap it for the 14-day forecast
+              </div>
             </div>
             <div class="setting-row__control">
               <hl-toggle
@@ -485,6 +487,109 @@
           Holidays, birthdays and other big days. Home counts down to the next one. Birthdays come from the profiles.
         </div>
         <hl-major-events-panel />
+      </div>
+    }
+    @case ('wordgame') {
+      <div class="section active">
+        <div class="section__title">Daily Word</div>
+        <div class="section__subtitle">
+          A word-guessing game. Each player gets their own word every day and plays it once, and earns stars for solving
+          it.
+        </div>
+        <div class="setting-group">
+          <div class="setting-row">
+            <div>
+              <div class="setting-row__label">Daily Word</div>
+              <div class="setting-row__desc">Show the game in the side menu</div>
+            </div>
+            <div class="setting-row__control">
+              <hl-toggle
+                ariaLabel="Turn on the Daily Word"
+                [checked]="wordGame.enabled()"
+                (checkedChange)="onWordGame($event)"
+              />
+            </div>
+          </div>
+          @if (wordGameError(); as error) {
+            <p class="time-zone__error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="setting-group">
+          <div class="setting-row">
+            <div>
+              <div class="setting-row__label">Stars for {{ wordGame.settings.value().win_within }} tries or fewer</div>
+              <div class="setting-row__desc">Solving it quickly</div>
+            </div>
+            <div class="setting-row__control">
+              <hl-drop-down
+                ariaLabel="Stars for solving it in 3 tries or fewer"
+                [options]="starOptions"
+                [disabled]="!wordGame.enabled()"
+                [value]="'' + wordGame.settings.value().stars_quick"
+                (valueChange)="onWordGameStars('stars_quick', $event)"
+              />
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-row__label">Stars for more tries</div>
+              <div class="setting-row__desc">
+                Solving it in {{ wordGame.settings.value().win_within + 1 }} to 6 tries. Not solving it earns none
+              </div>
+            </div>
+            <div class="setting-row__control">
+              <hl-drop-down
+                ariaLabel="Stars for solving it in more than 3 tries"
+                [options]="starOptions"
+                [disabled]="!wordGame.enabled()"
+                [value]="'' + wordGame.settings.value().stars_pass"
+                (valueChange)="onWordGameStars('stars_pass', $event)"
+              />
+            </div>
+          </div>
+        </div>
+        <div class="setting-group">
+          <div class="setting-row">
+            <div>
+              <div class="setting-row__label">Who plays</div>
+              <div class="setting-row__desc">
+                Players are on the "Who's playing?" screen. A new difficulty starts with the next day's word.
+              </div>
+            </div>
+          </div>
+          @for (p of wordGamePlayers(); track p.profile.id) {
+            <div class="setting-row word-player">
+              <div class="word-player__who">
+                <hl-avatar
+                  size="sm"
+                  [icon]="p.profile.icon"
+                  [color]="p.profile.color"
+                  [label]="p.profile.name.charAt(0).toUpperCase()"
+                />
+                <span class="setting-row__label">{{ p.profile.name }}</span>
+              </div>
+              <div class="setting-row__control word-player__toggles">
+                <hl-toggle
+                  label="Plays"
+                  [ariaLabel]="p.profile.name + ' plays the Daily Word'"
+                  [disabled]="!wordGame.enabled()"
+                  [checked]="p.enabled"
+                  (checkedChange)="onWordGamePlayer(p.profile.id, $event)"
+                />
+                <hl-drop-down
+                  class="word-player__difficulty"
+                  [ariaLabel]="p.profile.name + '’s difficulty'"
+                  [options]="difficultyOptions"
+                  [disabled]="!wordGame.enabled() || !p.enabled"
+                  [value]="p.difficulty"
+                  (valueChange)="onWordGameDifficulty(p.profile.id, $event)"
+                />
+              </div>
+            </div>
+          } @empty {
+            <p class="setting-row__desc">No profiles yet. Add one under Profiles.</p>
+          }
+        </div>
       </div>
     }
     @case ('notifications') {

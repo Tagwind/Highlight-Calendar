@@ -1,0 +1,34 @@
+<section class="stats" [attr.aria-label]="name() + '’s Daily Word'">
+  <h2 class="stats__title" [class.stats__title--won]="won()">
+    {{ won() ? 'Solved!' : 'Not this time' }}
+  </h2>
+  <p class="stats__word">
+    The word was <strong>{{ game().answer }}</strong>
+  </p>
+
+  <dl class="stats__grid">
+    <div class="stat">
+      <dt>Result</dt>
+      <dd>{{ won() ? 'Pass' : 'Fail' }}</dd>
+    </div>
+    <div class="stat">
+      <dt>Tries</dt>
+      <dd>{{ tries() }} of {{ game().max_guesses }}</dd>
+    </div>
+    <div class="stat">
+      <dt>Stars</dt>
+      <dd>{{ game().stars ? '+' + game().stars + ' ⭐' : '0' }}</dd>
+    </div>
+    <div class="stat">
+      <dt>Streak</dt>
+      <dd>{{ game().streak }} {{ game().streak === 1 ? 'day' : 'days' }}{{ game().streak ? ' 🔥' : '' }}</dd>
+    </div>
+  </dl>
+
+  @if (game().stars < game().stars_quick) {
+    <p class="stats__hint">Solve it in {{ game().win_within }} tries or fewer to earn {{ game().stars_quick }} ⭐</p>
+  }
+  <p class="stats__hint">New word tomorrow.</p>
+
+  <button type="button" class="stats__done" (click)="done.emit()">Done</button>
+</section>

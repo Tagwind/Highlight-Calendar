@@ -1,34 +1,60 @@
-<section class="game" aria-label="Word game">
-  <header class="game__header">
-    <h1 class="game__title">Daily Word</h1>
+<section class="game" aria-label="Daily Word">
+  @if (game(); as g) {
+    <header class="game__header">
+      <div class="game__player">
+        @if (player(); as p) {
+          <hl-avatar size="sm" [icon]="p.icon" [color]="p.color" [label]="p.name.charAt(0).toUpperCase()" />
+          <span class="game__name">{{ p.name }} · {{ difficultyLabel(g.difficulty) }}</span>
+        }
+      </div>
+      <h1 class="game__title">Daily Word</h1>
+      <button type="button" class="game__back" (click)="back()">{{ over() ? 'Done' : 'Switch player' }}</button>
+    </header>
+
     <p class="game__status" aria-live="polite">
-      @if (won()) {
-        <strong>{{ winWord() }}</strong> Solved in {{ guesses().length }} of 6. New word tomorrow.
-      } @else if (lost()) {
-        The word was <strong class="game__answer">{{ answer() }}</strong>. New word tomorrow.
+      @if (g.status === 'won') {
+        <strong>{{ winWord() }}</strong> Solved in {{ g.rows.length }} of {{ g.max_guesses }}.
+      } @else if (g.status === 'lost') {
+        The word was <strong class="game__answer">{{ g.answer }}</strong>.
       } @else {
-        Guess the five-letter word in six tries.
+        Guess the {{ g.length }}-letter word.
+        @if (g.stars_quick) {
+          Solve it in {{ g.win_within }} tries or fewer for {{ g.stars_quick }} ⭐
+        }
       }
     </p>
-  </header>
 
-  <hl-word-board
-    class="game__board"
-    [guesses]="guesses()"
-    [answer]="answer()"
-    [current]="current()"
-    [shake]="shake()"
-  />
+    <hl-word-board
+      class="game__board"
+      [rows]="g.rows"
+      [length]="g.length"
+      [maxGuesses]="g.max_guesses"
+      [current]="current()"
+      [typing]="!over()"
+      [shake]="shake()"
+    />
 
-  <hl-word-keyboard class="game__keyboard" [states]="keys()" [disabled]="over()" (pressed)="onKey($event)" />
+    @if (over()) {
+      <hl-word-game-stats class="game__bottom" [game]="g" [name]="player()?.name ?? ''" (done)="back()" />
+    } @else {
+      <hl-word-keyboard class="game__bottom" [states]="keys()" [disabled]="sending()" (pressed)="onKey($event)" />
+      <ul class="game__legend" aria-label="What the colors mean">
+        <li><span class="swatch swatch--correct"></span>Right spot</li>
+        <li><span class="swatch swatch--present"></span>In the word</li>
+        <li><span class="swatch swatch--absent"></span>Not in the word</li>
+      </ul>
+    }
 
-  <ul class="game__legend" aria-label="What the colors mean">
-    <li><span class="swatch swatch--correct"></span>Right spot</li>
-    <li><span class="swatch swatch--present"></span>In the word</li>
-    <li><span class="swatch swatch--absent"></span>Not in the word</li>
-  </ul>
-
-  @if (celebrate()) {
-    <hl-confetti [emojis]="emojis" [emojiCount]="8" [repeat]="false" />
+    @if (celebrate()) {
+      <hl-confetti [emojis]="emojis" [emojiCount]="8" [repeat]="false" />
+    }
+  } @else if (settingsLoaded() && !enabled()) {
+    <p class="game__empty">The Daily Word is turned off. Turn it on in Settings › Daily Word.</p>
+  } @else if (playersLoaded()) {
+    @if (players().length) {
+      <hl-word-game-picker class="game__picker" [players]="players()" [busyId]="busyId()" (pick)="open($event)" />
+    } @else {
+      <p class="game__empty">Nobody plays the Daily Word yet. Turn it on for someone in Settings › Daily Word.</p>
+    }
   }
 </section>
