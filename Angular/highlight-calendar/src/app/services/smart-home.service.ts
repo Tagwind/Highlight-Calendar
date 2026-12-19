@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
-import { SmartHomeSettings } from '../models';
+import { HouseMap, SmartHomeAction, SmartHomeSettings, SmartHomeState } from '../models';
 import { ApiClient } from './api-client';
 
 const OFF: SmartHomeSettings = { enabled: false, url: '', connected: false, user: '', home: '' };
@@ -56,6 +56,39 @@ export class SmartHomeService {
       this.settings.reload();
       throw err;
     }
+  }
+
+  // ── The house ──────────────────────────────────────────────
+
+  /** The house map, built from the vacuum's map (null until built). */
+  readonly map = resource({
+    loader: async ({ abortSignal }) =>
+      (await this.api.get<{ map: HouseMap | null }>('/api/smart-home/map', { signal: abortSignal })).map,
+    defaultValue: null,
+  });
+
+  /** Everything in the house as it is now: devices and their states, people, the vacuum, the actions. */
+  home(signal?: AbortSignal): Promise<SmartHomeState> {
+    return this.api.get<SmartHomeState>('/api/smart-home/home', { signal });
+  }
+
+  /** Asks Home Assistant to do something; segment is the room for 'vacuum_clean_room'. */
+  async act(action: SmartHomeAction, entityId: string, segment?: number): Promise<void> {
+    await this.api.send('POST', '/api/smart-home/action', { action, entity_id: entityId, segment });
+  }
+
+  /** Builds the house map (again) from the vacuum's map in Home Assistant. */
+  async buildMap(): Promise<void> {
+    const { map } = await this.api.send<{ map: HouseMap }>('POST', '/api/smart-home/map/build');
+    this.map.set(map);
+  }
+
+  /** Links a room on the map to a Home Assistant area (null unlinks it). */
+  async linkRoom(roomId: string, areaId: string | null): Promise<void> {
+    const { map } = await this.api.send<{ map: HouseMap }>('PATCH', `/api/smart-home/map/rooms/${roomId}`, {
+      area_id: areaId,
+    });
+    this.map.set(map);
   }
 
   private async fetchSettings(signal?: AbortSignal): Promise<SmartHomeSettings> {

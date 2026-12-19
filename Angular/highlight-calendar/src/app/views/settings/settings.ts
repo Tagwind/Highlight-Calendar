@@ -160,8 +160,6 @@ export class Settings {
     { id: 'events', label: 'Major events', icon: '🎉' },
     { id: 'wordgame', label: 'Daily Word', icon: '🔤' },
     { id: 'smarthome', label: 'Smart Home', icon: '🏠' },
-    { id: 'notifications', label: 'Notifications', icon: '🔔' },
-    { id: 'privacy', label: 'Privacy', icon: '🔒' },
   ];
 
   protected themes: { value: Theme; label: string }[] = [

@@ -1,1 +1,232 @@
-<p>smart-home works!</p>
+<ng-template #thingRow let-thing>
+  <li class="thing">
+    <span class="thing__name">
+      {{ thing.name }}
+      @if (thing.domain === 'media_player' && thing.detail && thing.state === 'playing') {
+        <small class="thing__detail">♪ {{ thing.detail }}</small>
+      }
+    </span>
+    @switch (thing.domain) {
+      @case ('sensor') {
+        <span class="thing__value">{{ sensorValue(thing) }}</span>
+      }
+      @case ('media_player') {
+        @if (thing.state === 'playing' || thing.state === 'paused') {
+          <button
+            type="button"
+            class="menu-item menu-item--small"
+            [disabled]="isBusy(thing.entity_id)"
+            (click)="act('play_pause', thing.entity_id)"
+          >
+            {{ thing.state === 'playing' ? 'Pause' : 'Play' }}
+          </button>
+        } @else {
+          <span class="thing__value">{{ thing.state === 'unavailable' ? 'Unavailable' : 'Off' }}</span>
+        }
+      }
+      @default {
+        <hl-toggle
+          [ariaLabel]="'Turn ' + thing.name + (isOn(thing) ? ' off' : ' on')"
+          [checked]="isOn(thing)"
+          [disabled]="thing.state === 'unavailable' || isBusy(thing.entity_id)"
+          (checkedChange)="act('toggle', thing.entity_id)"
+        />
+      }
+    }
+  </li>
+</ng-template>
+
+@if (loading()) {
+  <p class="status">Loading…</p>
+} @else if (!connected()) {
+  <section class="window window--centre">
+    <h2 class="window__title">Not connected</h2>
+    <p>Sign in to Home Assistant to see your home here.</p>
+    <a class="menu-item" routerLink="/settings" fragment="smart-home">Open Settings › Smart Home</a>
+  </section>
+} @else if (!map()) {
+  <section class="window window--centre">
+    <h2 class="window__title">Draw the house</h2>
+    <p>The map is drawn from your robot vacuum's map of the house, with a room for each of its rooms.</p>
+    <button type="button" class="menu-item" [disabled]="building()" (click)="buildMap()">
+      {{ building() ? 'Drawing…' : 'Draw the map' }}
+    </button>
+  </section>
+} @else {
+  <div class="smart-home" [class.smart-home--opening]="opening()">
+    <div class="smart-home__map">
+      @if (map(); as house) {
+        <hl-house-map
+          [map]="house"
+          [glowing]="glowing()"
+          [selected]="selectedId()"
+          [vacuumState]="vacuum()?.state ?? null"
+          [vacuumRoom]="vacuumRoom()"
+          (roomSelect)="select($event)"
+        />
+        <nav class="rooms" aria-label="Rooms">
+          @for (room of house.rooms; track room.id) {
+            <button
+              type="button"
+              class="rooms__room"
+              [class.rooms__room--selected]="room.id === selectedId()"
+              [attr.aria-pressed]="room.id === selectedId()"
+              (click)="select(room.id)"
+            >
+              {{ room.name }}
+            </button>
+          }
+        </nav>
+      }
+    </div>
+
+    <aside class="smart-home__side">
+      @if (stateError(); as error) {
+        <p class="window window--warning" role="alert">{{ error }}</p>
+      }
+
+      @if (selected(); as room) {
+        <section class="window" aria-label="Room">
+          <h2 class="window__title">{{ room.name }}</h2>
+          <div class="window__row">
+            <span class="window__label">Home Assistant room</span>
+            <hl-drop-down
+              class="window__area"
+              [ariaLabel]="room.name + ' in Home Assistant'"
+              [options]="areaOptions()"
+              [value]="room.area_id ?? ''"
+              (valueChange)="linkRoom(room, $event)"
+            />
+          </div>
+          @if (roomThings().length) {
+            <ul class="things">
+              @for (thing of roomThings(); track thing.entity_id) {
+                <ng-container *ngTemplateOutlet="thingRow; context: { $implicit: thing }" />
+              }
+            </ul>
+          } @else {
+            <p class="window__empty">
+              {{
+                room.area_id ? 'No devices in this room yet.' : 'Link it to a Home Assistant room to see its devices.'
+              }}
+            </p>
+          }
+          @if (vacuum(); as v) {
+            <button type="button" class="menu-item" [disabled]="isBusy(v.entity_id)" (click)="cleanRoom(room)">
+              Send {{ v.name }} to clean here
+            </button>
+          }
+        </section>
+      } @else {
+        <section class="window">
+          <h2 class="window__title">{{ map()?.floor || 'The house' }}</h2>
+          <p class="window__empty">Tap a room to see what's in it.</p>
+        </section>
+      }
+
+      @if (vacuum(); as v) {
+        <section class="window" aria-label="Vacuum">
+          <h2 class="window__title">
+            {{ v.name }} <span class="window__status">{{ vacuumState() }}</span>
+          </h2>
+          <div class="menu">
+            @if (vacuumBusy()) {
+              <button
+                type="button"
+                class="menu-item"
+                [disabled]="isBusy(v.entity_id)"
+                (click)="act('vacuum_pause', v.entity_id)"
+              >
+                Pause
+              </button>
+              <button
+                type="button"
+                class="menu-item"
+                [disabled]="isBusy(v.entity_id)"
+                (click)="act('vacuum_dock', v.entity_id)"
+              >
+                Go home
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="menu-item"
+                [disabled]="isBusy(v.entity_id)"
+                (click)="act('vacuum_start', v.entity_id)"
+              >
+                Clean the house
+              </button>
+              @if (v.state === 'paused') {
+                <button
+                  type="button"
+                  class="menu-item"
+                  [disabled]="isBusy(v.entity_id)"
+                  (click)="act('vacuum_dock', v.entity_id)"
+                >
+                  Go home
+                </button>
+              }
+            }
+            <button
+              type="button"
+              class="menu-item"
+              [disabled]="isBusy(v.entity_id)"
+              (click)="act('vacuum_locate', v.entity_id)"
+            >
+              Where are you?
+            </button>
+          </div>
+        </section>
+      }
+
+      @if (state(); as s) {
+        @if (s.people.length) {
+          <section class="window" aria-label="People">
+            <h2 class="window__title">Who's home</h2>
+            <ul class="things">
+              @for (person of s.people; track person.entity_id) {
+                <li class="thing">
+                  <span class="thing__name">{{ person.name }}</span>
+                  <span class="thing__value" [class.thing__value--on]="person.state === 'home'">
+                    {{ personState(person.state) }}
+                  </span>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        <section class="window" aria-label="Actions">
+          <h2 class="window__title">Actions</h2>
+          @if (s.actions.length) {
+            <div class="menu">
+              @for (a of s.actions; track a.entity_id) {
+                <button
+                  type="button"
+                  class="menu-item"
+                  [disabled]="isBusy(a.entity_id)"
+                  (click)="act('run', a.entity_id)"
+                >
+                  {{ a.name }}
+                </button>
+              }
+            </div>
+          } @else {
+            <p class="window__empty">Scripts, scenes and automations you make in Home Assistant show up here.</p>
+          }
+        </section>
+
+        @for (group of elsewhere(); track group.area) {
+          <section class="window" [attr.aria-label]="group.area">
+            <h2 class="window__title">{{ group.area }}</h2>
+            <ul class="things">
+              @for (thing of group.things; track thing.entity_id) {
+                <ng-container *ngTemplateOutlet="thingRow; context: { $implicit: thing }" />
+              }
+            </ul>
+          </section>
+        }
+      }
+    </aside>
+  </div>
+}

@@ -80,6 +80,19 @@ def revoke_refresh_token(base_url, refresh_token):
         pass
 
 
+def get_image(base_url, token, entity_id):
+    """An image entity's picture, as bytes."""
+    try:
+        r = requests.get(
+            f"{base_url}/api/image_proxy/{entity_id}", headers={"Authorization": f"Bearer {token}"}, timeout=30
+        )
+    except requests.RequestException as exc:
+        raise HomeAssistantError(f"Couldn't reach Home Assistant at {base_url}.") from exc
+    if r.status_code != 200:
+        raise HomeAssistantError(f"Home Assistant didn't send the picture ({r.status_code}).")
+    return r.content
+
+
 def _ws_url(base_url):
     return ("wss://" if base_url.startswith("https://") else "ws://") + base_url.split("://", 1)[1] + "/api/websocket"
 
@@ -116,6 +129,18 @@ class Connection:
             message = (reply.get("error") or {}).get("message") or "unknown error"
             raise HomeAssistantError(f"Home Assistant said no ({message}).")
         return reply.get("result")
+
+    def call_service(self, domain, service, entity_id, data=None, response=False):
+        """Runs a Home Assistant action on one entity. With response, returns what the action answered."""
+        result = self.call(
+            "call_service",
+            domain=domain,
+            service=service,
+            service_data=data or {},
+            target={"entity_id": entity_id},
+            **({"return_response": True} if response else {}),
+        )
+        return (result or {}).get("response") if response else None
 
     def close(self):
         try:

@@ -33,6 +33,13 @@ class FakeHA:
         self.posts = []
         self.reachable = True
         self.drop_on_delete = False  # HA closing the socket before answering a delete
+        self.states, self.areas, self.devices, self.entities = [], {}, [], []
+        self.calls, self.responses, self.pictures = [], {}, {}
+
+    def get(self, url, headers=None, timeout=None):
+        assert headers["Authorization"].removeprefix("Bearer ") in self.long_lived, headers
+        entity_id = url.rsplit("/", 1)[1]
+        return FakeResponse(200, None, self.pictures[entity_id])
 
     def post(self, url, data=None, timeout=None):
         self.posts.append((url, data))
@@ -57,8 +64,8 @@ class FakeHA:
 
 
 class FakeResponse:
-    def __init__(self, status, body):
-        self.status_code, self._body = status, body
+    def __init__(self, status, body, content=b""):
+        self.status_code, self._body, self.content = status, body, content
 
     def json(self):
         return self._body
@@ -96,6 +103,19 @@ class FakeSocket:
             return {"location_name": "Our House"}
         if msg["type"] == "auth/refresh_tokens":
             return [{"id": i, "is_current": t == self.token} for t, i in self.home.long_lived.items()]
+        if msg["type"] == "get_states":
+            return self.home.states
+        if msg["type"] == "config/area_registry/list":
+            return [{"area_id": a, "name": n} for a, n in self.home.areas.items()]
+        if msg["type"] == "config/device_registry/list":
+            return self.home.devices
+        if msg["type"] == "config/entity_registry/list":
+            return self.home.entities
+        if msg["type"] == "call_service":
+            self.home.calls.append((msg["domain"], msg["service"], msg["target"]["entity_id"], msg["service_data"]))
+            if msg.get("return_response"):
+                return {"context": {}, "response": self.home.responses[(msg["domain"], msg["service"])]}
+            return {"context": {}}
         if msg["type"] == "auth/delete_refresh_token":
             self.home.long_lived = {t: i for t, i in self.home.long_lived.items() if i != msg["refresh_token_id"]}
             return None if self.home.drop_on_delete else {}
@@ -107,6 +127,7 @@ class FakeSocket:
 
 home = FakeHA()
 ha.requests.post = home.post
+ha.requests.get = home.get
 ha.websocket.create_connection = home.connect
 
 
@@ -222,6 +243,169 @@ assert "Couldn't reach" in landed_with_error(
 )
 home.reachable = True
 assert settings()["connected"] is False
+
+# --- the house -----------------------------------------------------------------------------------------------------
+import io  # noqa: E402
+import blueprints.smart_home as sh  # noqa: E402
+import house_map  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
+
+assert c.get("/api/smart-home/home").status_code == 409, "not connected"
+assert c.post("/api/smart-home/map/build").status_code == 409
+assert c.get("/api/smart-home/map").get_json() == {"map": None}
+sign_in()
+
+
+def picture():
+    """A vacuum map: black outside, a grey wall round two rooms (1 left, 2 right), a grey table in room 2, the
+    cleaning path drawn across both, and the dock's glow in room 1."""
+    im = Image.new("RGB", (560, 400), house_map.BLACK)
+    d = ImageDraw.Draw(im)
+    d.rectangle([40, 40, 520, 360], fill=house_map.GREY)
+    d.rectangle([60, 60, 279, 340], fill=house_map.ROOM_COLOURS[1])
+    d.rectangle([280, 60, 500, 340], fill=house_map.ROOM_COLOURS[2])
+    d.rectangle([380, 160, 440, 240], fill=house_map.GREY)
+    d.line([70, 200, 490, 200], fill=(147, 194, 238), width=3)  # close to room 2's colour: must not count as it
+    d.ellipse([70, 290, 90, 310], fill=house_map.CHARGER)
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
+
+
+built = house_map.build(picture(), {"1": "Laundry Room", "2": "Master bedroom"})
+tiles = built["tiles"]
+assert [r["name"] for r in built["rooms"]] == ["Laundry Room", "Master bedroom"], built["rooms"]
+assert all(len(row) == built["width"] for row in tiles) and len(tiles) == built["height"]
+assert sum(row.count("1") for row in tiles) > 50 and sum(row.count("2") for row in tiles) > 50
+assert all("1" not in row[built["width"] // 2 + 2:] for row in tiles), "room 1 stays left, the path didn't spread it"
+middle = tiles[built["height"] // 2]
+assert "#" in middle[middle.index("2"):], "the table is blocked"
+dx, dy = built["dock"]
+assert tiles[dy][dx] == "1", built["dock"]
+try:
+    house_map.build(io.BytesIO().getvalue() or Image.new("RGB", (100, 100)).tobytes(), {})
+    raise AssertionError("not a picture")
+except Exception:
+    pass
+blank = io.BytesIO()
+Image.new("RGB", (200, 200), house_map.BLACK).save(blank, "PNG")
+try:
+    house_map.build(blank.getvalue(), {})
+    raise AssertionError("no rooms")
+except ValueError:
+    pass
+
+# Areas, the vacuum and its map in HA
+home.areas = {"laundry_room": "Laundry Room", "bedroom": "Bedroom", "office": "Office"}
+home.devices = [{"id": "dev-vac", "area_id": "laundry_room"}, {"id": "dev-plug", "area_id": "office"},
+                {"id": "dev-lamp", "area_id": "bedroom"}]
+home.entities = [
+    {"entity_id": "vacuum.rocky", "platform": "roborock", "device_id": "dev-vac"},
+    {"entity_id": "image.rocky_main_floor", "platform": "roborock", "device_id": "dev-vac"},
+    {"entity_id": "select.rocky_selected_map", "platform": "roborock", "device_id": "dev-vac"},
+    {"entity_id": "switch.rocky_child_lock", "platform": "roborock", "device_id": "dev-vac",
+     "has_entity_name": True, "original_name": "Child lock"},
+    {"entity_id": "switch.office_plug", "platform": "tplink", "device_id": "dev-plug",
+     "has_entity_name": True, "original_name": None},
+    {"entity_id": "switch.office_plug_led", "platform": "tplink", "device_id": "dev-plug",
+     "has_entity_name": True, "original_name": "LED"},
+    {"entity_id": "light.lamp", "platform": "hue", "device_id": "dev-lamp"},
+    {"entity_id": "light.hidden", "platform": "hue", "hidden_by": "user"},
+    {"entity_id": "sensor.plug_power", "platform": "tplink", "device_id": "dev-plug", "entity_category": "diagnostic"},
+]
+home.states = [
+    {"entity_id": "vacuum.rocky", "state": "docked", "attributes": {"friendly_name": "Rocky"}},
+    {"entity_id": "image.rocky_main_floor", "state": "x", "attributes": {"friendly_name": "Rocky Main Floor"}},
+    {"entity_id": "select.rocky_selected_map", "state": "Main Floor", "attributes": {}},
+    {"entity_id": "switch.rocky_child_lock", "state": "off", "attributes": {"friendly_name": "Rocky Child lock"}},
+    {"entity_id": "switch.office_plug", "state": "on", "attributes": {"friendly_name": "Desk fan"}},
+    {"entity_id": "switch.office_plug_led", "state": "on", "attributes": {"friendly_name": "Desk fan LED"}},
+    {"entity_id": "light.lamp", "state": "off", "attributes": {"friendly_name": "Lamp", "brightness": None}},
+    {"entity_id": "light.hidden", "state": "on", "attributes": {"friendly_name": "Hidden"}},
+    {"entity_id": "light.loose", "state": "on", "attributes": {"friendly_name": "Porch"}},
+    {"entity_id": "sensor.plug_power", "state": "4", "attributes": {"device_class": "power"}},
+    {"entity_id": "sensor.office_temp", "state": "21.5",
+     "attributes": {"friendly_name": "Office temp", "device_class": "temperature", "unit_of_measurement": "°C"}},
+    {"entity_id": "media_player.kids", "state": "playing",
+     "attributes": {"friendly_name": "Yoto", "media_title": "Track 3"}},
+    {"entity_id": "person.taylor", "state": "home", "attributes": {"friendly_name": "Taylor"}},
+    {"entity_id": "script.good_night", "state": "off", "attributes": {"friendly_name": "Good night"}},
+    {"entity_id": "automation.lights_on", "state": "on", "attributes": {"friendly_name": "Lights on"}},
+    {"entity_id": "automation.turned_off", "state": "off", "attributes": {"friendly_name": "Turned off"}},
+    {"entity_id": "weather.home", "state": "sunny", "attributes": {}},
+]
+home.responses[("roborock", "get_maps")] = {"vacuum.rocky": {"maps": [
+    {"name": "Main Floor", "rooms": {"1": "Laundry Room", "2": "Master bedroom"}}]}}
+home.pictures["image.rocky_main_floor"] = picture()
+sh._registries["at"] = 0  # forget the lists kept from before
+
+h = c.get("/api/smart-home/home").get_json()
+assert [t["entity_id"] for t in h["things"]] == [
+    "switch.office_plug", "light.lamp", "sensor.office_temp", "light.loose", "media_player.kids",
+], [t["entity_id"] for t in h["things"]]
+plug = h["things"][0]
+assert plug["area_id"] == "office" and plug["state"] == "on", "a device's area comes from the device"
+assert h["things"][2]["detail"] == "°C" and h["things"][2]["kind"] == "temperature"
+assert h["things"][4]["detail"] == "Track 3"
+assert [v["entity_id"] for v in h["vacuums"]] == ["vacuum.rocky"]
+assert h["people"] == [{"entity_id": "person.taylor", "name": "Taylor", "state": "home"}]
+assert [a["entity_id"] for a in h["actions"]] == ["script.good_night", "automation.lights_on"], h["actions"]
+assert [a["name"] for a in h["areas"]] == ["Bedroom", "Laundry Room", "Office"]
+
+# Drawing the map, with the rooms linked to areas by name
+r = c.post("/api/smart-home/map/build")
+assert r.status_code == 200, r.get_json()
+m = r.get_json()["map"]
+assert m["vacuum"] == "vacuum.rocky" and m["floor"] == "Main Floor"
+assert [(x["name"], x["segment"], x["area_id"]) for x in m["rooms"]] == [
+    ("Laundry Room", 1, "laundry_room"), ("Master bedroom", 2, "bedroom")], m["rooms"]
+assert c.get("/api/smart-home/map").get_json()["map"] == m
+
+# Linking a room by hand, and drawing again keeps the link
+r = c.patch("/api/smart-home/map/rooms/2", json={"area_id": "office"})
+assert r.get_json()["map"]["rooms"][1]["area_id"] == "office"
+assert c.patch("/api/smart-home/map/rooms/z", json={"area_id": "office"}).status_code == 404
+assert c.patch("/api/smart-home/map/rooms/2", json={"area_id": 5}).status_code == 400
+assert c.post("/api/smart-home/map/build").get_json()["map"]["rooms"][1]["area_id"] == "office"
+assert c.patch("/api/smart-home/map/rooms/2", json={"area_id": None}).get_json()["map"]["rooms"][1]["area_id"] is None
+
+# Actions: only the allowed ones, on the right kind of device
+home.calls.clear()
+ok = lambda body: c.post("/api/smart-home/action", json=body).status_code  # noqa: E731
+assert ok({"action": "toggle", "entity_id": "light.lamp"}) == 200
+assert ok({"action": "play_pause", "entity_id": "media_player.kids"}) == 200
+assert ok({"action": "run", "entity_id": "script.good_night"}) == 200
+assert ok({"action": "run", "entity_id": "automation.lights_on"}) == 200
+assert ok({"action": "vacuum_dock", "entity_id": "vacuum.rocky"}) == 200
+assert ok({"action": "vacuum_clean_room", "entity_id": "vacuum.rocky", "segment": 2}) == 200
+assert home.calls == [
+    ("light", "toggle", "light.lamp", {}),
+    ("media_player", "media_play_pause", "media_player.kids", {}),
+    ("script", "turn_on", "script.good_night", {}),
+    ("automation", "trigger", "automation.lights_on", {}),
+    ("vacuum", "return_to_base", "vacuum.rocky", {}),
+    ("vacuum", "send_command", "vacuum.rocky", {"command": "app_segment_clean",
+                                                "params": [{"segments": [2], "repeat": 1}]}),
+], home.calls
+for bad in (
+    {"action": "turn_off_everything", "entity_id": "light.lamp"},
+    {"action": "toggle", "entity_id": "lock.front_door"},  # not a toggle
+    {"action": "toggle", "entity_id": "light.lamp; rm"},
+    {"action": "toggle"},
+    {"action": "run", "entity_id": "light.lamp"},
+    {"action": "vacuum_clean_room", "entity_id": "vacuum.rocky"},
+    {"action": "vacuum_clean_room", "entity_id": "vacuum.rocky", "segment": True},
+    {"action": "vacuum_clean_room", "entity_id": "vacuum.rocky", "segment": "2"},
+):
+    assert ok(bad) == 400, bad
+assert len(home.calls) == 6, "nothing refused reached HA"
+
+# HA down: the screen hears why
+home.reachable = False
+r = c.get("/api/smart-home/home")
+assert r.status_code == 502 and "Couldn't reach" in r.get_json()["error"]
+assert ok({"action": "toggle", "entity_id": "light.lamp"}) == 502
+home.reachable = True
 
 # --- the switch off ----------------------------------------------------------------------------------------------
 assert c.patch("/api/settings/smart-home", json={"enabled": False}).get_json()["enabled"] is False

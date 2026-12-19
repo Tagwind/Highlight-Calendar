@@ -330,7 +330,7 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 
 **What it is.** A Smart Home screen for controlling Home Assistant devices (a map of the house is planned). Off until turned on in **Settings › Smart Home**. While it's off, it's hidden from the side menu and `/smarthome` goes to Home.
 
-**Install (once, on each machine running the backend).** The backend talks to HA's websocket through `websocket-client`, which is in `requirements.txt`. On the Pi: `venv/bin/pip install websocket-client`, or reinstall from `requirements.txt`. `home_assistant.py` is in `build.sh`'s file list.
+**Install (once, on each machine running the backend).** The backend talks to HA's websocket through `websocket-client`, and reads the vacuum's map picture with `pillow`. Both are in `requirements.txt`. On the Pi: `venv/bin/pip install websocket-client pillow`, or reinstall from `requirements.txt`. `home_assistant.py` and `house_map.py` are in `build.sh`'s file list.
 
 **Connecting: "Sign in with Home Assistant"**
 1. In **Settings › Smart Home**, turn it on, check the address (it suggests `http://homeassistant.local:8123`), and click **Sign in with Home Assistant**.

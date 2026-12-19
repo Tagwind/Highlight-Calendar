@@ -1,0 +1,289 @@
+// Menu windows in the style of a 16-bit role-playing game: deep blue, a light double border, white text
+:host {
+  display: block;
+  height: 100%;
+  --window-top: #34489f;
+  --window-bottom: #111a5c;
+  --window-border: #e8ecff;
+  --window-text: #ffffff;
+  --window-dim: #b9c2f0;
+  --window-gold: #ffd75a;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+}
+
+.status {
+  color: var(--text-secondary);
+}
+
+.smart-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+
+  &__map {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+
+    hl-house-map {
+      flex: 1;
+    }
+  }
+
+  &__side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    min-height: 0;
+    padding-right: 2px;
+  }
+}
+
+@media (max-width: 900px) {
+  .smart-home {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+}
+
+.rooms {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+
+  &__room {
+    font: inherit;
+    font-size: 0.8rem;
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--window-border);
+    background: var(--window-bottom);
+    color: var(--window-text);
+    cursor: pointer;
+
+    &--selected {
+      border-color: var(--window-gold);
+      color: var(--window-gold);
+    }
+  }
+}
+
+.window {
+  animation: window-open 0.3s ease-out both;
+  transform-origin: center;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 6px;
+  color: var(--window-text);
+  background: linear-gradient(180deg, var(--window-top), var(--window-bottom));
+  border: 2px solid var(--window-border);
+  box-shadow:
+    inset 0 0 0 2px var(--window-bottom),
+    0 3px 0 rgba(0, 0, 0, 0.35);
+  text-shadow: 1px 1px 0 #000;
+  font-size: 0.875rem;
+
+  p {
+    margin: 0 0 10px;
+  }
+
+  &--centre {
+    max-width: 420px;
+    margin: 48px auto;
+  }
+
+  &--warning {
+    background: linear-gradient(180deg, #8f3434, #4a1111);
+  }
+
+  &__title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 8px;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  &__status {
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--window-gold);
+  }
+
+  &__row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+
+  &__label {
+    font-size: 0.75rem;
+    color: var(--window-dim);
+  }
+
+  &__area {
+    text-shadow: none;
+    font-family: var(--font-family, inherit);
+  }
+
+  &__empty {
+    color: var(--window-dim);
+    font-size: 0.8rem;
+  }
+}
+
+.things {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.thing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px dashed rgba(232, 236, 255, 0.2);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &__name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__detail {
+    color: var(--window-dim);
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__value {
+    color: var(--window-dim);
+    white-space: nowrap;
+
+    &--on {
+      color: var(--window-gold);
+    }
+  }
+
+  hl-toggle {
+    text-shadow: none;
+  }
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+}
+
+// A menu choice: a pointer appears beside it on hover and focus
+.menu-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 6px 8px 6px 22px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  text-shadow: inherit;
+  cursor: pointer;
+
+  &::before {
+    content: '▶';
+    position: absolute;
+    left: 6px;
+    font-size: 0.7rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--window-gold);
+    opacity: 0;
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    background: rgba(255, 255, 255, 0.1);
+    outline: none;
+
+    &::before {
+      opacity: 1;
+    }
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  &--small {
+    width: auto;
+    padding: 3px 8px 3px 20px;
+    border: 1px solid rgba(232, 236, 255, 0.5);
+  }
+}
+
+// A window opening: it unfolds from a thin line across its middle, overshooting a touch
+@keyframes window-open {
+  0% {
+    transform: scaleY(0.04) scaleX(0.7);
+    opacity: 0;
+  }
+  45% {
+    transform: scaleY(0.04) scaleX(1);
+    opacity: 1;
+  }
+  85% {
+    transform: scaleY(1.04);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+// While the screen opens, the windows wait for the map to be drawn in, then open one after another
+.smart-home--opening {
+  .smart-home__side > .window {
+    @for $i from 1 through 10 {
+      &:nth-child(#{$i}) {
+        animation-delay: #{1.6 + $i * 0.14}s;
+      }
+    }
+  }
+
+  .rooms {
+    animation: fade-in 0.5s ease-out 2.4s both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .window,
+  .smart-home--opening .rooms {
+    animation: none !important;
+  }
+}
