@@ -270,6 +270,8 @@ Settings → Profiles: the people in the household (name, color, icon), which ca
 
 Settings → Calendars: connect accounts (existing wizard), pick calendars, pull-only or two-way sync, auto-sync on/off.
 
+Settings → Daily Word: the word game, off on a new install (section 9).
+
 ## 8. Phone (companion app)
 
 - Open the app's address on the phone (the Pi, e.g. `http://highlight:5000` or `http://192.168.1.144:5000`). Phone-sized screens open the companion app automatically.
@@ -284,6 +286,43 @@ Settings → Calendars: connect accounts (existing wizard), pick calendars, pull
 - **Share to the app** (Android, Chrome or Edge): install the app with the browser menu → **Add to Home screen / Install app**. **Highlight Calendar** then appears in the browser's Share menu, and sharing a recipe page opens it in "Recipe from link". Shared text without a link opens in "Paste the recipe".
   - This needs the app opened over **https**. On plain `http://highlight:5000`, Add to Home screen only makes a shortcut, and the app isn't added to the Share menu.
   - iPhones don't support sharing into web apps. Copy the link instead.
+
+## 9. Daily Word (optional)
+
+A word-guessing game: guess the day's word in 6 tries. After each guess the letters are colored: blue = right letter in the right spot, amber = in the word but in another spot, gray = not in the word. It needs nothing outside the app, and works on the wall display and the phone.
+
+**Turning it on** (🧙 wizard candidate). Everything is **off on a new install**, so turn on each part in Settings → Daily Word:
+1. **Daily Word** switch: puts "Daily Word" in the side menu. Off removes it from the menu and nobody can play.
+2. **Who plays**: turn on **Plays** for each person who should be on the "Who's playing?" screen. Everyone starts off.
+3. **Difficulty**, per person:
+
+| Difficulty | Words | Answers to pick from |
+|---|---|---|
+| Easy | 3 letters (cat, sun, zoo) | 181 |
+| Medium | 4 letters (frog, kite, moon) | 370 |
+| Hard (default) | 5 letters | 615 |
+
+   A new difficulty starts with that person's next day's word; a game already started keeps its own.
+4. **Stars**: for solving it in 3 tries or fewer (default 3), and for solving it in 4–6 tries (default 1). Each can be None to 20. Not solving it earns nothing. A win gets the amounts set at that moment.
+
+**How a day works**
+- The game opens on **"Who's playing?"**. The player taps their avatar and plays.
+- **Each person gets their own word**, so nobody can give anyone else the answer. Two people never have the same word on the same day, and a person doesn't see a word again until they've had every word on their list (well over a year on Hard).
+- **One game per person per day.** A game can be left and picked up again, on any screen (the wall display or a phone), until it is won or lost. After that the person is locked out until tomorrow. Tapping their avatar again shows their stats: the word, pass/fail, tries, stars earned and current streak.
+- **Streak**: days won in a row. A loss resets it to 0. A day not played yet doesn't break it; a day skipped does.
+- A new day starts at midnight in the calendar's time zone (Settings → General → Time zone).
+- A game left alone for 2 minutes goes back to "Who's playing?", so the next person doesn't see it.
+- Stars land on the person's reward board like any other stars, and can be spent on rewards.
+- Guesses must be real words (from the dictionary). A guess that isn't one, or is too short, shakes and doesn't use up a try.
+
+**Where things live**
+- The server runs the game (`VanillaJs/blueprints/word_game.py`): it picks each word, checks every guess and keeps each day's games in the `word_games` table. The word never reaches the screen until the game is over, so it can't be found in the page.
+- The word lists are in `VanillaJs/word_lists/`. Its README explains how words are picked and what to check after editing a list (run `tests/test_word_game.py`).
+- Settings are saved in the database: the game's switch and the star amounts in `app_settings`, and each person's Plays and Difficulty in `profile_settings`.
+
+**Gotchas**
+- Editing a word list changes everyone's words for the days still to come (games already started keep theirs).
+- Nothing stops one person from playing as another by tapping their avatar. The game trusts the household, like the rest of the app (no sign-in, section 1).
 
 ---
 
@@ -302,7 +341,8 @@ Settings → Calendars: connect accounts (existing wizard), pick calendars, pull
 6. Weather: city and units, or skip.
 7. Optional AI: Ollama address with a "Test connection" button, or skip.
 8. Optional email: who gets reward emails, with "Send a test email" (only when Hermes email is set up, section 5), or skip.
-9. Done: show the phone address and a QR code for the companion app.
+9. Optional Daily Word: turn it on, pick who plays and each player's difficulty, or skip (section 9).
+10. Done: show the phone address and a QR code for the companion app.
 
 **Build notes**
 - The `Wizard` / `WizardStep` components in `complex/wizards/` already exist.
