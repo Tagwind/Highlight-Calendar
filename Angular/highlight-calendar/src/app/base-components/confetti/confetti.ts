@@ -16,6 +16,7 @@ import { DEFAULT_CONFETTI_COLORS, throwConfetti } from '../../utils/confetti';
  *   <hl-confetti [emojis]="['❤️']" [count]="0" [repeat]="false" />   emojis only, thrown once
  *   <hl-confetti [origin]="{ x: 120, y: 80 }" [repeat]="false" />    a pop from one point, falling past it
  *   <hl-confetti [fade]="true" [repeat]="false" />                    pieces fade away as they fall
+ *   <hl-confetti [spread]="true" [count]="160" />                     a big throw that fills the whole area
  */
 @Component({
   selector: 'hl-confetti',
@@ -45,6 +46,8 @@ export class Confetti {
   readonly fade = input(false);
   /** Pop from this point instead of throwing from the bottom corners. */
   readonly origin = input<ConfettiOrigin | null>(null);
+  /** Throw across the whole area (past the middle, up near the top) instead of just out of the corners. */
+  readonly spread = input(false);
 
   /** Where each piece starts across: the origin's x, or the piece's own corner. */
   protected startX(piece: { ox: string }): string {
@@ -61,6 +64,7 @@ export class Confetti {
           emojis: this.emojis(),
           emojiCount: this.emojiCount(),
           burst: this.origin() !== null,
+          spread: this.spread(),
         })
       : [],
   );

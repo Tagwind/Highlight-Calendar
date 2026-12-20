@@ -32,30 +32,26 @@ hl-drop-down {
 
 .left-group {
   flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
+  gap: 0.5rem 1.25rem;
 }
 
-/* The title fades from the text color into the accent color, so it follows the theme */
+/* Plain, solid title: weight and tight spacing do the work, no color effects */
 .calendar-name {
-  font-size: 2rem;
+  font-size: 1.75rem;
   font-weight: 700;
   line-height: 1.15;
-  letter-spacing: -0.02em;
-  background: linear-gradient(90deg, var(--text-primary) 20%, var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
 }
 
-/* A thin rule separates the clock from the title */
+/* The clock sits beside the title, a step lighter */
 .calendar-time {
-  padding-left: 1.5rem;
-  border-left: 1px solid var(--border-subtle);
   font-size: 1.5rem;
-  font-weight: 500;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-  color: var(--text-secondary);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  opacity: 0.85;
 }
 
 .weather-temp {
@@ -72,7 +68,6 @@ hl-drop-down {
   }
 
   .calendar-time {
-    padding-left: 1rem;
     font-size: 1.15rem;
   }
 }

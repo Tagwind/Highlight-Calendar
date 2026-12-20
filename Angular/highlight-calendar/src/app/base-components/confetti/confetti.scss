@@ -1,10 +1,11 @@
 /* Fills the nearest positioned parent; pieces are thrown from its bottom corners (or from --oy, the origin input)
-   and clipped by its edges */
+   and clipped by its edges. It is a size container so a spread throw can measure in cqw/cqh (its own width/height). */
 :host {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  container-type: size;
 }
 
 /* Thrown like a party popper: sideways motion slows down (drag), height rises fast then falls (gravity). They are

@@ -7,14 +7,16 @@ export const DEFAULT_CONFETTI_COLORS: readonly string[] = [
 ];
 
 /**
- * One thrown piece: either a small colored shape or an emoji. Distances are in rem; the stylesheet of hl-confetti
- * turns them into a throw.
+ * One thrown piece: either a small colored shape or an emoji. Distances are in rem, or with `area` in percent of the
+ * area's width (dx) and height (up, down); the stylesheet of hl-confetti turns them into a throw.
  */
 export interface ConfettiPiece {
   ox: string; // where along the bottom edge it is thrown from
   dx: number; // how far it drifts sideways (toward the middle)
   up: number; // how high it goes (negative = up)
   down: number; // where it ends up relative to where it started
+  /** Distances are percent of the area (true) instead of rem (false). */
+  area: boolean;
   spin: number; // degrees turned by the time it lands
   delay: number; // seconds before the first throw
   /** The character to show; null for a colored shape. */
@@ -44,6 +46,11 @@ export interface ConfettiOptions {
    * middle). Where the point is is up to the caller; `ox` is left at 50%.
    */
   burst?: boolean;
+  /**
+   * Corner throws only: throw across the whole area (past the middle and up near the top) instead of a fixed
+   * distance out of the corners. Distances become a share of the area's size, so it fills any screen.
+   */
+  spread?: boolean;
 }
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -55,6 +62,7 @@ const whole = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 
  */
 export function throwConfetti(options: ConfettiOptions = {}): ConfettiPiece[] {
   const { count = 32, colors = DEFAULT_CONFETTI_COLORS, emojis = [], emojiCount = 10, burst = false } = options;
+  const spread = !burst && !!options.spread;
   const palette = colors.length ? colors : DEFAULT_CONFETTI_COLORS;
   const shapeTotal = whole(count);
   const emojiTotal = emojis.length ? whole(emojiCount) : 0;
@@ -64,15 +72,19 @@ export function throwConfetti(options: ConfettiOptions = {}): ConfettiPiece[] {
     const fromLeft = i % 2 === 0;
     const isEmoji = i >= shapeTotal;
     const size = rand(6, 11);
+    const away = fromLeft ? 1 : -1;
     return {
       ox: burst ? '50%' : fromLeft ? '6%' : '94%',
-      dx: (fromLeft ? 1 : -1) * (burst ? rand(0.5, 7) : rand(2, 15)),
-      up: burst ? -rand(4, 10) : -rand(9, 20),
+      // Spread: from a little way out to well past the middle (percent of the width), and up to near the top
+      dx: away * (burst ? rand(0.5, 7) : spread ? rand(8, 85) : rand(2, 15)),
+      up: burst ? -rand(4, 10) : spread ? -rand(35, 92) : -rand(9, 20),
       // A pop from a button falls past where it started; a throw from the bottom lands near it
-      down: burst ? rand(4, 12) : rand(2, 4),
+      down: burst ? rand(4, 12) : spread ? rand(2, 5) : rand(2, 4),
+      area: spread,
       // Emoji turn less than shapes, so they stay recognisable
       spin: (Math.random() < 0.5 ? -1 : 1) * (isEmoji ? rand(90, 400) : rand(360, 1080)),
-      delay: rand(0, 0.35),
+      // A big throw keeps coming a little longer, so it reads as a stream rather than one puff
+      delay: rand(0, spread ? 0.7 : 0.35),
       emoji: isEmoji ? emojis[(firstEmoji + i - shapeTotal) % emojis.length] : null,
       size: isEmoji ? rand(1.2, 2) : null,
       w: isEmoji ? null : size,

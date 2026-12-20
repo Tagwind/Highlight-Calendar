@@ -54,9 +54,12 @@
     animation: party-bounce 1.2s ease-in-out infinite;
   }
   &__title {
-    margin: 0;
     font-size: 2.25rem;
-    line-height: 1.15;
+    line-height: 1.25;
+    // The gradient only paints inside the box, and some theme fonts hang their descenders (the g) well below it.
+    // Room underneath keeps them whole; the negative margin hands that room back so the card's spacing is unchanged.
+    padding: 0.05em 0 0.35em;
+    margin: 0 0 -0.3em;
     background: linear-gradient(90deg, var(--accent), #f5b301, var(--danger));
     -webkit-background-clip: text;
     background-clip: text;

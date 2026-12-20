@@ -28,7 +28,7 @@
     (click)="onBackdrop($event)"
     (keydown.escape)="endParty()"
   >
-    <hl-confetti [count]="90" [emojis]="partyEmojis()" [emojiCount]="24" />
+    <hl-confetti [spread]="true" [count]="170" [emojis]="partyEmojis()" [emojiCount]="36" />
     <div class="party__card">
       <div class="party__emoji" aria-hidden="true">{{ p.reward.emoji || '🎁' }}</div>
       <h2 id="party-title" class="party__title">Congratulations, {{ p.name }}!</h2>

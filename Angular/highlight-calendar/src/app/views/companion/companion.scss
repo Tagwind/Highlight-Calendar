@@ -14,18 +14,15 @@
   overflow-y: auto;
 }
 
-/* Same look as the header bar's title: the text color fading into the accent */
+/* Same look as the header bar's title: plain, solid text */
 .companion__title {
   margin: 0;
   font-size: 1.75rem;
   font-weight: 700;
   line-height: 1.15;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   text-align: center;
-  background: linear-gradient(90deg, var(--text-primary) 20%, var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--text-primary);
 }
 
 /* Two tiles a row on a phone */

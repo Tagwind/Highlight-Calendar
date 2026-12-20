@@ -46,6 +46,16 @@ describe('throwConfetti', () => {
     expect(pieces.every((p) => p.up < 0 && p.down > 0)).toBe(true);
   });
 
+  it('measures in rem by default, and in shares of the area when spread', () => {
+    expect(throwConfetti({ count: 10 }).every((p) => !p.area)).toBe(true);
+    const spread = throwConfetti({ count: 40, spread: true });
+    expect(spread.every((p) => p.area && Math.abs(p.dx) <= 85 && p.up < 0 && p.up >= -92)).toBe(true);
+    expect(spread.filter((p) => p.ox === '6%').every((p) => p.dx > 0)).toBe(true);
+    expect(spread.filter((p) => p.ox === '94%').every((p) => p.dx < 0)).toBe(true);
+    // A pop from one point ignores spread
+    expect(throwConfetti({ count: 10, burst: true, spread: true }).every((p) => !p.area)).toBe(true);
+  });
+
   it('is different every time', () => {
     expect(throwConfetti({ count: 5 })).not.toEqual(throwConfetti({ count: 5 }));
   });
