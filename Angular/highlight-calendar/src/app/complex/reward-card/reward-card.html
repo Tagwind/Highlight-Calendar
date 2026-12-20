@@ -22,12 +22,15 @@
     @for (reward of open(); track reward.id) {
       @let ready = canRedeem(reward);
       <li class="reward" [class.reward--ready]="ready">
+        <!-- Tapping the reward redeems it once there are enough stars, like Redeem (the one screen readers get) -->
         <button
           type="button"
-          class="reward__edit"
-          [class.reward__edit--emoji]="!!reward.emoji"
-          [attr.aria-label]="'Edit ' + reward.title"
-          (click)="edit.emit(reward)"
+          class="reward__top"
+          tabindex="-1"
+          aria-hidden="true"
+          [class.reward__top--emoji]="!!reward.emoji"
+          [disabled]="!ready || busyId() !== null"
+          (click)="redeem.emit(reward)"
         >
           @if (reward.emoji) {
             <span class="reward__emoji" aria-hidden="true">{{ reward.emoji }}</span>
@@ -53,12 +56,7 @@
         </div>
 
         @if (ready) {
-          <button
-            type="button"
-            class="redeem"
-            [disabled]="busyId() !== null"
-            (click)="redeem.emit(reward)"
-          >
+          <button type="button" class="redeem" [disabled]="busyId() !== null" (click)="redeem.emit(reward)">
             @if (busyId() === reward.id) {
               Redeeming…
             } @else {
@@ -88,7 +86,7 @@
         <ul class="rewards" id="redeemed-{{ profile().id }}">
           @for (reward of redeemed(); track reward.id) {
             <li class="reward reward--redeemed" [attr.aria-label]="reward.title + ', redeemed ' + redeemedOn(reward)">
-              <div class="reward__edit" [class.reward__edit--emoji]="!!reward.emoji">
+              <div class="reward__top" [class.reward__top--emoji]="!!reward.emoji">
                 @if (reward.emoji) {
                   <span class="reward__emoji" aria-hidden="true">{{ reward.emoji }}</span>
                 }

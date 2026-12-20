@@ -144,3 +144,13 @@
     </div>
   </form>
 </hl-dialog>
+
+<!-- A new reward, or a new price, when the Star PIN setting is on: saved only once the PIN is right -->
+<hl-pin-dialog
+  [(open)]="pinOpen"
+  title="Enter PIN"
+  [message]="isEdit() ? 'A PIN is needed to change what a reward costs.' : 'A PIN is needed to add a reward.'"
+  [error]="pinError()"
+  [busy]="pinChecking()"
+  (entered)="onPin($event)"
+/>

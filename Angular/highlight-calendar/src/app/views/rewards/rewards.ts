@@ -16,7 +16,8 @@ const PARTY_EMOJIS = ['🎉', '⭐', '🥳', '🎊', '🌟'];
 
 /**
  * One card per profile, side by side like the task screen (in the same order): their stars, and the rewards they
- * are saving up for. Redeeming one asks first, then celebrates with confetti over the whole screen.
+ * are saving up for. Redeeming one (its button, or tapping it) asks first, then celebrates with confetti over the whole
+ * screen. Rewards can be added here but are edited only in the companion app.
  */
 @Component({
   imports: [Confetti, FloatingActionButton, RewardCard, RewardFormDialog],
@@ -46,8 +47,6 @@ export class Rewards {
   }
 
   protected readonly formOpen = signal(false);
-  /** The reward being edited, or null when the form is making a new one. */
-  protected readonly editId = signal<number | null>(null);
   /** The reward being redeemed right now. */
   protected readonly busyId = signal<number | null>(null);
 
@@ -67,12 +66,6 @@ export class Rewards {
   }
 
   protected addReward() {
-    this.editId.set(null);
-    this.formOpen.set(true);
-  }
-
-  protected editReward(reward: Reward) {
-    this.editId.set(reward.id);
     this.formOpen.set(true);
   }
 

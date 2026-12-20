@@ -189,15 +189,15 @@
           </div>
           <div class="setting-row">
             <div class="setting-row__text">
-              <div class="setting-row__label">Require a PIN for tasks with stars</div>
+              <div class="setting-row__label">Require a PIN for stars</div>
               <div class="setting-row__desc">
-                Adding a task with stars on the calendar screen asks for a 4-digit PIN first. Tasks without stars never
-                ask, and the companion app never asks
+                On the calendar screen, adding a task with stars or adding a reward asks for a 4-digit PIN first. Tasks
+                without stars never ask, and the companion app never asks
               </div>
             </div>
             <div class="setting-row__control star-pin">
               <hl-toggle
-                ariaLabel="Require a PIN for tasks with stars"
+                ariaLabel="Require a PIN for stars"
                 [(checked)]="starPinToggle"
                 (checkedChange)="onStarPinToggle($event)"
               />

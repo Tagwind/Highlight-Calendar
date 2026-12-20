@@ -80,7 +80,7 @@
     box-shadow: 0 0 0 2px var(--tone, var(--accent));
   }
 
-  &__edit {
+  &__top {
     all: unset;
     box-sizing: border-box;
     display: flex;
@@ -91,6 +91,10 @@
     cursor: pointer;
     touch-action: manipulation;
 
+    // Not enough stars yet: there is nothing to do with a tap
+    &:disabled {
+      cursor: default;
+    }
     // With an emoji the top is the emoji, big, for children who can't read yet, and the name under it
     &--emoji {
       flex-direction: column;
@@ -128,10 +132,10 @@
     background: var(--tone-done);
     opacity: 0.85;
 
-    .reward__edit {
+    .reward__top {
       cursor: default;
     }
-    .reward__edit--emoji {
+    .reward__top--emoji {
       background: color-mix(in srgb, var(--tone, var(--accent)) 37%, var(--bg-card));
     }
     .reward__emoji {

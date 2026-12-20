@@ -6,8 +6,9 @@ import { Profile, Reward, RewardBoard } from '../../models';
 /**
  * One profile on the rewards screen: avatar, name and stars at the top, then the rewards they are saving up for,
  * each with a bar of how far along they are. A reward they have enough stars for gets a big Redeem button. Redeemed
- * rewards move to a list of their own under the others and can't be changed.
- *   <hl-reward-card [profile]="p" [board]="board" (edit)="…" (redeem)="…" />
+ * rewards move to a list of their own under the others and can't be changed. Tapping a reward there are enough stars
+ * for redeems it too; rewards are edited only in the companion app.
+ *   <hl-reward-card [profile]="p" [board]="board" (redeem)="…" />
  */
 @Component({
   selector: 'hl-reward-card',
@@ -23,9 +24,7 @@ export class RewardCard {
   readonly board = input<RewardBoard | null>(null);
   /** The reward being redeemed right now, if it is one of these: its button shows it is busy. */
   readonly busyId = input<number | null>(null);
-  /** A reward not yet redeemed was tapped, to be edited. */
-  readonly edit = output<Reward>();
-  /** Redeem was pressed on a reward there are enough stars for. */
+  /** Redeem, or the reward itself, was pressed on a reward there are enough stars for. */
   readonly redeem = output<Reward>();
 
   protected readonly stars = computed(() => this.board()?.stars ?? 0);

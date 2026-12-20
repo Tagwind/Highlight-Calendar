@@ -23,7 +23,10 @@ describe('RewardCard', () => {
 
   beforeEach(async () => {
     // The star icon is fetched
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('<svg></svg>'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('<svg></svg>'))),
+    );
     await TestBed.configureTestingModule({ imports: [RewardCard] }).compileComponents();
     fixture = TestBed.createComponent(RewardCard);
     fixture.componentRef.setInput('profile', { id: 1, name: 'Emma', color: '#3366ff', icon: null });
@@ -51,6 +54,17 @@ describe('RewardCard', () => {
     const redeemed: Reward[] = [];
     fixture.componentInstance.redeem.subscribe((r) => redeemed.push(r));
     (ready.querySelector('.redeem') as HTMLButtonElement).click();
+    expect(redeemed.map((r) => r.id)).toEqual([1]);
+  });
+
+  it('redeems a reward when it is tapped once there are enough stars, and does nothing before', async () => {
+    await show({ profile_id: 1, stars: 30, rewards: [reward(1, 20), reward(2, 40)] });
+    const redeemed: Reward[] = [];
+    fixture.componentInstance.redeem.subscribe((r) => redeemed.push(r));
+    const [ready, notYet] = items().map((item) => item.querySelector('.reward__top') as HTMLButtonElement);
+    notYet.click();
+    expect(notYet.disabled).toBe(true);
+    ready.click();
     expect(redeemed.map((r) => r.id)).toEqual([1]);
   });
 

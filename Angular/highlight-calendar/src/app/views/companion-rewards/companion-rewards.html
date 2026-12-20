@@ -1,0 +1,44 @@
+<div class="rewards">
+  @if (error(); as message) {
+    <p class="rewards__error" role="alert">{{ message }}</p>
+  }
+  @if (loaded() && !groups().length && !error()) {
+    <p class="rewards__empty">No rewards to save up for yet. Add one with +.</p>
+  }
+
+  @for (group of groups(); track group.profile.id) {
+    <section class="group">
+      <h2 class="group__title">
+        <hl-avatar
+          size="sm"
+          [icon]="group.profile.icon"
+          [color]="group.profile.color"
+          [label]="firstLetter(group.profile.name)"
+        />
+        {{ group.profile.name }}
+        <span class="group__stars" [attr.aria-label]="group.stars + ' stars to spend'">
+          <hl-icon name="star" [size]="14" />
+          {{ group.stars }}
+        </span>
+      </h2>
+      <ul class="group__list">
+        @for (reward of group.rewards; track reward.id) {
+          <li>
+            <button type="button" class="reward" (click)="edit(reward)">
+              <span class="reward__emoji" aria-hidden="true">{{ reward.emoji || '🎁' }}</span>
+              <span class="reward__title">{{ reward.title }}</span>
+              <span class="reward__cost" [attr.aria-label]="'costs ' + reward.stars + ' stars'">
+                <hl-icon name="star" [size]="14" />
+                {{ reward.stars }}
+              </span>
+              <hl-icon class="reward__go" name="chevron-right" [size]="18" />
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</div>
+
+<hl-fab icon="plus" ariaLabel="Add reward" (pressed)="add()" />
+<hl-reward-form-dialog [(open)]="formOpen" [rewardId]="editId()" />

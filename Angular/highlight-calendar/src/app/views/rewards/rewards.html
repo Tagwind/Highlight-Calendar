@@ -1,12 +1,6 @@
 <section class="board" aria-label="Rewards">
   @for (p of ordered(); track p.id) {
-    <hl-reward-card
-      [profile]="p"
-      [board]="boardFor(p.id)"
-      [busyId]="busyId()"
-      (edit)="editReward($event)"
-      (redeem)="redeem($event)"
-    />
+    <hl-reward-card [profile]="p" [board]="boardFor(p.id)" [busyId]="busyId()" (redeem)="redeem($event)" />
   } @empty {
     @if (loaded()) {
       <p class="board__empty">No profiles yet. Add one in Settings to start giving out rewards.</p>
@@ -15,7 +9,8 @@
 </section>
 
 <hl-fab icon="plus" ariaLabel="Add reward" (pressed)="addReward()" />
-<hl-reward-form-dialog [(open)]="formOpen" [rewardId]="editId()" />
+<!-- Rewards are only added here; editing them is in the companion app. Adding one may ask for the star PIN. -->
+<hl-reward-form-dialog [(open)]="formOpen" [askStarPin]="true" />
 
 @if (party(); as p) {
   <!-- A tap outside the card closes it, like Escape -->

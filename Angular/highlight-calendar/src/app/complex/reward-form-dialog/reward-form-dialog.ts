@@ -1,12 +1,19 @@
 import { Component, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
-import { AvatarComponent, Dialog, EmojiPicker } from '../../base-components';
+import { AvatarComponent, Dialog, EmojiPicker, PinDialog } from '../../base-components';
 import { Icon } from '../../icon';
 import { Reward } from '../../models';
-import { ConfirmService, ProfileService, RewardService } from '../../services';
+import { AppSettingsService, ConfirmService, ProfileService, RewardService } from '../../services';
 
 export const MAX_REWARD_STARS = 9999;
 /** Common rewards, so an emoji can be picked without typing one on a touch screen. */
 const QUICK_EMOJI = ['🍦', '🍕', '🍪', '🎮', '📱', '📺', '🎬', '🧸', '🎨', '🛝', '🎁', '💵'];
+
+/** What the form saves: a new reward's profiles come along with it. */
+interface RewardBody {
+  title: string;
+  emoji?: string;
+  stars: number;
+}
 
 /** A whole number in a range from text, or null. */
 function wholeNumber(text: string, min: number, max: number): number | null {
@@ -19,10 +26,12 @@ function wholeNumber(text: string, min: number, max: number): number | null {
  *   <hl-reward-form-dialog [(open)]="open" [rewardId]="selectedId" />
  * A new reward can be made for several profiles at once: each gets its own copy, which is then edited on its own.
  * Editing (rewardId set) changes just that one reward, and can delete it.
+ * With `askStarPin` (the big screen), adding a reward or changing its price asks for the star PIN first, when the
+ * Star PIN setting is on.
  */
 @Component({
   selector: 'hl-reward-form-dialog',
-  imports: [AvatarComponent, Dialog, EmojiPicker, Icon],
+  imports: [AvatarComponent, Dialog, EmojiPicker, Icon, PinDialog],
   templateUrl: './reward-form-dialog.html',
   styleUrl: './reward-form-dialog.scss',
 })
@@ -30,10 +39,16 @@ export class RewardFormDialog {
   readonly open = model(false);
   /** The reward to edit. Leave empty to add a new one. */
   readonly rewardId = input<number | null>(null);
+  /**
+   * Adding a reward, or changing what one costs, asks for the star PIN first when the Star PIN setting is on. Set on
+   * the big screen, where children could make cheap rewards for themselves; the companion app leaves it off.
+   */
+  readonly askStarPin = input(false);
 
   private readonly rewards = inject(RewardService);
   private readonly profileService = inject(ProfileService);
   private readonly confirm = inject(ConfirmService);
+  private readonly settings = inject(AppSettingsService);
 
   protected readonly profiles = this.profileService.profiles.value;
   protected readonly quickEmoji = QUICK_EMOJI;
@@ -56,6 +71,13 @@ export class RewardFormDialog {
   protected readonly submitted = signal(false);
   protected readonly problem = signal<string | null>(null);
 
+  // ── Star PIN ──────────────────────────────────────────────────
+  protected readonly pinOpen = signal(false);
+  protected readonly pinError = signal<string | null>(null);
+  protected readonly pinChecking = signal(false);
+  /** The reward waiting for the right PIN before it is saved. */
+  private awaitingPin: RewardBody | null = null;
+
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim());
   protected readonly starsError = computed(
     () => this.submitted() && wholeNumber(this.stars(), 1, MAX_REWARD_STARS) === null,
@@ -77,6 +99,9 @@ export class RewardFormDialog {
     this.submitted.set(false);
     this.saving.set(false);
     this.problem.set(null);
+    this.awaitingPin = null;
+    this.pinOpen.set(false);
+    this.pinError.set(null);
     this.profileService.profiles.reload();
     const id = this.rewardId();
     if (id !== null) void this.load(id);
@@ -124,11 +149,49 @@ export class RewardFormDialog {
     }
     if (this.starsError() || this.profilesError()) return;
 
-    const body = {
+    const body: RewardBody = {
       title: this.title().trim(),
       emoji: this.emoji().trim() || undefined,
       stars: wholeNumber(this.stars(), 1, MAX_REWARD_STARS)!,
     };
+    if (this.needsPin(body)) {
+      this.awaitingPin = body;
+      this.pinError.set(null);
+      this.pinOpen.set(true);
+      return;
+    }
+    await this.save(body);
+  }
+
+  /** A new reward, or a new price for one, where the Star PIN setting applies. A new name or emoji never asks. */
+  private needsPin(body: RewardBody): boolean {
+    if (!this.askStarPin() || !this.settings.starPin()) return false;
+    return this.rewardId() === null || body.stars !== this.detail()?.stars;
+  }
+
+  /** The PIN pad was filled in: a right PIN saves the waiting reward, a wrong one is asked for again. */
+  protected async onPin(pin: string) {
+    const body = this.awaitingPin;
+    if (!body || this.pinChecking()) return;
+    this.pinChecking.set(true);
+    this.pinError.set(null);
+    try {
+      if (!(await this.settings.checkStarPin(pin))) {
+        this.pinError.set('Wrong PIN. Try again.');
+        return;
+      }
+    } catch (err) {
+      this.pinError.set(err instanceof Error ? err.message : 'The PIN could not be checked.');
+      return;
+    } finally {
+      this.pinChecking.set(false);
+    }
+    this.awaitingPin = null;
+    this.pinOpen.set(false);
+    await this.save(body);
+  }
+
+  private async save(body: RewardBody) {
     this.saving.set(true);
     try {
       const id = this.rewardId();

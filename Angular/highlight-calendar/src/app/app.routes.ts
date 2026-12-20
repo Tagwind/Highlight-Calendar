@@ -40,6 +40,12 @@ export const routes: Routes = [
     loadComponent: () => import('./views/companion-tasks/companion-tasks').then((m) => m.CompanionTasks),
   },
   {
+    path: 'companion/rewards',
+    // Rewards are edited here, on the grown-ups' phone; the big screen only adds and redeems them
+    data: { companion: true, companionTitle: 'Rewards' },
+    loadComponent: () => import('./views/companion-rewards/companion-rewards').then((m) => m.CompanionRewards),
+  },
+  {
     path: 'home',
     loadComponent: () => import('./views/home/home').then((m) => m.Home),
   },

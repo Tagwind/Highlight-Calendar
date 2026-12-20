@@ -124,6 +124,10 @@ export class Companion {
     void this.router.navigate(['/companion/tasks']);
   }
 
+  protected openRewards() {
+    void this.router.navigate(['/companion/rewards']);
+  }
+
   protected openSettings() {
     void this.router.navigate(['/companion/settings']);
   }

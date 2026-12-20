@@ -193,7 +193,7 @@ export class Settings {
       case 'confirm':
         return 'Enter the new PIN again.';
       default:
-        return 'Choose a 4-digit PIN. It is asked for when a task with stars is added on the calendar screen.';
+        return 'Choose a 4-digit PIN. The calendar screen asks for it before tasks with stars and rewards are made.';
     }
   });
 
