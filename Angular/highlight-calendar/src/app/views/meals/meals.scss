@@ -132,10 +132,21 @@
   background: #ffe7a3;
 }
 
+// Fonts leave more room below letters than above them, so text centered by its box looks raised.
+// `text-box` trims the box to the capitals and the baseline, so flex centering lines the label and the badge's
+// number up with the icon. The badge then gets its height back from padding.
+.pill__label {
+  text-box: trim-both cap alphabetic;
+}
 .count {
+  box-sizing: border-box;
+  display: flow-root;
   min-width: 1.5em;
-  padding: 1px 6px;
+  padding: calc((1.5em - 1cap) / 2) 6px;
   font-size: 0.75rem;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+  font-variant-numeric: tabular-nums;
   text-align: center;
   color: var(--accent);
   background: var(--bg-surface);

@@ -11,6 +11,17 @@ body {
 html {
   box-sizing: border-box;
 }
+// hl-icon renders <span><svg></span>. Left inline, the svg sits on the text baseline with descender space below it,
+// so the icon's box is taller than the icon and it looks raised next to text. As blocks, the box is exactly the icon,
+// and `align-items: center` beside text centers it properly.
+hl-icon {
+  display: inline-flex;
+  flex: none;
+}
+hl-icon > span,
+hl-icon svg {
+  display: block;
+}
 hl-icon svg {
   width: var(--icon-size, 16px);
   height: var(--icon-size, 16px);

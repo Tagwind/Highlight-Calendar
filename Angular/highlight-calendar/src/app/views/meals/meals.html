@@ -28,7 +28,7 @@
   }
   <button type="button" class="pill pill--strong" (click)="boxOpen.set(true)">
     <hl-icon name="lists" [size]="18" />
-    Recipes
+    <span class="pill__label">Recipes</span>
     @if (pending().length) {
       <span class="count count--review">{{ pending().length }} to review</span>
     } @else if (recipes().length) {
