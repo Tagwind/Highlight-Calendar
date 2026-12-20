@@ -110,6 +110,11 @@ export class Companion {
     return count ? `${count} waiting` : 'Nothing waiting';
   }
 
+  protected recipeCaption(): string {
+    const count = this.meals.recipes().length;
+    return count ? `${count} recipe${count === 1 ? '' : 's'}` : 'Browse and read';
+  }
+
   /** The calendar isn't open here, so say it worked. */
   protected onEventSaved() {
     this.toast.show({ title: 'Event added', kind: 'success' });
@@ -126,6 +131,10 @@ export class Companion {
 
   protected openRewards() {
     void this.router.navigate(['/companion/rewards']);
+  }
+
+  protected openRecipes() {
+    void this.router.navigate(['/companion/recipes']);
   }
 
   protected openSettings() {

@@ -15,6 +15,7 @@
     <hl-tile icon="star" color="#f5b301" label="Give stars" caption="Or take some away" (click)="starsOpen.set(true)" />
     <hl-tile icon="tasks" label="Edit tasks" caption="Change or delete" (click)="openTasks()" />
     <hl-tile icon="rewards" label="Edit rewards" caption="Change or delete" (click)="openRewards()" />
+    <hl-tile icon="lists" label="Recipe box" [caption]="recipeCaption()" (click)="openRecipes()" />
     <hl-tile icon="meals" label="Scan recipe" caption="From a photo" (click)="recipeImport.scan()" />
     <hl-tile icon="link" label="Recipe from link" caption="Paste a web page" (click)="recipeImport.fromLink()" />
     <hl-tile

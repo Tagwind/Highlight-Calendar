@@ -78,7 +78,12 @@ describe('Companion', () => {
         },
         {
           provide: MealService,
-          useValue: { pending: recipes, pendingSettled: () => true, refreshPending: () => refreshes++ },
+          useValue: {
+            pending: recipes,
+            recipes: () => [],
+            pendingSettled: () => true,
+            refreshPending: () => refreshes++,
+          },
         },
       ],
       imports: [Companion],

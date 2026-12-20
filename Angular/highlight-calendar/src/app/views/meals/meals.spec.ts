@@ -24,7 +24,7 @@ describe('Meals', () => {
   });
 });
 
-describe('Meals recipe box sections', () => {
+describe('Meals recipe box', () => {
   beforeAll(() => {
     // jsdom has no modal dialogs
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -54,12 +54,8 @@ describe('Meals recipe box sections', () => {
     updated_at: '',
   });
 
-  /** The box's protected parts, reached through a loose view for the test. */
+  /** The screen's protected parts, reached through a loose view for the test. */
   interface Box {
-    section: { set(value: string): void };
-    search: { set(value: string): void };
-    sectionChips(): { key: string; count: number }[];
-    boxGroups(): { headings: boolean; empty: boolean; groups: { key: string; recipes: Recipe[] }[] };
     reviewing(): PendingRecipe | null;
     recipeFormOpen(): boolean;
     boxOpen(): boolean;
@@ -129,38 +125,9 @@ describe('Meals recipe box sections', () => {
     expect(reviewRequest()).toBeNull();
   });
 
-  const groups = () => box.boxGroups().groups.map((g) => [g.key, g.recipes.map((r) => r.title)]);
-
-  it('lists every recipe under its section, in the sections order, the unsorted last', () => {
-    expect(box.boxGroups().headings).toBe(true);
-    expect(groups()).toEqual([
-      ['breakfast', ['Pancakes', 'Waffles']],
-      ['dinner', ['Chili']],
-      ['dessert', ['Apple pie']],
-      ['none', ['Mystery stew']],
-    ]);
-  });
-
-  it('counts each section, offering Unsorted only while some recipe is in none', () => {
-    const counts = () => Object.fromEntries(box.sectionChips().map((c) => [c.key, c.count]));
-    expect(counts()).toEqual({ all: 5, breakfast: 2, lunch: 0, dinner: 1, snack: 0, dessert: 1, none: 1 });
-    recipes.update((list) => list.filter((r) => r.category));
-    expect(box.sectionChips().some((c) => c.key === 'none')).toBe(false);
-  });
-
   it('loads again when shown, and when looked at again, for what was added on another screen', () => {
     expect(refreshes).toBe(1);
     document.dispatchEvent(new Event('visibilitychange'));
     expect(refreshes).toBe(2);
-  });
-
-  it('shows one section without headings, and searches within it', () => {
-    box.section.set('breakfast');
-    expect(box.boxGroups().headings).toBe(false);
-    expect(groups()).toEqual([['breakfast', ['Pancakes', 'Waffles']]]);
-    box.search.set('waff');
-    expect(groups()).toEqual([['breakfast', ['Waffles']]]);
-    box.section.set('lunch');
-    expect(box.boxGroups().empty).toBe(true);
   });
 });

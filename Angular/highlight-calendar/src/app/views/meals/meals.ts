@@ -3,22 +3,12 @@ import { Drawer, FabAction, FloatingActionButton } from '../../base-components';
 import { isPhoneSized } from '../../device';
 import { MealFormDialog } from '../../complex/meal-form-dialog/meal-form-dialog';
 import { MealPlanAiDialog } from '../../complex/meal-plan-ai-dialog/meal-plan-ai-dialog';
-import { formatMinutes, RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-detail-dialog';
+import { BoxSection, RecipeBox } from '../../complex/recipe-box/recipe-box';
+import { RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-detail-dialog';
 import { PendingRecipeList } from '../../complex/pending-recipe-list/pending-recipe-list';
 import { RecipeFormDialog } from '../../complex/recipe-form-dialog/recipe-form-dialog';
 import { Icon } from '../../icon';
-import {
-  Meal,
-  MealPlanRequest,
-  MEAL_SLOT_LABELS,
-  MEAL_SLOTS,
-  MealSlot,
-  PendingRecipe,
-  Recipe,
-  RECIPE_CATEGORIES,
-  RECIPE_CATEGORY_LABELS,
-  RecipeCategory,
-} from '../../models';
+import { Meal, MealPlanRequest, MEAL_SLOT_LABELS, MEAL_SLOTS, MealSlot, PendingRecipe, Recipe } from '../../models';
 import { CalendarState, CHECKED_ELSEWHERE, MealService, ToastService } from '../../services';
 import { sameDay, toISO, weekRange } from '../../utils/date-utils';
 
@@ -26,9 +16,6 @@ import { sameDay, toISO, weekRange } from '../../utils/date-utils';
 const REFRESH_MS = 60_000;
 /** How often it asks whether Hermes has answered, while it is planning. */
 const PLAN_CHECK_MS = 5_000;
-
-/** A section of the recipe box to show: one of them, the recipes in none, or all. */
-type BoxSection = RecipeCategory | 'none' | 'all';
 
 /**
  * The week's meals as a grid: a column a day (Sunday first), a row a slot. Tapping an empty cell plans a meal
@@ -47,6 +34,7 @@ type BoxSection = RecipeCategory | 'none' | 'all';
     MealFormDialog,
     MealPlanAiDialog,
     PendingRecipeList,
+    RecipeBox,
     RecipeDetailDialog,
     RecipeFormDialog,
   ],
@@ -116,44 +104,8 @@ export class Meals {
 
   // --- the recipe box ---
   protected readonly boxOpen = signal(false);
-  protected readonly search = signal('');
   /** The section shown: one of them, those in none ('none'), or all of them, each under its heading. */
   protected readonly section = signal<BoxSection>('all');
-  protected readonly foundRecipes = computed(() => {
-    const words = this.search().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return this.recipes();
-    return this.recipes().filter((r) => {
-      const text = `${r.title} ${r.ingredients.join(' ')}`.toLowerCase();
-      return words.every((w) => text.includes(w));
-    });
-  });
-
-  /** The section chips, each with how many recipes it holds. "Unsorted" only shows when some are in none. */
-  protected readonly sectionChips = computed(() => {
-    const recipes = this.recipes();
-    const count = (key: RecipeCategory | null) => recipes.filter((r) => r.category === key).length;
-    const chips: { key: BoxSection; label: string; count: number }[] = [
-      { key: 'all', label: 'All', count: recipes.length },
-      ...RECIPE_CATEGORIES.map((c) => ({ key: c, label: RECIPE_CATEGORY_LABELS[c], count: count(c) })),
-    ];
-    const unsorted = count(null);
-    if (unsorted || this.section() === 'none') chips.push({ key: 'none', label: 'Unsorted', count: unsorted });
-    return chips;
-  });
-
-  /** What the box lists: the found recipes by section (headings only when showing all of them). */
-  protected readonly boxGroups = computed(() => {
-    const found = this.foundRecipes();
-    const shown = this.section();
-    const groups = [
-      ...RECIPE_CATEGORIES.map((c) => ({ key: c as BoxSection, label: RECIPE_CATEGORY_LABELS[c] })),
-      { key: 'none' as BoxSection, label: 'Unsorted' },
-    ]
-      .filter((g) => shown === 'all' || shown === g.key)
-      .map((g) => ({ ...g, recipes: found.filter((r) => (r.category ?? 'none') === g.key) }))
-      .filter((g) => g.recipes.length);
-    return { headings: shown === 'all', groups, empty: !groups.length };
-  });
 
   // --- dialogs ---
   protected readonly mealFormOpen = signal(false);
@@ -352,13 +304,5 @@ export class Meals {
     } finally {
       this.settling.set(false);
     }
-  }
-
-  protected recipeMeta(r: Recipe): string {
-    const total = (r.prep_minutes ?? 0) + (r.cook_minutes ?? 0);
-    const parts = [];
-    if (total) parts.push(formatMinutes(total));
-    if (r.ingredients.length) parts.push(`${r.ingredients.length} ingredients`);
-    return parts.join(' · ');
   }
 }

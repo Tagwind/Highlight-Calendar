@@ -1,0 +1,25 @@
+<div class="recipes">
+  <hl-recipe-box
+    [recipes]="recipes()"
+    [(section)]="section"
+    emptyHint="No recipes yet. Add one with +, or scan one or paste a link from the home tiles."
+    (picked)="show($event)"
+  />
+</div>
+
+<hl-fab icon="plus" ariaLabel="New recipe" (pressed)="add()" />
+<hl-recipe-detail-dialog
+  [(open)]="detailOpen"
+  [recipe]="shownRecipe()"
+  [showLink]="true"
+  (plan)="plan($event)"
+  (edit)="edit($event)"
+/>
+<hl-recipe-form-dialog [(open)]="formOpen" [recipe]="editingRecipe()" (saved)="onSaved($event)" />
+<hl-meal-form-dialog
+  [(open)]="mealFormOpen"
+  [date]="planned().date"
+  [slot]="planned().slot"
+  [recipeId]="planned().recipeId"
+  (viewRecipe)="show($event)"
+/>

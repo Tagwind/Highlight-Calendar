@@ -1,0 +1,13 @@
+:host {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.recipes {
+  flex: 1;
+  min-width: 0;
+  // Room at the bottom so the last recipe isn't under the + button
+  padding: 1rem 1rem max(6rem, calc(env(safe-area-inset-bottom) + 6rem));
+  overflow-y: auto;
+}

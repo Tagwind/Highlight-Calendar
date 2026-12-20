@@ -46,6 +46,12 @@ export const routes: Routes = [
     loadComponent: () => import('./views/companion-rewards/companion-rewards').then((m) => m.CompanionRewards),
   },
   {
+    path: 'companion/recipes',
+    // The recipe box on the phone: browse and read recipes, with links to their web pages
+    data: { companion: true, companionTitle: 'Recipes' },
+    loadComponent: () => import('./views/companion-recipes/companion-recipes').then((m) => m.CompanionRecipes),
+  },
+  {
     path: 'home',
     loadComponent: () => import('./views/home/home').then((m) => m.Home),
   },
