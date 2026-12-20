@@ -304,6 +304,41 @@ def tasks_today():
 # Create, read, edit, delete
 # ---------------------------------------------------------------------------
 
+@tasks_bp.route("/api/tasks")
+def list_tasks():
+    """Every task, due today or not, for the companion app's task list, where they are edited. A task made for
+    several profiles is listed once per profile, as it is stored. `finished` marks a task that doesn't repeat and
+    has been done, so it won't come up again."""
+    db = get_db()
+    try:
+        tasks = [dict(r) for r in db.execute("SELECT * FROM tasks")]
+        done = {
+            r["task_id"]
+            for r in db.execute("SELECT DISTINCT task_id FROM task_completions")
+        }
+        result = [
+            {
+                "id": t["id"],
+                "profile_id": t["profile_id"],
+                "list": "profile" if t["profile_id"] is not None else (t["list"] or "grabs"),
+                "title": t["title"],
+                "emoji": t["emoji"],
+                "kind": t["kind"],
+                "bucket": t["bucket"],
+                "season": t["season"],
+                "stars": t["stars"],
+                "start_date": t["start_date"],
+                "start_time": t["start_time"],
+                "recurrence": parse_rule(t["recurrence"]) if t["recurrence"] else None,
+                "finished": not t["recurrence"] and not t["season"] and t["id"] in done,
+            }
+            for t in sorted(tasks, key=_sort_key)
+        ]
+        return jsonify(result)
+    finally:
+        db.close()
+
+
 @tasks_bp.route("/api/tasks", methods=["POST"])
 def create_task():
     """One task per chosen profile, all in one group, or one task on the up for grabs or honey do list."""

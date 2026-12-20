@@ -66,7 +66,7 @@
   </div>
 }
 
-<!-- later: a chore of a season that isn't now. It can be edited, not completed. -->
+<!-- later: a chore of a season that isn't now: it can't be completed yet. Tasks are edited in the companion app. -->
 <ng-template #row let-task let-later="later">
   <li
     class="task"
@@ -75,13 +75,23 @@
     [class.task--later]="later"
     [class.leaving]="leaving().has(task.id) && mode() === 'hide'"
   >
-    <!-- Top: the emoji, big, for children who can't read yet. Bottom left: stars and name. Bottom right: done. -->
+    <!--
+      Top: the emoji, big, for children who can't read yet. Bottom left: stars and name. Bottom right: done.
+      Tapping anywhere on the task does what the check does; the check is the one screen readers get.
+    -->
     @if (task.emoji) {
-      <button type="button" class="task__picture" tabindex="-1" aria-hidden="true" (click)="edit.emit(task)">
+      <button
+        type="button"
+        class="task__picture"
+        tabindex="-1"
+        aria-hidden="true"
+        [disabled]="later"
+        (click)="finish(task)"
+      >
         <span class="task__emoji">{{ task.emoji }}</span>
       </button>
     }
-    <button type="button" class="task__edit" [attr.aria-label]="'Edit ' + task.title" (click)="edit.emit(task)">
+    <button type="button" class="task__edit" tabindex="-1" aria-hidden="true" [disabled]="later" (click)="finish(task)">
       @if (task.stars) {
         <span class="task__stars">
           <hl-icon name="star" [size]="16" />

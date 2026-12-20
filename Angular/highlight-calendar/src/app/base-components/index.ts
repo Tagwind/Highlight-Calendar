@@ -12,6 +12,7 @@ export * from './drawer/drawer';
 export * from './drop-down/drop-down';
 export * from './emoji-picker/emoji-picker';
 export * from './floating-action-button/floating-action-button';
+export * from './pin-dialog/pin-dialog';
 export * from './text-input/text-input';
 export * from './tile/tile';
 export * from './toast/toast';

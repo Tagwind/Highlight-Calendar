@@ -11,6 +11,14 @@
     />
     <hl-tile icon="calendar" label="Add event" caption="On the calendar" (click)="eventFormOpen.set(true)" />
     <hl-tile icon="plus" label="Add task" caption="Chore or routine" (click)="taskFormOpen.set(true)" />
+    <hl-tile
+      class="companion__wide"
+      wide
+      icon="tasks"
+      label="Edit tasks"
+      caption="Change or delete chores and routines"
+      (click)="openTasks()"
+    />
     <hl-tile icon="rewards" label="Add reward" caption="To save stars for" (click)="rewardFormOpen.set(true)" />
     <hl-tile icon="star" color="#f5b301" label="Give stars" caption="Or take some away" (click)="starsOpen.set(true)" />
     <hl-tile icon="meals" label="Scan recipe" caption="From a photo" (click)="recipeImport.scan()" />

@@ -34,6 +34,12 @@ export const routes: Routes = [
     loadComponent: () => import('./views/settings/settings').then((m) => m.Settings),
   },
   {
+    path: 'companion/tasks',
+    // Tasks are edited here, on the grown-ups' phone; the big screen only adds and completes them
+    data: { companion: true, companionTitle: 'Tasks' },
+    loadComponent: () => import('./views/companion-tasks/companion-tasks').then((m) => m.CompanionTasks),
+  },
+  {
     path: 'home',
     loadComponent: () => import('./views/home/home').then((m) => m.Home),
   },

@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal } from '@angular/core';
 import { AvatarComponent, Button, Confetti, ConfettiOrigin, Dialog } from '../../base-components';
 import { Icon } from '../../icon';
 import { Profile, ProfileBoard, Season, TaskBucket, TaskItem, TaskList } from '../../models';
@@ -27,7 +27,7 @@ interface Section {
   label: string;
   icon: string | null;
   tasks: TaskItem[];
-  /** The chores of a season that isn't now: they can be looked at and edited, not completed. */
+  /** The chores of a season that isn't now: they can be looked at, not completed. */
   later?: boolean;
 }
 
@@ -112,8 +112,6 @@ export class TaskCard {
   readonly board = input<ProfileBoard | null>(null);
   /** The task screen is in reorder mode: the card is dragged as a whole and its content can't be pressed. */
   readonly reordering = input(false);
-  /** A task was tapped (the left part of its row) to be edited. */
-  readonly edit = output<TaskItem>();
 
   private readonly taskService = inject(TaskService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -181,7 +179,7 @@ export class TaskCard {
 
   /**
    * The honey do list: this season's chores, then the one offs. Picking another season in the filter shows that
-   * season's chores instead, to look at or edit before it comes round.
+   * season's chores instead, to look at before it comes round.
    */
   private honeySections(due: TaskItem[]): Section[] {
     const now = this.season();

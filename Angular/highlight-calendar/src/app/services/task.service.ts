@@ -1,5 +1,14 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
-import { NewTaskInput, ProfileBoard, TaskDetail, TaskItem, TaskList, TaskScope, UpdateTaskInput } from '../models';
+import {
+  NewTaskInput,
+  ProfileBoard,
+  TaskDetail,
+  TaskItem,
+  TaskList,
+  TaskScope,
+  TaskSummary,
+  UpdateTaskInput,
+} from '../models';
 import { toISO } from '../utils/date-utils';
 import { ApiClient } from './api-client';
 import { TaskDay } from './task-day';
@@ -35,6 +44,11 @@ export class TaskService {
   async create(input: NewTaskInput): Promise<void> {
     await this.api.send('POST', '/api/tasks', input);
     this.boards.reload();
+  }
+
+  /** Every task, due today or not, for the companion app's task list. */
+  list(): Promise<TaskSummary[]> {
+    return this.api.get<TaskSummary[]>('/api/tasks');
   }
 
   /** One task in full, for the edit form. */

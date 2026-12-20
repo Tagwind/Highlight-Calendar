@@ -8,6 +8,7 @@ import {
   DropDown,
   DropDownOption,
   EmojiPicker,
+  PinDialog,
   Toggle,
 } from '../../base-components';
 import { Icon } from '../../icon';
@@ -57,7 +58,7 @@ function wholeNumber(text: string, min: number, max: number): number | null {
  */
 @Component({
   selector: 'hl-task-form-dialog',
-  imports: [AvatarComponent, Button, DatePicker, Dialog, DropDown, EmojiPicker, Icon, Toggle],
+  imports: [AvatarComponent, Button, DatePicker, Dialog, DropDown, EmojiPicker, Icon, PinDialog, Toggle],
   templateUrl: './task-form-dialog.html',
   styleUrl: './task-form-dialog.scss',
 })
@@ -67,6 +68,11 @@ export class TaskFormDialog {
   readonly saved = output<void>();
   /** The task to edit. Leave empty to add a new one. */
   readonly taskId = input<number | null>(null);
+  /**
+   * Adding a task with stars asks for the star PIN first, when the Star PIN setting is on. Set on the big screen,
+   * where children could give themselves stars; the companion app is the grown-ups' and leaves it off.
+   */
+  readonly askStarPin = input(false);
 
   protected readonly settings = inject(AppSettingsService);
   private readonly taskService = inject(TaskService);
@@ -136,6 +142,13 @@ export class TaskFormDialog {
   protected readonly saving = signal(false);
   protected readonly problems = signal<string[]>([]);
 
+  // ── Star PIN ──────────────────────────────────────────────────
+  protected readonly pinOpen = signal(false);
+  protected readonly pinError = signal<string | null>(null);
+  protected readonly pinChecking = signal(false);
+  /** The task waiting for the right PIN before it is saved. */
+  private awaitingPin: UpdateTaskInput | null = null;
+
   constructor() {
     effect(() => {
       if (this.open()) untracked(() => this.reset());
@@ -166,6 +179,9 @@ export class TaskFormDialog {
     this.submitted.set(false);
     this.saving.set(false);
     this.problems.set([]);
+    this.awaitingPin = null;
+    this.pinOpen.set(false);
+    this.pinError.set(null);
     this.profileService.profiles.reload();
     const id = this.taskId();
     if (id !== null) void this.load(id);
@@ -371,6 +387,43 @@ export class TaskFormDialog {
       scope,
     };
 
+    if (this.needsPin(input)) {
+      this.awaitingPin = input;
+      this.pinError.set(null);
+      this.pinOpen.set(true);
+      return;
+    }
+    await this.save(input);
+  }
+
+  /** A new task with stars, made where the Star PIN setting applies. Tasks without stars never need it. */
+  private needsPin(input: UpdateTaskInput): boolean {
+    return this.askStarPin() && this.taskId() === null && (input.stars ?? 0) > 0 && this.settings.starPin();
+  }
+
+  /** The PIN pad was filled in: a right PIN saves the waiting task, a wrong one is asked for again. */
+  protected async onPin(pin: string) {
+    const input = this.awaitingPin;
+    if (!input || this.pinChecking()) return;
+    this.pinChecking.set(true);
+    this.pinError.set(null);
+    try {
+      if (!(await this.settings.checkStarPin(pin))) {
+        this.pinError.set('Wrong PIN. Try again.');
+        return;
+      }
+    } catch (err) {
+      this.pinError.set(err instanceof Error ? err.message : 'The PIN could not be checked.');
+      return;
+    } finally {
+      this.pinChecking.set(false);
+    }
+    this.awaitingPin = null;
+    this.pinOpen.set(false);
+    await this.save(input);
+  }
+
+  private async save(input: UpdateTaskInput) {
     this.saving.set(true);
     try {
       const id = this.taskId();

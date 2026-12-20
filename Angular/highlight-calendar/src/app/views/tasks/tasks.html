@@ -23,7 +23,6 @@
       [board]="boardFor(item)"
       [list]="item.list"
       [reordering]="reordering()"
-      (edit)="editTask($event)"
     />
   } @empty {
     @if (ready()) {
@@ -41,4 +40,5 @@
 @if (!reordering()) {
   <hl-fab icon="plus" ariaLabel="Add task" (pressed)="addTask()" />
 }
-<hl-task-form-dialog [(open)]="formOpen" [taskId]="editId()" />
+<!-- Tasks are only added here; editing them is in the companion app. A task with stars may ask for the star PIN. -->
+<hl-task-form-dialog [(open)]="formOpen" [askStarPin]="true" />

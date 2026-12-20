@@ -1,0 +1,78 @@
+<div class="tasks">
+  @if (error(); as message) {
+    <p class="tasks__error" role="alert">{{ message }}</p>
+  }
+  @if (loaded() && !groups().length && !finished().length && !error()) {
+    <p class="tasks__empty">No tasks yet. Add one with +.</p>
+  }
+
+  <ng-template #row let-task let-owner="owner">
+    <li>
+      <button type="button" class="task" (click)="edit(task)">
+        <span class="task__emoji" aria-hidden="true">{{ task.emoji || '•' }}</span>
+        <span class="task__text">
+          <span class="task__title">{{ task.title }}</span>
+          <span class="task__when">
+            @if (owner) {
+              {{ owner }} ·
+            }
+            {{ when(task) }}
+          </span>
+        </span>
+        @if (task.stars) {
+          <span class="task__stars" [attr.aria-label]="task.stars + ' stars'">
+            <hl-icon name="star" [size]="14" />
+            {{ task.stars }}
+          </span>
+        }
+        <hl-icon class="task__go" name="chevron-right" [size]="18" />
+      </button>
+    </li>
+  </ng-template>
+
+  @for (group of groups(); track group.key) {
+    <section class="group">
+      <h2 class="group__title">
+        <hl-avatar size="sm" [icon]="group.icon" [color]="group.color" [label]="group.label" />
+        {{ group.name }}
+        <span class="group__count">{{ group.tasks.length }}</span>
+      </h2>
+      <ul class="group__list">
+        @for (task of group.tasks; track task.id) {
+          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: task }" />
+        }
+      </ul>
+    </section>
+  }
+
+  @if (finished().length; as count) {
+    <section class="group group--finished">
+      <h2 class="group__title">
+        <button
+          type="button"
+          class="group__toggle"
+          aria-controls="finished-tasks"
+          [attr.aria-expanded]="finishedOpen()"
+          (click)="finishedOpen.set(!finishedOpen())"
+        >
+          <hl-icon [name]="finishedOpen() ? 'chevron-down' : 'chevron-right'" [size]="18" />
+          Finished one-offs
+          <span class="group__count">{{ count }}</span>
+        </button>
+      </h2>
+      @if (finishedOpen()) {
+        <ul class="group__list" id="finished-tasks">
+          @for (task of finished(); track task.id) {
+            <ng-container
+              [ngTemplateOutlet]="row"
+              [ngTemplateOutletContext]="{ $implicit: task, owner: ownerName(task) }"
+            />
+          }
+        </ul>
+      }
+    </section>
+  }
+</div>
+
+<hl-fab icon="plus" ariaLabel="Add task" (pressed)="add()" />
+<hl-task-form-dialog [(open)]="formOpen" [taskId]="editId()" (saved)="onSaved()" />

@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { FloatingActionButton } from '../../base-components';
 import { TaskCard, TaskCardOwner, TaskFormDialog } from '../../complex';
-import { TaskItem, TaskList } from '../../models';
+import { TaskList } from '../../models';
 import { AppSettingsService, boardKey, ProfileService, TaskProfileFilter, TaskService } from '../../services';
 
 /** The shared lists' places in the saved order of lists. No profile has these ids. */
@@ -37,7 +37,8 @@ const SCROLL_SPEED = 16;
 const SETTLE_MS = 160;
 
 /**
- * One card per profile, side by side, each with that person's chores for today.
+ * One card per profile, side by side, each with that person's chores for today. Tapping a task completes it; tasks
+ * can be added here but are edited only in the companion app.
  * Pressing and holding a name lets the lists be dragged into a different order, which is remembered.
  */
 @Component({
@@ -57,8 +58,6 @@ export class Tasks {
   private readonly boards = inject(TaskService).boards;
 
   protected readonly formOpen = signal(false);
-  /** The task being edited, or null when the form is making a new one. */
-  protected readonly editId = signal<number | null>(null);
 
   private readonly boardByKey = computed(() => new Map(this.boards.value().map((b) => [boardKey(b), b])));
 
@@ -113,12 +112,6 @@ export class Tasks {
   }
 
   protected addTask() {
-    this.editId.set(null);
-    this.formOpen.set(true);
-  }
-
-  protected editTask(task: TaskItem) {
-    this.editId.set(task.id);
     this.formOpen.set(true);
   }
 

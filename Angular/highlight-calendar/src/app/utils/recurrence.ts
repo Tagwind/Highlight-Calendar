@@ -28,7 +28,7 @@ export function weekdayOf(date: Date): Weekday {
 }
 
 /** "Every week on Mon, Wed, until Jan 12, 2027": what a repeat does, in words. */
-export function describeRecurrence(rule: Recurrence): string {
+export function describeRecurrence(rule: Omit<Recurrence, 'timezone'>): string {
   const interval = rule.interval ?? 1;
   let text = interval === 1 ? `Every ${UNITS[rule.freq][0]}` : `Every ${interval} ${UNITS[rule.freq][1]}`;
   if (rule.freq === 'weekly' && rule.weekdays?.length) {

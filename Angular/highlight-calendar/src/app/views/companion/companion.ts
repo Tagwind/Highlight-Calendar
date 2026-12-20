@@ -120,6 +120,10 @@ export class Companion {
     this.toast.show({ title: 'Task added', kind: 'success' });
   }
 
+  protected openTasks() {
+    void this.router.navigate(['/companion/tasks']);
+  }
+
   protected openSettings() {
     void this.router.navigate(['/companion/settings']);
   }

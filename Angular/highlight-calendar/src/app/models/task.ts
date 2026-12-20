@@ -44,6 +44,27 @@ export interface ProfileBoard {
   later?: TaskItem[];
 }
 
+/** One task as GET /api/tasks lists it: every task, due today or not, for the companion app's task list. */
+export interface TaskSummary {
+  id: number;
+  /** The profile this copy is for; null on the up for grabs and honey do lists. */
+  profile_id: number | null;
+  list: TaskList;
+  title: string;
+  emoji: string | null;
+  kind: TaskKind;
+  bucket: TaskBucket | null;
+  season: Season | null;
+  stars: number;
+  /** YYYY-MM-DD */
+  start_date: string;
+  /** HH:mm */
+  start_time: string | null;
+  recurrence: TaskDetail['recurrence'];
+  /** A task that doesn't repeat and has been done: it won't come up again. */
+  finished: boolean;
+}
+
 /** Body for POST /api/tasks. */
 export interface NewTaskInput {
   title: string;

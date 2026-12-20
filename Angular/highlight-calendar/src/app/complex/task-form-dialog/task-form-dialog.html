@@ -317,3 +317,13 @@
     </div>
   </form>
 </hl-dialog>
+
+<!-- A new task with stars, when the Star PIN setting is on: saved only once the PIN is right -->
+<hl-pin-dialog
+  [(open)]="pinOpen"
+  title="Enter PIN"
+  message="A PIN is needed to add a task with stars."
+  [error]="pinError()"
+  [busy]="pinChecking()"
+  (entered)="onPin($event)"
+/>

@@ -3,6 +3,7 @@ import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import Blueprint, jsonify, request
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from api_utils import json_object
 from db import get_db
@@ -342,6 +343,8 @@ def _read_task_settings(db):
     # The honey do list: whether it is shown, what it is called, and the day each of its seasons starts
     honey = db.execute("SELECT value FROM app_settings WHERE key='honey_do'").fetchone()
     honey_name = db.execute("SELECT value FROM app_settings WHERE key='honey_do_name'").fetchone()
+    pin_on = db.execute("SELECT value FROM app_settings WHERE key='star_pin'").fetchone()
+    pin_hash = db.execute("SELECT value FROM app_settings WHERE key='star_pin_hash'").fetchone()
     return {
         "completed_tasks": mode,
         "board_order": order,
@@ -351,6 +354,9 @@ def _read_task_settings(db):
         "honey_do": bool(honey and honey["value"] == "1"),
         "honey_do_name": (honey_name["value"] if honey_name else "") or DEFAULT_HONEY_DO_NAME,
         "seasons": read_starts(db),
+        # Creating a task with stars on the big screen asks for the star PIN. Never on without a PIN to ask for.
+        "star_pin": bool(pin_on and pin_on["value"] == "1" and pin_hash and pin_hash["value"]),
+        "star_pin_set": bool(pin_hash and pin_hash["value"]),
     }
 
 
@@ -398,6 +404,13 @@ def update_task_settings():
         # An empty name goes back to the default
         changes["honey_do_name"] = name.strip()
 
+    if "star_pin" in data:
+        if not isinstance(data["star_pin"], bool):
+            return jsonify({"error": "star_pin must be true or false"}), 400
+        if data["star_pin"] and not _star_pin_hash():
+            return jsonify({"error": "Create a PIN first"}), 400
+        changes["star_pin"] = "1" if data["star_pin"] else "0"
+
     if "seasons" in data:
         starts, problem = clean_starts(data["seasons"])
         if problem:
@@ -429,3 +442,42 @@ def update_task_settings():
     result = _read_task_settings(db)
     db.close()
     return jsonify(result)
+
+
+# The star PIN: four digits asked for before a task with stars is created on the big screen, so children can't give
+# themselves stars. Only a hash of it is kept.
+STAR_PIN = re.compile(r"^\d{4}$")
+
+
+def _star_pin_hash():
+    db = get_db()
+    row = db.execute("SELECT value FROM app_settings WHERE key='star_pin_hash'").fetchone()
+    db.close()
+    return row["value"] if row else ""
+
+
+@settings_bp.route("/api/settings/star-pin", methods=["PUT"])
+def set_star_pin():
+    """Creates or replaces the star PIN, and turns asking for it on."""
+    pin = json_object().get("pin")
+    if not isinstance(pin, str) or not STAR_PIN.match(pin):
+        return jsonify({"error": "The PIN must be 4 digits"}), 400
+    db = get_db()
+    for key, value in (("star_pin_hash", generate_password_hash(pin)), ("star_pin", "1")):
+        db.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, value),
+        )
+    db.commit()
+    result = _read_task_settings(db)
+    db.close()
+    return jsonify(result)
+
+
+@settings_bp.route("/api/settings/star-pin/check", methods=["POST"])
+def check_star_pin():
+    pin = json_object().get("pin")
+    saved = _star_pin_hash()
+    ok = isinstance(pin, str) and bool(STAR_PIN.match(pin)) and bool(saved) and check_password_hash(saved, pin)
+    return jsonify({"ok": ok})

@@ -50,7 +50,14 @@ interface TaskSettings {
   honey_do: boolean;
   honey_do_name: string;
   seasons: SeasonStarts;
+  /** Creating a task with stars on the big screen asks for the star PIN. */
+  star_pin: boolean;
+  /** A star PIN has been made. */
+  star_pin_set: boolean;
 }
+
+/** The star PIN is four digits. */
+export const STAR_PIN_LENGTH = 4;
 
 /** The auto sleep window, as HH:MM; '' in either means the calendar never goes to sleep by itself. */
 interface SleepWindow {
@@ -112,6 +119,10 @@ export class AppSettingsService {
   readonly seasonStarts = signal<SeasonStarts>(DEFAULT_SEASON_STARTS);
   /** The task settings have come back from the server (or it couldn't be reached), so what they decide can be drawn. */
   readonly taskSettingsLoaded = signal(false);
+  /** Creating a task with stars on the big screen asks for the star PIN first. */
+  readonly starPin = signal(false);
+  /** A star PIN has been made, so asking for it can be turned on. */
+  readonly starPinSet = signal(false);
   readonly taskSaveError = signal<string | null>(null);
 
   /** When the calendar falls asleep by itself (HH:MM), or '' for never. */
@@ -258,6 +269,29 @@ export class AppSettingsService {
     this.debounce('tasks', () => this.saveTasks());
   }
 
+  /** Turns asking for the star PIN on or off. It can only be on once a PIN has been made (see createStarPin). */
+  setStarPin(on: boolean) {
+    if (on && !this.starPinSet()) return;
+    this.edited.add('star_pin');
+    this.starPin.set(on);
+    this.pendingTasks.star_pin = on;
+    this.debounce('tasks', () => this.saveTasks());
+  }
+
+  /** Makes (or replaces) the star PIN and turns asking for it on. Throws when the server refuses it. */
+  async createStarPin(pin: string) {
+    const saved = await this.api.send<TaskSettings>('PUT', '/api/settings/star-pin', { pin });
+    this.edited.add('star_pin');
+    this.starPin.set(saved.star_pin);
+    this.starPinSet.set(saved.star_pin_set);
+  }
+
+  /** True when the PIN is the star PIN. Throws when the server can't be asked. */
+  async checkStarPin(pin: string): Promise<boolean> {
+    const { ok } = await this.api.send<{ ok: boolean }>('POST', '/api/settings/star-pin/check', { pin });
+    return ok;
+  }
+
   /** Two seasons start on the same day: the server would refuse that, so it isn't saved until it is fixed. */
   readonly seasonsClash = computed(() => new Set(Object.values(this.seasonStarts())).size < SEASONS.length);
 
@@ -360,6 +394,8 @@ export class AppSettingsService {
       if (!this.edited.has('seasons') && saved.seasons && SEASONS.every((s) => typeof saved.seasons[s] === 'string')) {
         this.seasonStarts.set(saved.seasons);
       }
+      if (typeof saved.star_pin_set === 'boolean') this.starPinSet.set(saved.star_pin_set);
+      if (!this.edited.has('star_pin') && typeof saved.star_pin === 'boolean') this.starPin.set(saved.star_pin);
       if (!this.edited.has('hidden_profiles') && Array.isArray(saved.hidden_profiles)) {
         this.taskHiddenProfiles.set(saved.hidden_profiles);
         this.adoptBrowserHiddenProfiles(saved.hidden_profiles);

@@ -1,0 +1,22 @@
+<hl-dialog [(open)]="open" (closed)="onClosed()">
+  <div class="pin" [class.pin--busy]="busy()">
+    <h2 class="pin__title">{{ title() }}</h2>
+    @if (message()) {
+      <p class="pin__message">{{ message() }}</p>
+    }
+    <div class="pin__dots" role="status" [attr.aria-label]="digits().length + ' of ' + length() + ' digits entered'">
+      @for (filled of dots(); track $index) {
+        <span class="pin__dot" [class.pin__dot--filled]="filled"></span>
+      }
+    </div>
+    <p class="pin__error" role="alert">{{ error() ?? '' }}</p>
+    <div class="pin__pad">
+      @for (key of keys; track key) {
+        <button type="button" class="pin__key" (click)="press(key)">{{ key }}</button>
+      }
+      <button type="button" class="pin__key pin__key--text" (click)="cancel()">Cancel</button>
+      <button type="button" class="pin__key" (click)="press('0')">0</button>
+      <button type="button" class="pin__key pin__key--text" aria-label="Delete digit" (click)="back()">⌫</button>
+    </div>
+  </div>
+</hl-dialog>

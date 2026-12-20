@@ -12,6 +12,7 @@ import {
   DatePickerValue,
   DropDown,
   DropDownOption,
+  PinDialog,
   TextInput,
   Toggle,
 } from '../../base-components';
@@ -79,6 +80,7 @@ function toCityOption(city: WeatherLocation): DropDownOption {
     DatePicker,
     DropDown,
     MajorEventsPanel,
+    PinDialog,
     Profiles,
     TextInput,
     Toggle,
@@ -152,6 +154,138 @@ export class Settings {
   ];
 
   private route = inject(ActivatedRoute);
+
+  // ── Star PIN ──────────────────────────────────────────────────
+  /**
+   * The companion app is the grown-ups': there the PIN can be turned off or changed without the old one (which is
+   * also how a forgotten PIN is replaced). On the calendar screen the current PIN is asked for first.
+   */
+  private readonly inCompanion = this.route.snapshot.data?.['companion'] === true;
+  /** What the switch shows: follows the setting, but shows the new position while the PIN dialog is open. */
+  protected readonly starPinToggle = signal(false);
+  private readonly followStarPin = effect(() => this.starPinToggle.set(this.appSettings.starPin()));
+  protected readonly pinOpen = signal(false);
+  protected readonly pinError = signal<string | null>(null);
+  protected readonly pinBusy = signal(false);
+  /** The step the PIN dialog is on: the current PIN, a new one, or the new one again. Null when it is closed. */
+  private readonly pinStep = signal<'current' | 'new' | 'confirm' | null>(null);
+  /** What happens once the current PIN is right. */
+  private afterCurrentPin: 'off' | 'change' = 'change';
+  private newPin = '';
+  /** Said under the button once a PIN has been made. */
+  protected readonly starPinNote = signal<string | null>(null);
+
+  protected readonly pinTitle = computed(() => {
+    switch (this.pinStep()) {
+      case 'current':
+        return 'Enter PIN';
+      case 'confirm':
+        return 'Confirm PIN';
+      default:
+        return this.appSettings.starPinSet() ? 'Change PIN' : 'Create PIN';
+    }
+  });
+  protected readonly pinMessage = computed(() => {
+    switch (this.pinStep()) {
+      case 'current':
+        return 'Enter the current PIN to change this setting.';
+      case 'confirm':
+        return 'Enter the new PIN again.';
+      default:
+        return 'Choose a 4-digit PIN. It is asked for when a task with stars is added on the calendar screen.';
+    }
+  });
+
+  protected onStarPinToggle(on: boolean) {
+    this.starPinNote.set(null);
+    if (on) {
+      // There must be a PIN to ask for: making one turns the setting on
+      if (this.appSettings.starPinSet()) this.appSettings.setStarPin(true);
+      else this.openPin('new');
+    } else if (this.inCompanion || !this.appSettings.starPinSet()) {
+      this.appSettings.setStarPin(false);
+    } else {
+      this.afterCurrentPin = 'off';
+      this.openPin('current');
+    }
+  }
+
+  protected onCreatePin() {
+    this.starPinNote.set(null);
+    if (this.appSettings.starPinSet() && !this.inCompanion) {
+      this.afterCurrentPin = 'change';
+      this.openPin('current');
+    } else {
+      this.openPin('new');
+    }
+  }
+
+  private openPin(step: 'current' | 'new') {
+    this.pinError.set(null);
+    this.pinStep.set(step);
+    this.pinOpen.set(true);
+  }
+
+  protected async onPinEntered(pin: string) {
+    const step = this.pinStep();
+    this.pinError.set(null);
+    if (step === 'current') {
+      if (await this.pinTask(() => this.appSettings.checkStarPin(pin), 'The PIN could not be checked.')) {
+        if (this.afterCurrentPin === 'off') {
+          this.appSettings.setStarPin(false);
+          this.finishPin();
+        } else {
+          this.pinStep.set('new');
+        }
+      } else if (this.pinError() === null) {
+        this.pinError.set('Wrong PIN. Try again.');
+      }
+    } else if (step === 'new') {
+      this.newPin = pin;
+      this.pinStep.set('confirm');
+    } else if (step === 'confirm') {
+      if (pin !== this.newPin) {
+        this.pinError.set("The PINs didn't match. Choose a PIN again.");
+        this.pinStep.set('new');
+        return;
+      }
+      const saved = await this.pinTask(async () => {
+        await this.appSettings.createStarPin(pin);
+        return true;
+      }, 'The PIN could not be saved.');
+      if (saved) {
+        this.finishPin();
+        this.starPinNote.set('PIN saved.');
+      }
+    }
+  }
+
+  /** Runs a call to the server with the pad waiting; a failure is shown in the dialog. */
+  private async pinTask(run: () => Promise<boolean>, failed: string): Promise<boolean> {
+    this.pinBusy.set(true);
+    try {
+      return await run();
+    } catch (err) {
+      this.pinError.set(err instanceof Error ? err.message : failed);
+      return false;
+    } finally {
+      this.pinBusy.set(false);
+    }
+  }
+
+  private finishPin() {
+    this.pinStep.set(null);
+    this.newPin = '';
+    this.pinOpen.set(false);
+  }
+
+  /** Closed before the end (Cancel, Escape or a click outside): nothing changes, and the switch goes back. */
+  protected onPinClosed() {
+    if (this.pinStep() === null) return;
+    this.pinStep.set(null);
+    this.newPin = '';
+    this.starPinToggle.set(this.appSettings.starPin());
+  }
 
   protected sections: { id: SectionId; label: string; icon: string }[] = [
     { id: 'general', label: 'General', icon: '⚙️' },

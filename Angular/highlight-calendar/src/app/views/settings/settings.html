@@ -187,6 +187,26 @@
               />
             </div>
           </div>
+          <div class="setting-row">
+            <div class="setting-row__text">
+              <div class="setting-row__label">Require a PIN for tasks with stars</div>
+              <div class="setting-row__desc">
+                Adding a task with stars on the calendar screen asks for a 4-digit PIN first. Tasks without stars never
+                ask, and the companion app never asks
+              </div>
+            </div>
+            <div class="setting-row__control star-pin">
+              <hl-toggle
+                ariaLabel="Require a PIN for tasks with stars"
+                [(checked)]="starPinToggle"
+                (checkedChange)="onStarPinToggle($event)"
+              />
+              <hl-button [label]="appSettings.starPinSet() ? 'Change PIN' : 'Create PIN'" (click)="onCreatePin()" />
+              @if (starPinNote(); as note) {
+                <p class="star-pin__note" role="status">{{ note }}</p>
+              }
+            </div>
+          </div>
         </div>
         <h3 class="setting-heading">Honey do list</h3>
         <div class="setting-group">
@@ -463,7 +483,9 @@
             </div>
           </div>
           <p class="setting-credit">
-            <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>
+            <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer"
+              >Weather data by Open-Meteo.com</a
+            >
           </p>
         </div>
       </div>
@@ -668,3 +690,14 @@
     }
   }
 </div>
+
+<!-- The star PIN: made, changed, or checked before the setting is turned off -->
+<hl-pin-dialog
+  [(open)]="pinOpen"
+  [title]="pinTitle()"
+  [message]="pinMessage()"
+  [error]="pinError()"
+  [busy]="pinBusy()"
+  (entered)="onPinEntered($event)"
+  (closed)="onPinClosed()"
+/>
