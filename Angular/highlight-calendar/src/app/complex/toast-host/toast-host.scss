@@ -1,8 +1,9 @@
-// Bottom right, newest at the bottom. Clicks pass through the gaps to the screen underneath.
+// Bottom middle, newest at the bottom. Clicks pass through the gaps to the screen underneath.
 :host {
   position: fixed;
-  right: 16px;
+  left: 50%;
   bottom: 16px;
+  transform: translateX(-50%);
   z-index: 1000;
   display: flex;
   flex-direction: column;
@@ -13,7 +14,6 @@
 
 @media (max-width: 600px) {
   :host {
-    right: 8px;
     bottom: 8px;
     width: calc(100vw - 16px);
   }
