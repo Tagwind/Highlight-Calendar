@@ -99,6 +99,33 @@
   height: 44px;
 }
 
+/* Compact: no frame of its own, a smaller icon over a label that may wrap to two lines */
+:host(.hl-tile--compact) .hl-tile {
+  gap: 6px;
+  aspect-ratio: auto;
+  padding: 6px 2px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+:host(.hl-tile--compact) .hl-tile:hover:not(:disabled),
+:host(.hl-tile--compact) .hl-tile:focus-visible {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--tile-color) 8%, transparent);
+  box-shadow: none;
+}
+:host(.hl-tile--compact) .hl-tile__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+}
+:host(.hl-tile--compact) .hl-tile__label {
+  font-size: 0.78rem;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hl-tile {
     transition: none;

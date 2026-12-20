@@ -46,6 +46,24 @@ export const routes: Routes = [
     loadComponent: () => import('./views/companion-rewards/companion-rewards').then((m) => m.CompanionRewards),
   },
   {
+    path: 'companion/calendar',
+    // The calendar on the phone: a week as a list, to see what's on and change or delete events
+    data: { companion: true, companionTitle: 'Calendar' },
+    loadComponent: () => import('./views/companion-calendar/companion-calendar').then((m) => m.CompanionCalendar),
+  },
+  {
+    path: 'companion/lists',
+    // The lists on the phone, one at a time: the grocery list at the shop
+    data: { companion: true, companionTitle: 'Lists' },
+    loadComponent: () => import('./views/companion-lists/companion-lists').then((m) => m.CompanionLists),
+  },
+  {
+    path: 'companion/meals',
+    // The week's meals on the phone: plan, change, or ask Hermes to plan them
+    data: { companion: true, companionTitle: 'Meal plan' },
+    loadComponent: () => import('./views/companion-meals/companion-meals').then((m) => m.CompanionMeals),
+  },
+  {
     path: 'companion/recipes',
     // The recipe box on the phone: browse and read recipes, with links to their web pages
     data: { companion: true, companionTitle: 'Recipes' },

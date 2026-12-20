@@ -13,8 +13,8 @@
         type="button"
         class="sidebar__link"
         title="Notifications"
-        [class.active]="notificationsOpen()"
-        (click)="notificationsOpen.set(true)"
+        [class.active]="notifications.centerOpen()"
+        (click)="notifications.centerOpen.set(true)"
       >
         <span class="sidebar__icon">
           <hl-icon name="bell" [size]="24" />
@@ -51,7 +51,7 @@
   </div>
 </div>
 
-<hl-notification-center [(open)]="notificationsOpen" />
+<hl-notification-center [(open)]="notifications.centerOpen" />
 <!-- The AI's events waiting to be checked, opened from their notification (the companion app has its own) -->
 @if (!companion()) {
   <hl-photo-events side="right" />

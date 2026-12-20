@@ -38,6 +38,7 @@ export class IconService {
       'camera',
       'link',
       'sparkles',
+      'book',
     ]) {
       fetch(`icons/${name}.svg`)
         .then((r) => r.text())

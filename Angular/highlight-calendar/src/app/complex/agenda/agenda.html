@@ -1,0 +1,37 @@
+@if (failed()) {
+  <p class="agenda__note agenda__note--error" role="alert">Couldn't load the calendar.</p>
+} @else if (!loaded()) {
+  <p class="agenda__note">Loading…</p>
+} @else if (nothing() && !showEmpty()) {
+  <p class="agenda__note">{{ emptyText() }}</p>
+} @else {
+  @for (day of list(); track day.date.getTime()) {
+    <section class="day" [class.day--today]="day.today" [attr.aria-label]="day.label">
+      <h3 class="day__label">{{ day.label }}</h3>
+      @if (day.rows.length) {
+        <ul class="day__events">
+          @for (row of day.rows; track $index) {
+            <li>
+              <button
+                type="button"
+                class="event"
+                [class.event--outline]="!tone(row.ev)"
+                [style.--tone]="tone(row.ev)"
+                (click)="picked.emit(row.ev)"
+              >
+                <span class="event__bar" aria-hidden="true"></span>
+                <span class="event__text">
+                  <span class="event__title">{{ row.ev.title }}</span>
+                  <span class="event__time">{{ row.time }}</span>
+                </span>
+                <hl-icon class="event__go" name="chevron-right" [size]="18" />
+              </button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="day__empty">Nothing planned</p>
+      }
+    </section>
+  }
+}

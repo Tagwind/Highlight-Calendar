@@ -9,32 +9,191 @@
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  gap: 1.5rem;
-  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+  gap: 0.875rem;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
   overflow-y: auto;
+  background: var(--bg-app);
+}
+
+// The calendar's name under today's date, with the bell and Settings to its right
+.top {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.top__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.top__date {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
 }
 
 /* Same look as the header bar's title: plain, solid text */
-.companion__title {
+.top__title {
   margin: 0;
-  font-size: 1.75rem;
+  overflow: hidden;
+  font-size: 1.6rem;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.025em;
-  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-primary);
 }
 
-/* Two tiles a row on a phone */
-.companion__tiles {
+.top__button {
+  all: unset;
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active {
+    background: var(--accent-ring);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+  }
 }
 
-/* A wide tile takes a whole row */
-.companion__wide {
-  grid-column: 1 / -1;
+.top__badge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+// Something waiting to be reviewed: a bar in the accent color, there only while something is
+.review {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active {
+    background: var(--accent-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+}
+
+.review__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.2);
+}
+
+.review__text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.review__title {
+  font-weight: 700;
+}
+
+.review__caption {
+  overflow: hidden;
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+// A group: a card with a small heading over its contents
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.75rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card__title {
+  margin: 0 0 0 0.125rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.card__link {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.125rem 0.25rem;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+}
+
+// Up next has a little room under its events
+.card hl-agenda {
+  padding-bottom: 0.25rem;
+}
+
+// A group's buttons: four to a row, however many it has
+.actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
 }
 
 // The recipes part of the To review sheet (photo-events lists the events above it)

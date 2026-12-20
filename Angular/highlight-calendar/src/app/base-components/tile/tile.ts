@@ -6,6 +6,7 @@ import { Icon } from '../../icon';
  * Listen with (click), as with hl-button. Anything placed inside the tag shows under the caption.
  * A `wide` tile is a short bar instead of a square: the icon beside the label and caption. It fills whatever
  * width it is given, e.g. a whole row of a grid of tiles.
+ * A `compact` tile is a small, borderless button (a smaller icon over a short label) for rows of them inside a card.
  */
 @Component({
   selector: 'hl-tile',
@@ -16,6 +17,7 @@ import { Icon } from '../../icon';
     '[style.pointer-events]': 'disabled() ? "none" : null',
     '[style.--tile-color]': 'color() || null',
     '[class.hl-tile--wide]': 'wide()',
+    '[class.hl-tile--compact]': 'compact()',
   },
 })
 export class Tile {
@@ -27,4 +29,5 @@ export class Tile {
   color = input<string>();
   disabled = input(false, { transform: booleanAttribute });
   wide = input(false, { transform: booleanAttribute });
+  compact = input(false, { transform: booleanAttribute });
 }

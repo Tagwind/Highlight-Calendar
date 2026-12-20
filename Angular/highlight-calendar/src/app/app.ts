@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -83,7 +83,6 @@ export class App {
   ];
 
   protected readonly notifications = inject(NotificationService);
-  protected readonly notificationsOpen = signal(false);
 
   private theme = inject(ThemeService);
   private router = inject(Router);
@@ -92,14 +91,20 @@ export class App {
 
   constructor() {
     // The backend's sync sends this with problems about a calendar account (sync_engine.SETTINGS_ACTION)
+    // (on a phone, the companion app's own Settings)
     this.notifications.registerAction('open-calendar-accounts', () =>
-      this.router.navigate(['/settings'], { fragment: 'calendar-accounts' }),
+      this.router.navigate([this.companion() ? '/companion/settings' : '/settings'], {
+        fragment: 'calendar-accounts',
+      }),
     );
-    // The backend sends this when the AI adds events to the review list (pending_events.REVIEW_ACTION)
-    this.notifications.registerAction('open-review', () => this.reviewList()?.open());
+    // The backend sends this when the AI adds events to the review list (pending_events.REVIEW_ACTION). On a phone
+    // the companion app's home has the review list, and opens it when asked to by the address
+    this.notifications.registerAction('open-review', () => this.openCompanionReview() || this.reviewList()?.open());
     // ...and this when a recipe is put on the recipe review list (pending_recipes.REVIEW_ACTION): it opens that one
+    // (on a phone, the companion app's review list, where recipes are listed with the events)
     const meals = inject(MealService);
     this.notifications.registerAction('open-recipe-review', async (data) => {
+      if (this.openCompanionReview()) return;
       const pendingId = (data as { pending_id?: unknown } | null)?.pending_id;
       await this.router.navigate(['/meals']);
       meals.reviewRequest.set({ pendingId: typeof pendingId === 'number' ? pendingId : null });
@@ -132,6 +137,13 @@ export class App {
     const title = this.routeData()['companionTitle'];
     return this.companion() && typeof title === 'string' ? title : null;
   });
+
+  /** In the companion app, goes to its home with the review list open, and says so; elsewhere does nothing. */
+  private openCompanionReview(): boolean {
+    if (!this.companion()) return false;
+    void this.router.navigate(['/companion'], { queryParams: { review: 1 } });
+    return true;
+  }
 
   /** True when the sidebar is hidden: in the companion app, and on screens that ask (route data `bare`, e.g. Sleep). */
   protected bare = computed(() => this.companion() || this.routeData()['bare'] === true);

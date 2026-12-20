@@ -96,6 +96,9 @@ export class NotificationService {
   /** How many arrived since the center was last opened on this screen, for the badge on the bell. */
   readonly unseenCount = computed(() => this.items().filter((n) => n.created > this.lastSeen()).length);
 
+  /** Whether the notification center (one for the whole app, in app.html) is open: the sidebar's and phone's bells. */
+  readonly centerOpen = signal(false);
+
   constructor() {
     this.load();
     const timer = setInterval(() => this.load(), REFRESH_MS);

@@ -1,32 +1,78 @@
 <div class="companion">
-  <h1 class="companion__title">{{ settings.calendarTitle() }}</h1>
-  <div class="companion__tiles">
-    <hl-tile icon="camera" label="Scan event" caption="From a photo" (click)="photoEvents.scan()" />
-    <hl-tile
-      icon="tasks"
-      label="To review"
-      [caption]="reviewCaption()"
-      [disabled]="reviewEmpty()"
-      (click)="photoEvents.open()"
+  <header class="top">
+    <div class="top__text">
+      <p class="top__date">{{ dateLabel() }}</p>
+      <h1 class="top__title">{{ settings.calendarTitle() }}</h1>
+    </div>
+    <button type="button" class="top__button" aria-label="Notifications" (click)="notifications.centerOpen.set(true)">
+      <hl-icon name="bell" [size]="22" />
+      @if (notifications.unseenCount(); as count) {
+        <span class="top__badge" aria-hidden="true">{{ count > 9 ? '9+' : count }}</span>
+      }
+    </button>
+    <button type="button" class="top__button" aria-label="Settings" (click)="go('settings')">
+      <hl-icon name="settings" [size]="22" />
+    </button>
+  </header>
+
+  <!-- Only there while something waits: events the AI found, and recipes read from links and photos -->
+  @if (reviewCount()) {
+    <button type="button" class="review" (click)="photoEvents.open()">
+      <span class="review__icon" aria-hidden="true"><hl-icon name="sparkles" [size]="20" /></span>
+      <span class="review__text">
+        <span class="review__title">{{ reviewCount() }} to review</span>
+        <span class="review__caption">{{ reviewCaption() }}</span>
+      </span>
+      <hl-icon name="chevron-right" [size]="20" />
+    </button>
+  }
+
+  <section class="card" aria-labelledby="up-next">
+    <header class="card__head">
+      <h2 class="card__title" id="up-next">Up next</h2>
+      <button type="button" class="card__link" (click)="go('calendar')">
+        Calendar <hl-icon name="chevron-right" [size]="16" />
+      </button>
+    </header>
+    <hl-agenda
+      #agenda
+      [start]="today()"
+      [days]="2"
+      [limit]="3"
+      upcoming
+      emptyText="Nothing else today or tomorrow."
+      (picked)="editEvent($event)"
     />
-    <hl-tile icon="calendar" label="Add event" caption="On the calendar" (click)="eventFormOpen.set(true)" />
-    <hl-tile icon="plus" label="Add task" caption="Chore or routine" (click)="taskFormOpen.set(true)" />
-    <hl-tile icon="rewards" label="Add reward" caption="To save stars for" (click)="rewardFormOpen.set(true)" />
-    <hl-tile icon="star" color="#f5b301" label="Give stars" caption="Or take some away" (click)="starsOpen.set(true)" />
-    <hl-tile icon="tasks" label="Edit tasks" caption="Change or delete" (click)="openTasks()" />
-    <hl-tile icon="rewards" label="Edit rewards" caption="Change or delete" (click)="openRewards()" />
-    <hl-tile icon="lists" label="Recipe box" [caption]="recipeCaption()" (click)="openRecipes()" />
-    <hl-tile icon="meals" label="Scan recipe" caption="From a photo" (click)="recipeImport.scan()" />
-    <hl-tile icon="link" label="Recipe from link" caption="Paste a web page" (click)="recipeImport.fromLink()" />
-    <hl-tile
-      class="companion__wide"
-      wide
-      icon="settings"
-      label="Settings"
-      caption="Profiles, theme and more"
-      (click)="openSettings()"
-    />
-  </div>
+  </section>
+
+  <section class="card" aria-labelledby="group-calendar">
+    <h2 class="card__title" id="group-calendar">Calendar</h2>
+    <div class="actions">
+      <hl-tile compact icon="calendar" label="This week" [color]="calendarColor" (click)="go('calendar')" />
+      <hl-tile compact icon="plus" label="Add event" [color]="calendarColor" (click)="addEvent()" />
+      <hl-tile compact icon="camera" label="Scan event" [color]="calendarColor" (click)="photoEvents.scan()" />
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="group-family">
+    <h2 class="card__title" id="group-family">Family</h2>
+    <div class="actions">
+      <hl-tile compact icon="tasks" label="Tasks" [color]="familyColor" (click)="go('tasks')" />
+      <hl-tile compact icon="rewards" label="Rewards" [color]="familyColor" (click)="go('rewards')" />
+      <hl-tile compact icon="star" label="Give stars" color="#f5b301" (click)="starsOpen.set(true)" />
+      <hl-tile compact icon="lists" label="Lists" [color]="familyColor" (click)="go('lists')" />
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="group-kitchen">
+    <h2 class="card__title" id="group-kitchen">Kitchen</h2>
+    <div class="actions">
+      <hl-tile compact icon="meals" label="Meal plan" [color]="kitchenColor" (click)="go('meals')" />
+      <hl-tile compact icon="book" label="Recipes" [color]="kitchenColor" (click)="go('recipes')" />
+      <hl-tile compact icon="camera" label="Scan recipe" [color]="kitchenColor" (click)="recipeImport.scan()" />
+      <hl-tile compact icon="link" label="Recipe link" [color]="kitchenColor" (click)="recipeImport.fromLink()" />
+    </div>
+  </section>
 </div>
 
 <hl-photo-events #photoEvents [others]="meals.pending().length">
@@ -37,7 +83,5 @@
   }
 </hl-photo-events>
 <hl-recipe-import #recipeImport />
-<hl-event-form-dialog [(open)]="eventFormOpen" (saved)="onEventSaved()" />
-<hl-task-form-dialog [(open)]="taskFormOpen" (saved)="onTaskSaved()" />
-<hl-reward-form-dialog [(open)]="rewardFormOpen" />
+<hl-event-form-dialog [(open)]="eventFormOpen" [event]="editingEvent()" (saved)="onEventSaved()" />
 <hl-give-stars-dialog [(open)]="starsOpen" />

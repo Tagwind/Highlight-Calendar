@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, inject, signal, untracked } fr
 import { Drawer, FabAction, FloatingActionButton } from '../../base-components';
 import { isPhoneSized } from '../../device';
 import { MealFormDialog } from '../../complex/meal-form-dialog/meal-form-dialog';
-import { MealPlanAiDialog } from '../../complex/meal-plan-ai-dialog/meal-plan-ai-dialog';
+import { MealPlanAiDialog, planEndedToast, planSentToast } from '../../complex/meal-plan-ai-dialog/meal-plan-ai-dialog';
 import { BoxSection, RecipeBox } from '../../complex/recipe-box/recipe-box';
 import { RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-detail-dialog';
 import { PendingRecipeList } from '../../complex/pending-recipe-list/pending-recipe-list';
@@ -260,30 +260,13 @@ export class Meals {
   }
 
   protected onPlanSent(plan: MealPlanRequest) {
-    const count = plan.criteria.days.length * plan.criteria.slots.length;
-    this.toast.show({
-      title: 'Sent to Hermes',
-      description: `Its picks for up to ${count} meal${count === 1 ? '' : 's'} will show here as suggestions.`,
-    });
+    this.toast.show(planSentToast(plan));
   }
 
   /** Says how a request Hermes was working on ended, once it has. */
   private async checkPlan() {
     const ended = await this.mealService.checkPlan();
-    if (!ended) return;
-    if (ended.status === 'done') {
-      this.toast.show({
-        title: `Hermes suggested ${ended.suggested} meal${ended.suggested === 1 ? '' : 's'}`,
-        description: ended.message ?? 'Tap one to keep or change it, or keep them all.',
-        kind: 'success',
-      });
-    } else {
-      this.toast.show({
-        title: 'Hermes couldn’t plan the meals',
-        description: ended.message ?? undefined,
-        kind: 'error',
-      });
-    }
+    if (ended) this.toast.show(planEndedToast(ended));
   }
 
   protected async keepSuggestions() {

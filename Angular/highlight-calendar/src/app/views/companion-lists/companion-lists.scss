@@ -1,0 +1,49 @@
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+// The lists in a row that scrolls sideways, one picked
+.picker {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+
+  > button {
+    flex-shrink: 0;
+  }
+}
+
+.picker__count {
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+// The list shown fills the rest of the screen and scrolls inside itself (with room of its own under its last item
+// for the + button)
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
+}
+
+.page hl-list-card {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.page__empty {
+  margin: 2rem 0 0;
+  text-align: center;
+  color: var(--text-secondary);
+}

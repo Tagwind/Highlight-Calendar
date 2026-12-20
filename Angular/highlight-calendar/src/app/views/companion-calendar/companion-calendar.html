@@ -1,0 +1,21 @@
+<nav class="week-nav" aria-label="Week">
+  <button type="button" class="week-nav__arrow" aria-label="Previous week" (click)="moveWeek(-1)">
+    <hl-icon name="chevron-left" [size]="20" />
+  </button>
+  <div class="week-nav__middle">
+    <h2 class="week-nav__label" aria-live="polite">{{ weekLabel() }}</h2>
+    @if (!isThisWeek()) {
+      <button type="button" class="week-nav__today" (click)="thisWeek()">This week</button>
+    }
+  </div>
+  <button type="button" class="week-nav__arrow" aria-label="Next week" (click)="moveWeek(1)">
+    <hl-icon name="chevron-right" [size]="20" />
+  </button>
+</nav>
+
+<div class="page">
+  <hl-agenda [start]="weekStart()" [days]="7" showEmpty (picked)="edit($event)" />
+</div>
+
+<hl-fab icon="plus" ariaLabel="Add event" (pressed)="add()" />
+<hl-event-form-dialog [(open)]="formOpen" [date]="formDate()" [event]="editing()" (saved)="onSaved()" />

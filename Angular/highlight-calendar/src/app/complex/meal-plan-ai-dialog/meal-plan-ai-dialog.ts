@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { Dialog, Toggle } from '../../base-components';
 import { MEAL_SLOT_LABELS, MEAL_SLOTS, MealPlanRequest, MealSlot } from '../../models';
-import { MealService } from '../../services';
+import { MealService, ToastOptions } from '../../services';
 
 /** A day the dialog offers: the shown week's. */
 export interface PlanDay {
@@ -9,6 +9,26 @@ export interface PlanDay {
   /** YYYY-MM-DD */
   iso: string;
   today: boolean;
+}
+
+/** What a page says once a plan is sent to Hermes. */
+export function planSentToast(plan: MealPlanRequest): ToastOptions {
+  const count = plan.criteria.days.length * plan.criteria.slots.length;
+  return {
+    title: 'Sent to Hermes',
+    description: `Its picks for up to ${count} meal${count === 1 ? '' : 's'} will show here as suggestions.`,
+  };
+}
+
+/** What a page says when a plan Hermes was working on has ended (MealService.checkPlan). */
+export function planEndedToast(ended: MealPlanRequest): ToastOptions {
+  return ended.status === 'done'
+    ? {
+        title: `Hermes suggested ${ended.suggested} meal${ended.suggested === 1 ? '' : 's'}`,
+        description: ended.message ?? 'Tap one to keep or change it, or keep them all.',
+        kind: 'success',
+      }
+    : { title: 'Hermes couldn’t plan the meals', description: ended.message ?? undefined, kind: 'error' };
 }
 
 /**
