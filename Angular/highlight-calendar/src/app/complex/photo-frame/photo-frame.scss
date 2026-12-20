@@ -1,4 +1,5 @@
 :host {
+  position: relative;
   display: block;
   min-width: 0;
   min-height: 0;
@@ -64,4 +65,39 @@
   padding: 10px 16px;
   text-align: center;
   color: var(--text-secondary);
+}
+
+.arrow {
+  all: unset;
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 35%);
+  backdrop-filter: blur(4px);
+  transform: translateY(-50%);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s ease;
+
+  &:active {
+    background: rgb(0 0 0 / 55%);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  &--left {
+    left: 12px;
+  }
+
+  &--right {
+    right: 12px;
+  }
 }

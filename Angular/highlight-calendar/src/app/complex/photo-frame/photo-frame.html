@@ -19,3 +19,14 @@
     }
   }
 </button>
+
+@if (status() === 'playing') {
+  @if (canGoBack()) {
+    <button type="button" class="arrow arrow--left" aria-label="Previous photo" (click)="back()">
+      <hl-icon name="chevron-left" [size]="28" />
+    </button>
+  }
+  <button type="button" class="arrow arrow--right" aria-label="Next photo" (click)="forward()">
+    <hl-icon name="chevron-right" [size]="28" />
+  </button>
+}
