@@ -100,6 +100,34 @@ export interface Meal {
   /** The recipe it is made from; null when it has none, or the recipe was deleted. */
   recipe_id: number | null;
   notes: string | null;
+  /** Suggested by Hermes (Plan with AI): shown apart until it is kept (any change keeps it) or removed. */
+  suggested: boolean;
+}
+
+/** What Plan with AI is asked to plan: the empty cells of these days and slots. Body for POST /api/meal-plans. */
+export interface MealPlanCriteria {
+  /** YYYY-MM-DD */
+  days: string[];
+  slots: MealSlot[];
+  /** Only recipes from the recipe box; otherwise Hermes may suggest new dishes too. */
+  recipes_only: boolean;
+  /** No recipe twice, nor one eaten in the week before. */
+  avoid_repeats: boolean;
+  notes: string | null;
+}
+
+/** A request sent to Hermes. Mirrors /api/meal-plans/latest. */
+export interface MealPlanRequest {
+  id: number;
+  criteria: MealPlanCriteria;
+  /** sent: Hermes is working on it. */
+  status: 'sent' | 'done' | 'failed';
+  /** Why it failed, or Hermes' note on its picks. */
+  message: string | null;
+  /** How many meals it suggested. */
+  suggested: number;
+  created_at: string;
+  finished_at: string | null;
 }
 
 /** Body for POST /api/meals (and, any part of it, PATCH /api/meals/:id). title or recipe_id is needed. */

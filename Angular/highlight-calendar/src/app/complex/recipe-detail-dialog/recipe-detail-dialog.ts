@@ -13,7 +13,8 @@ export function formatMinutes(total: number): string {
 /**
  * A recipe to read while cooking: its picture, details, ingredients and steps. From here it can be put on the meal
  * plan (plan), changed (edit), have its ingredients added to Groceries, or be deleted (asks first).
- *   <hl-recipe-detail-dialog [(open)]="open" [recipe]="recipe" (plan)="…" (edit)="…" />
+ *   <hl-recipe-detail-dialog [(open)]="open" [recipe]="recipe" [showLink]="onPhone" (plan)="…" (edit)="…" />
+ * The web page it came from is linked only with showLink: off, the kiosk has no way into a browser.
  */
 @Component({
   selector: 'hl-recipe-detail-dialog',
@@ -24,6 +25,8 @@ export function formatMinutes(total: number): string {
 export class RecipeDetailDialog {
   readonly open = model(false);
   readonly recipe = input<Recipe | null>(null);
+  /** Shows the recipe's web page as a link. Off by default, so the kiosk never opens a browser. */
+  readonly showLink = input(false);
 
   readonly plan = output<Recipe>();
   readonly edit = output<Recipe>();
@@ -50,7 +53,7 @@ export class RecipeDetailDialog {
   /** The site a recipe came from, e.g. "allrecipes.com". */
   protected readonly site = computed(() => {
     const url = this.recipe()?.source_url;
-    if (!url) return null;
+    if (!url || !this.showLink()) return null;
     try {
       return new URL(url).hostname.replace(/^www\./, '');
     } catch {

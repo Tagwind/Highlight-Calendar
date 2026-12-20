@@ -1,12 +1,15 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { Drawer, FabAction, FloatingActionButton } from '../../base-components';
+import { isPhoneSized } from '../../device';
 import { MealFormDialog } from '../../complex/meal-form-dialog/meal-form-dialog';
+import { MealPlanAiDialog } from '../../complex/meal-plan-ai-dialog/meal-plan-ai-dialog';
 import { formatMinutes, RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-detail-dialog';
 import { PendingRecipeList } from '../../complex/pending-recipe-list/pending-recipe-list';
 import { RecipeFormDialog } from '../../complex/recipe-form-dialog/recipe-form-dialog';
 import { Icon } from '../../icon';
 import {
   Meal,
+  MealPlanRequest,
   MEAL_SLOT_LABELS,
   MEAL_SLOTS,
   MealSlot,
@@ -21,6 +24,8 @@ import { sameDay, toISO, weekRange } from '../../utils/date-utils';
 
 /** How often the meals screen loads the plan again, for what was added elsewhere. */
 const REFRESH_MS = 60_000;
+/** How often it asks whether Hermes has answered, while it is planning. */
+const PLAN_CHECK_MS = 5_000;
 
 /** A section of the recipe box to show: one of them, the recipes in none, or all. */
 type BoxSection = RecipeCategory | 'none' | 'all';
@@ -31,6 +36,8 @@ type BoxSection = RecipeCategory | 'none' | 'all';
  * sections (breakfast, lunch, dinner, snacks, dessert, and the recipes in none), under the recipes waiting for review
  * (read on the phone, or sent by Hermes), which open in the recipe form to be checked.
  * Reading recipes from links and photos is on the phone (the companion app), where they are easier to come by.
+ * Plan with AI asks Hermes to fill empty meals; its picks show as suggestions, kept or removed one by one or all at
+ * once from the bar above the grid.
  */
 @Component({
   imports: [
@@ -38,6 +45,7 @@ type BoxSection = RecipeCategory | 'none' | 'all';
     FloatingActionButton,
     Icon,
     MealFormDialog,
+    MealPlanAiDialog,
     PendingRecipeList,
     RecipeDetailDialog,
     RecipeFormDialog,
@@ -61,7 +69,16 @@ export class Meals {
   protected readonly fabActions: FabAction[] = [
     { id: 'meal', icon: 'meals', label: 'Plan a meal' },
     { id: 'recipe', icon: 'plus', label: 'New recipe' },
+    { id: 'ai', icon: 'sparkles', label: 'Plan with AI' },
   ];
+
+  // --- Plan with AI ---
+  protected readonly planAiOpen = signal(false);
+  protected readonly planning = this.mealService.planning;
+  /** Hermes' suggestions in the shown week. */
+  protected readonly suggestedCount = computed(() => this.mealService.meals().filter((m) => m.suggested).length);
+  /** Keep all / Clear is being done: the bar's buttons wait. */
+  protected readonly settling = signal(false);
 
   /** The week's days, each with whether it is today. */
   protected readonly days = computed(() => {
@@ -153,6 +170,8 @@ export class Meals {
   private readonly opening = signal(false);
   protected readonly detailOpen = signal(false);
   protected readonly shownRecipe = signal<Recipe | null>(null);
+  /** The shown recipe's web page is a link only on a phone, opened from the recipe box: the kiosk never gets a browser. */
+  protected readonly showRecipeLink = signal(false);
 
   constructor() {
     // What was added on another screen (a recipe saved and planned from the phone) shows up here: now, as it may
@@ -171,12 +190,19 @@ export class Meals {
       });
     });
     const timer = setInterval(() => this.mealService.refresh(), REFRESH_MS);
+    // Whether Hermes is planning (it may have been asked from another screen, or before a reload), then, while it
+    // is, whether it has answered
+    void this.checkPlan();
+    const planTimer = setInterval(() => {
+      if (this.planning()) void this.checkPlan();
+    }, PLAN_CHECK_MS);
     const onVisible = () => {
       if (document.visibilityState === 'visible') this.mealService.refresh();
     };
     document.addEventListener('visibilitychange', onVisible);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
+      clearInterval(planTimer);
       document.removeEventListener('visibilitychange', onVisible);
     });
   }
@@ -262,10 +288,11 @@ export class Meals {
     this.boxOpen.set(true);
   }
 
-  protected showRecipe(recipe: Recipe | number) {
+  protected showRecipe(recipe: Recipe | number, fromBox = false) {
     const found = typeof recipe === 'number' ? this.recipes().find((r) => r.id === recipe) : recipe;
     if (!found) return;
     this.shownRecipe.set(found);
+    this.showRecipeLink.set(fromBox && isPhoneSized());
     this.detailOpen.set(true);
   }
 
@@ -277,6 +304,54 @@ export class Meals {
   protected onFab(id: string) {
     if (id === 'meal') this.planMeal();
     else if (id === 'recipe') this.newRecipe();
+    else if (id === 'ai') this.planAiOpen.set(true);
+  }
+
+  protected onPlanSent(plan: MealPlanRequest) {
+    const count = plan.criteria.days.length * plan.criteria.slots.length;
+    this.toast.show({
+      title: 'Sent to Hermes',
+      description: `Its picks for up to ${count} meal${count === 1 ? '' : 's'} will show here as suggestions.`,
+    });
+  }
+
+  /** Says how a request Hermes was working on ended, once it has. */
+  private async checkPlan() {
+    const ended = await this.mealService.checkPlan();
+    if (!ended) return;
+    if (ended.status === 'done') {
+      this.toast.show({
+        title: `Hermes suggested ${ended.suggested} meal${ended.suggested === 1 ? '' : 's'}`,
+        description: ended.message ?? 'Tap one to keep or change it, or keep them all.',
+        kind: 'success',
+      });
+    } else {
+      this.toast.show({
+        title: 'Hermes couldn’t plan the meals',
+        description: ended.message ?? undefined,
+        kind: 'error',
+      });
+    }
+  }
+
+  protected async keepSuggestions() {
+    await this.settle(() => this.mealService.keepSuggestions(), 'Could not keep the suggestions');
+  }
+
+  protected async clearSuggestions() {
+    await this.settle(() => this.mealService.clearSuggestions(), 'Could not clear the suggestions');
+  }
+
+  private async settle(action: () => Promise<void>, failed: string) {
+    if (this.settling()) return;
+    this.settling.set(true);
+    try {
+      await action();
+    } catch (err) {
+      this.toast.show({ title: failed, description: err instanceof Error ? err.message : undefined, kind: 'error' });
+    } finally {
+      this.settling.set(false);
+    }
   }
 
   protected recipeMeta(r: Recipe): string {

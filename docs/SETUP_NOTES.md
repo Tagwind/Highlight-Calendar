@@ -44,6 +44,8 @@ Python app in `VanillaJs/`.
 | `OLLAMA_VISION_MODEL` | No | Default `qwen3.5:9b`. Must be a model with vision. |
 | `HERMES_WEBHOOK_URL` | For reward emails | Hermes' email route (section 5, "Sending email through Hermes"), e.g. `http://localhost:8644/webhooks/highlight-email`. On the Pi: the PC's address. |
 | `HERMES_WEBHOOK_SECRET` | For reward emails | The secret that route was made with. |
+| `HERMES_MEAL_PLAN_URL` | For Plan with AI | Hermes' meal-plan route (section 5, "Plan with AI"), e.g. `http://localhost:8644/webhooks/highlight-meal-plan`. On the Pi: the PC's address. |
+| `HERMES_MEAL_PLAN_SECRET` | For Plan with AI | The secret that route was made with. |
 
 3. Run it:
    - Development: `python app.py` (port 5000).
@@ -225,6 +227,48 @@ These happen in the app (🧙 wizard candidates):
 - Anyone with the secret can make Hermes email any address, so keep it only in `VanillaJs/.env` and Hermes' `webhook_subscriptions.json`, and never expose port 8644 to the internet.
 - The PC (and Hermes) must be on for emails to go out. Once Flask moves to the Pi, the Pi has to reach the PC on port 8644.
 - To change the secret: `hermes webhook rm highlight-email`, make it again (step 3), update `VanillaJs/.env`, and restart Flask.
+
+### Plan with AI (meal suggestions from Hermes)
+
+Added 2026-12-19. The meals screen's + button has "Plan with AI": choose the days, the meals (breakfast, lunch, dinner, snack), recipe box only or new ideas too, whether to avoid repeats, and any notes. Hermes fills the **empty** meals asked for; its picks show on the grid dashed with a ✨ until kept (tap one → Keep, or "Keep all" above the grid) or removed ("Clear").
+
+**How it works**
+
+```
+Send to Hermes (meals screen)
+  → Flask (blueprints/meal_plans.py) saves the request (meal_plan_requests), then:
+      POST http://<PC>:8644/webhooks/highlight-meal-plan   {"plan_id": N}   (signed like the email route)
+  → Hermes runs the model with the route's own prompt (not --deliver-only)
+  → the model calls the MCP server: get_meal_plan_request(N) → empty meals, rules, recipe box, recent meals
+                                     suggest_meals(N, picks)  → POST /api/meal-plans/N/suggestions
+                                     (or report_meal_plan_problem(N, why))
+  → the meals screen polls GET /api/meal-plans/latest every 5 s and shows the suggestions when it's done
+```
+
+- **The prompt lives in the Hermes route**, not in the request: the app only sends a number, so whoever has this route's secret can start a meal plan but can't make Hermes do anything else.
+- **Rules are checked by Flask**, not trusted to the model: only empty cells asked for, a real recipe id, only recipe-box recipes when that was chosen, no repeats when that was chosen. Picks that break them are skipped and the reasons go back to the model.
+- **Waiting:** a request not answered in 15 minutes counts as failed ("Hermes didn't answer in time"). Sending a new one replaces one still waiting.
+
+**Setup** (needs the webhook listener from "Sending email through Hermes", steps 1–2)
+
+1. **Make the route** (its own secret):
+   ```
+   docker exec hermes hermes webhook subscribe highlight-meal-plan --deliver log --secret <SECRET> --description "Highlight Calendar: Plan with AI" --prompt "The Highlight calendar app asks you to plan meals: request {plan_id}. Call get_meal_plan_request with plan_id {plan_id}, then call suggest_meals once with plan_id {plan_id} and a pick for every empty meal it lists, following its rules. If none can be planned, call report_meal_plan_problem instead. Nobody reads your reply: keep it to one line."
+   ```
+   It should *not* say "direct delivery": this route runs the model. `--deliver log` puts the model's reply in Hermes' log only.
+2. **Let webhook runs use the calendar tools.** Email is limited with `platform_toolsets: email: [highlight-calendar]` in `config.yaml`; add `webhook: [highlight-calendar]` next to it, so a webhook run has the calendar's tools and nothing else.
+3. **Load the new MCP tools:** `docker compose restart hermes` (the MCP server is started by Hermes and only re-read on restart).
+4. **Tell the app** in `VanillaJs/.env`: `HERMES_MEAL_PLAN_URL=http://localhost:8644/webhooks/highlight-meal-plan` and `HERMES_MEAL_PLAN_SECRET=<SECRET>`. Restart Flask (it also adds the `suggested` column and `meal_plan_requests` table, migration v21).
+5. **Test:** Meals → + → Plan with AI → Send to Hermes. "Hermes is planning…" shows above the grid; a cold model can take a minute or two.
+
+**Troubleshooting**
+
+| What you see | Why |
+|---|---|
+| "Plan with AI isn't set up" | `HERMES_MEAL_PLAN_URL` / `HERMES_MEAL_PLAN_SECRET` missing from `VanillaJs/.env`, or Flask wasn't restarted. |
+| "Couldn't reach Hermes" / "Hermes refused the request" | As for email: container down, port not published, or wrong URL/secret (`Invalid signature for route highlight-meal-plan` in its log). |
+| "Hermes didn't answer in time" | The model never called `suggest_meals`: see `docker logs hermes` for the run. Often the tools aren't available to webhook runs (step 2) or the MCP server wasn't restarted (step 3). |
+| Fewer suggestions than empty meals | Picks that broke a rule were skipped (e.g. not enough recipes to avoid repeats). Flask logs nothing for this; the model is told why. |
 
 ## 6. Photos for the Sleep slideshow (optional)
 

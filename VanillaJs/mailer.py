@@ -45,8 +45,9 @@ def is_configured():
     return bool(url and secret)
 
 
-def _signed_post(url, secret, payload):
-    """POSTs JSON with Hermes' generic V2 signature: hex HMAC-SHA256 of "<unix seconds>.<body>"."""
+def signed_post(url, secret, payload):
+    """POSTs JSON to a Hermes webhook route with its generic V2 signature: hex HMAC-SHA256 of "<unix seconds>.<body>".
+    Also used for routes that run the model (meal_plans.py)."""
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     timestamp = str(int(time.time()))
     signature = hmac.new(secret.encode("utf-8"), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
@@ -71,7 +72,7 @@ def send_email(to, text):
         raise MailError("Email isn't set up: HERMES_WEBHOOK_URL and HERMES_WEBHOOK_SECRET in the app's .env")
     for address in to:
         try:
-            answer = _signed_post(url, secret, {"to": address, "message": text})
+            answer = signed_post(url, secret, {"to": address, "message": text})
         except requests.RequestException:
             raise MailError(f"Couldn't reach Hermes at {url}. Is it running, with webhooks on?") from None
         if answer.status_code in (401, 403, 404):

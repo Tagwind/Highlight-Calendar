@@ -75,6 +75,47 @@
       background: var(--accent-hover);
     }
   }
+
+  &--small {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 0.875rem;
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+// Plan with AI: Hermes at work, or its suggestions waiting to be kept
+.ai-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 auto;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--accent);
+
+  &__dot {
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: ai-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes ai-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-status__dot {
+    animation: none;
+  }
 }
 
 // What waits for review: set apart above the sections
@@ -240,9 +281,18 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  // A busy cell scrolls inside its own box rather than spilling into the row below
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px;
   border-top: 1px solid var(--border-subtle);
   border-left: 1px solid var(--border-subtle);
+
+  > .meal,
+  > .add:not(.add--empty) {
+    flex: none;
+  }
 
   &--today {
     background: color-mix(in srgb, var(--accent) 5%, transparent);
@@ -276,8 +326,21 @@
   &--recipe {
     border-left-color: var(--accent);
   }
+  // Hermes' suggestion, not kept yet: dashed and faint until it is
+  &--suggested {
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+    border-style: dashed;
+    border-left-style: dashed;
+  }
   &:hover {
     border-color: var(--accent);
+  }
+
+  &__badge {
+    flex: none;
+    margin-left: auto;
+    color: var(--accent);
   }
   &:focus-visible {
     outline: 2px solid var(--accent);

@@ -25,7 +25,7 @@ import sqlite3
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Required, TypedDict
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
@@ -79,7 +79,10 @@ server = MCPServer(
         "add or change events on the calendar, say that is done in the Highlight app.\n"
         "Who the events are for comes from the email's subject, which the tools read from the email themselves: "
         "don't ask about it and don't guess it. If the tool's answer says names were taken as typos or weren't "
-        "recognised, or that the subject names no profile, say so in the summary."
+        "recognised, or that the subject names no profile, say so in the summary.\n"
+        "A 'Plan meals' request from the Highlight app names a request number: call get_meal_plan_request with it, "
+        "then suggest_meals once with a pick for every empty meal it lists (or report_meal_plan_problem if you "
+        "can't). The picks only become suggestions the household keeps or removes in the app."
     ),
 )
 
@@ -103,7 +106,12 @@ def _call(method, path, *, timeout=API_TIMEOUT, **kwargs):
         body = None
     if not response.ok:
         message = body.get("error") if isinstance(body, dict) else None
-        raise CalendarError(message or f"The Highlight calendar answered {response.status_code}.")
+        message = message or f"The Highlight calendar answered {response.status_code}."
+        # Meal picks that were refused, each with why (suggest_meals)
+        for skipped in (body.get("skipped") or []) if isinstance(body, dict) else []:
+            meal = skipped.get("meal") if isinstance(skipped.get("meal"), dict) else {}
+            message += f"\n- {meal.get('date')} {meal.get('slot')}: {skipped.get('reason')}"
+        raise CalendarError(message)
     return body
 
 
@@ -331,6 +339,95 @@ def list_profiles() -> str:
     """The household's profiles (the people events can be for), by name."""
     names = sorted(_profile_names().values(), key=str.casefold)
     return "Profiles: " + ", ".join(names) if names else "No profiles are set up yet."
+
+
+# --- Plan with AI (the app's meals screen; blueprints/meal_plans.py) ---------------------------------------------
+
+class MealPick(TypedDict, total=False):
+    date: Required[str]
+    slot: Required[Literal["breakfast", "lunch", "dinner", "snack"]]
+    recipe_id: int
+    title: str
+    notes: str
+
+
+@server.tool()
+def get_meal_plan_request(plan_id: int) -> str:
+    """What a "Plan meals" request from the Highlight app asks for: the empty meals to fill, the rules, the recipe
+    box to choose from, and what was eaten lately. Call this first, then suggest_meals once with every pick.
+
+    Args:
+        plan_id: The request's number, from the message.
+    """
+    plan = _call("GET", f"/api/meal-plans/{plan_id}")
+    if plan["status"] != "sent":
+        return f"Request {plan_id} isn't waiting any more ({plan['status']}). Do nothing more."
+    c = plan["criteria"]
+    lines = [f"Meal plan request {plan_id}.", "", "Fill each of these empty meals with one pick:"]
+    lines += [f"- {cell['weekday']} {cell['date']}, {cell['slot']}" for cell in plan["open_cells"]]
+    lines += ["", "Rules:"]
+    if c["recipes_only"]:
+        lines.append("- Use only recipes from the recipe box below: give each pick its recipe_id.")
+    else:
+        lines.append("- Prefer recipes from the recipe box (give recipe_id). You may also suggest a dish that isn't "
+                     "in it: give its title instead, a short dish name like 'Chicken stir-fry'.")
+    if c["avoid_repeats"]:
+        lines.append("- Don't use a recipe twice, and don't use one eaten in the recent meals below.")
+    lines.append("- Match the meal: breakfast recipes for breakfast, and so on. Recipes with no section fit any.")
+    if c.get("notes"):
+        lines.append(f"- What the household asked for: {c['notes']}")
+    lines += ["", "Recipe box (id: title [section], total time):"]
+    if plan["recipes"]:
+        for r in plan["recipes"]:
+            line = f"- {r['id']}: {r['title']}"
+            if r["category"]:
+                line += f" [{r['category']}]"
+            if r["minutes"]:
+                line += f", {r['minutes']} min"
+            lines.append(line)
+    else:
+        lines.append("- (empty)")
+    if plan["recent_meals"]:
+        lines += ["", "Recent and planned meals:"]
+        lines += [f"- {m['date']} {m['slot']}: {m['title']}" for m in plan["recent_meals"]]
+    return "\n".join(lines)
+
+
+@server.tool()
+def suggest_meals(plan_id: int, meals: list[MealPick], note: str | None = None) -> str:
+    """Answer a "Plan meals" request: put your picks on the Highlight meal plan as suggestions, for the household to
+    keep or remove. Call once, with every pick. Picks that break the request's rules are skipped and the reply says
+    why; if none could be added, fix them and call again.
+
+    Args:
+        plan_id: The request's number.
+        meals: One per empty meal: date (YYYY-MM-DD) and slot as get_meal_plan_request listed them, and recipe_id
+            (a recipe from the box) or title (a new dish, only when allowed). notes: optional, a few words.
+        note: Optional, one short sentence about the plan as a whole, shown in the app.
+    """
+    try:
+        answer = _call("POST", f"/api/meal-plans/{plan_id}/suggestions", json={"meals": meals, "note": note})
+    except CalendarError as exc:
+        raise CalendarError(f"{exc} Check the picks against get_meal_plan_request and try again.") from None
+    text = f"Added {len(answer['added'])} suggested meal(s) to the Highlight meal plan."
+    if answer["skipped"]:
+        text += "\nSkipped:\n" + "\n".join(
+            f"- {s['meal'].get('date')} {s['meal'].get('slot')}: {s['reason']}" for s in answer["skipped"]
+        )
+    return text + "\nThe request is answered. Your reply isn't shown to anyone: keep it to one line."
+
+
+@server.tool()
+def report_meal_plan_problem(plan_id: int, message: str) -> str:
+    """Say a "Plan meals" request can't be planned (e.g. no recipe fits), instead of suggest_meals. The message is
+    shown in the Highlight app.
+
+    Args:
+        plan_id: The request's number.
+        message: One short sentence saying why, for the household.
+    """
+    _call("POST", f"/api/meal-plans/{plan_id}/problem", json={"message": message})
+    return "Reported. The request is closed."
 
 
 @server.tool()

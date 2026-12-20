@@ -93,6 +93,8 @@ describe('Meals recipe box sections', () => {
             pendingSettled: signal(true),
             loadingWeek: signal(false),
             refresh: () => refreshes++,
+            planning: signal(false),
+            checkPlan: async () => null,
             // The server's list is the one here: what isn't in it was checked on another screen
             latestPending: async (id: number) => pending().find((p) => p.id === id) ?? null,
           },

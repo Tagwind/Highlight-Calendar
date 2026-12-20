@@ -9,7 +9,7 @@ import { parseISO, toISO } from '../../utils/date-utils';
  * the day and the slot.
  *   new:  <hl-meal-form-dialog [(open)]="open" [date]="'2026-12-18'" slot="dinner" />
  *   edit: <hl-meal-form-dialog [(open)]="open" [meal]="meal" />
- * [recipeId] starts a new meal with that recipe chosen.
+ * [recipeId] starts a new meal with that recipe chosen. A meal Hermes suggested (Plan with AI) is kept by saving it.
  */
 @Component({
   selector: 'hl-meal-form-dialog',
@@ -44,6 +44,8 @@ export class MealFormDialog {
   protected readonly submitted = signal(false);
   protected readonly problem = signal<string | null>(null);
   protected readonly editing = computed(() => this.meal() !== null);
+  /** A meal Hermes suggested: saving it keeps it (the server takes any change as keeping it). */
+  protected readonly suggested = computed(() => !!this.meal()?.suggested);
   protected readonly titleError = computed(() => this.submitted() && !this.title().trim() && !this.recipe());
   protected readonly dayError = computed(() => this.submitted() && !this.day());
 

@@ -1,5 +1,15 @@
 import { computed, inject, Injectable, Injector, linkedSignal, resource, ResourceRef, signal } from '@angular/core';
-import { Meal, MealInput, PendingRecipe, Recipe, RecipeDraft, RecipeInput, RecipeSource } from '../models';
+import {
+  Meal,
+  MealInput,
+  MealPlanCriteria,
+  MealPlanRequest,
+  PendingRecipe,
+  Recipe,
+  RecipeDraft,
+  RecipeInput,
+  RecipeSource,
+} from '../models';
 import { toISO, weekRange } from '../utils/date-utils';
 import { shrinkImage } from '../utils/image';
 import { ApiClient, ApiError } from './api-client';
@@ -115,6 +125,62 @@ export class MealService {
   async removeMeal(id: number): Promise<void> {
     await this.api.send('DELETE', `/api/meals/${id}`);
     this.meals.set(this.meals().filter((m) => m.id !== id));
+  }
+
+  // --- Plan with AI ---
+
+  /** The newest request sent to Hermes (null before the first, or until it is looked up). */
+  readonly plan = signal<MealPlanRequest | null>(null);
+  /** Hermes is working on a request: the meals screen says so. */
+  readonly planning = computed(() => this.plan()?.status === 'sent');
+
+  /** Asks Hermes to fill the empty cells of these days and slots. Throws (with the server's reason) when it can't. */
+  async planWithAi(criteria: MealPlanCriteria): Promise<MealPlanRequest> {
+    const plan = await this.api.send<MealPlanRequest>('POST', '/api/meal-plans', criteria);
+    this.plan.set(plan);
+    return plan;
+  }
+
+  /**
+   * Looks the newest request up again. When one that was waiting has ended, the week is loaded again (for its
+   * suggestions) and the ended request is given back, once, for the screen to say how it went.
+   */
+  async checkPlan(): Promise<MealPlanRequest | null> {
+    const before = this.plan();
+    let latest: MealPlanRequest | null;
+    try {
+      latest = await this.api.get<MealPlanRequest | null>('/api/meal-plans/latest');
+    } catch {
+      return null;
+    }
+    this.plan.set(latest);
+    if (before?.status === 'sent' && latest?.id === before.id && latest.status !== 'sent') {
+      this.mealsRes.reload();
+      return latest;
+    }
+    return null;
+  }
+
+  /** Keeps one suggestion: it becomes a planned meal. */
+  keepMeal(id: number): Promise<Meal> {
+    return this.updateMeal(id, {});
+  }
+
+  /** Keeps every suggestion in the shown week. */
+  async keepSuggestions(): Promise<void> {
+    await this.api.send('POST', '/api/meals/suggestions/keep', this.weekBounds());
+    this.meals.set(this.meals().map((m) => (m.suggested ? { ...m, suggested: false } : m)));
+  }
+
+  /** Removes every suggestion in the shown week. */
+  async clearSuggestions(): Promise<void> {
+    await this.api.send('POST', '/api/meals/suggestions/clear', this.weekBounds());
+    this.meals.set(this.meals().filter((m) => !m.suggested));
+  }
+
+  private weekBounds() {
+    const s = this.weekStart();
+    return { start: toISO(s), end: toISO(new Date(s.getFullYear(), s.getMonth(), s.getDate() + 6)) };
   }
 
   // --- recipes ---

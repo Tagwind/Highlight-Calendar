@@ -13,6 +13,11 @@ Lets Hermes Agent hand events it finds to the Highlight calendar. Email a flyer 
 | `list_events_for_review` | What's waiting on the review list. |
 | `list_profiles` | The household's profiles, so Hermes can tell the sender which names exist. |
 | `calendar_today` | Today's date in the calendar's time zone, for "next Friday" and the like. |
+| `get_meal_plan_request` | A "Plan with AI" request from the meals screen: the empty meals to fill, its rules, the recipe box and recent meals. |
+| `suggest_meals` | Answers it: puts the picks on the meal plan as suggestions to keep or remove. The app checks each against the rules. |
+| `report_meal_plan_problem` | Answers it when nothing can be planned, with why. |
+
+The meal-plan tools are used by the `highlight-meal-plan` webhook route (docs/SETUP_NOTES.md, "Plan with AI").
 
 Photos are read only from Hermes' own image caches (`/opt/data/cache`, `/opt/data/image_cache`), so the model can't be talked into sending any other file from the container.
 

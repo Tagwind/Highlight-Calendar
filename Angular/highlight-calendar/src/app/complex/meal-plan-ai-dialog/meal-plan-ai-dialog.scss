@@ -1,0 +1,70 @@
+@use '../form-dialog';
+
+.heading + .hint {
+  margin-top: -10px;
+}
+
+// Several of a few, each on or off: the days and the meals
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(52px, 1fr));
+  gap: 6px;
+}
+
+.pick {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: var(--bg-app);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  touch-action: manipulation;
+
+  &__name {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  &__num {
+    font-size: 1rem;
+    color: var(--text-primary);
+  }
+
+  &--wide {
+    padding: 10px 4px;
+  }
+  &--today {
+    border-color: var(--accent);
+  }
+  &--on {
+    color: var(--bg-surface);
+    background: var(--accent);
+    border-color: var(--accent);
+
+    .pick__num {
+      color: inherit;
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.picks:has(.pick--wide) {
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+}
+
+.modes__option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

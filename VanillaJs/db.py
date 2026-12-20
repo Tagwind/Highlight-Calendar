@@ -815,6 +815,24 @@ def _v20_word_game_difficulty(db):
     db.execute("DELETE FROM profile_settings WHERE key = 'word_game_kids'")
 
 
+def _v21_meal_plans(db):
+    """Plan with AI (blueprints/meal_plans.py). meals.suggested marks a meal Hermes suggested, shown apart on the
+    plan until someone keeps it (or removes it). meal_plan_requests: each request sent to Hermes, with what was asked
+    (criteria, JSON) and how it ended: 'sent' while Hermes works on it, then 'done' or 'failed' (message says why)."""
+    db.execute("ALTER TABLE meals ADD COLUMN suggested INTEGER NOT NULL DEFAULT 0 CHECK (suggested IN (0, 1))")
+    db.execute(
+        """CREATE TABLE meal_plan_requests (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               criteria TEXT NOT NULL,                   -- JSON: days, slots, recipes_only, avoid_repeats, notes
+               status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'done', 'failed')),
+               message TEXT,                             -- why it failed, or what Hermes said about its picks
+               suggested INTEGER NOT NULL DEFAULT 0,     -- how many meals it suggested
+               created_at TEXT NOT NULL DEFAULT (datetime('now')),
+               finished_at TEXT
+           )"""
+    )
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -847,6 +865,7 @@ MIGRATIONS = (
     (_v18_word_game, False),
     (_v19_word_game_per_profile, False),
     (_v20_word_game_difficulty, False),
+    (_v21_meal_plans, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

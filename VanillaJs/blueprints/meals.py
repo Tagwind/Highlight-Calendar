@@ -167,6 +167,8 @@ def _meal(row):
         "title": row["title"],
         "recipe_id": row["recipe_id"],
         "notes": row["notes"],
+        # Suggested by Hermes (Plan with AI, meal_plans.py): shown apart until it is kept or removed
+        "suggested": bool(row["suggested"]),
     }
 
 
@@ -394,7 +396,8 @@ def create_meal():
 
 @meals_bp.route("/api/meals/<int:meal_id>", methods=["PATCH"])
 def update_meal(meal_id):
-    """Changes the fields sent: moving it to another day or slot, or changing what it is."""
+    """Changes the fields sent: moving it to another day or slot, or changing what it is. A suggested meal that is
+    changed (or sent with just {}) is kept: it is no longer a suggestion."""
     data = json_object()
     db = get_db()
     try:
@@ -404,10 +407,10 @@ def update_meal(meal_id):
             values = _meal_values(db, data, partial=True)
         except _Bad as exc:
             return _error(str(exc))
-        if values:
-            sets = ", ".join(f"{k}=?" for k in values)
-            db.execute(f"UPDATE meals SET {sets} WHERE id=?", (*values.values(), meal_id))
-            db.commit()
+        values["suggested"] = 0
+        sets = ", ".join(f"{k}=?" for k in values)
+        db.execute(f"UPDATE meals SET {sets} WHERE id=?", (*values.values(), meal_id))
+        db.commit()
         return jsonify(_meal(db.execute("SELECT * FROM meals WHERE id=?", (meal_id,)).fetchone()))
     finally:
         db.close()

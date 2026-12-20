@@ -1,7 +1,10 @@
 <hl-dialog [(open)]="open" [animation]="'bottom'">
   <form class="form" novalidate (submit)="onSubmit($event)">
     <div class="body">
-      <h2 class="heading">{{ editing() ? 'Change meal' : 'Plan a meal' }}</h2>
+      <h2 class="heading">{{ suggested() ? 'Suggested meal' : editing() ? 'Change meal' : 'Plan a meal' }}</h2>
+      @if (suggested()) {
+        <p class="hint">Hermes suggested this. Keep it (changed or not) to add it to the plan, or remove it.</p>
+      }
 
       <fieldset class="fields" [disabled]="saving()">
         @if (recipeOptions().length > 1) {
@@ -111,7 +114,7 @@
         </button>
       }
       <button type="submit" class="save" [disabled]="saving()">
-        {{ saving() ? 'Saving…' : editing() ? 'Save' : 'Add to plan' }}
+        {{ saving() ? 'Saving…' : suggested() ? 'Keep' : editing() ? 'Save' : 'Add to plan' }}
       </button>
     </div>
   </form>

@@ -11,6 +11,19 @@
       <button type="button" class="pill" (click)="thisWeek()">This week</button>
     }
   </div>
+  @if (planning()) {
+    <p class="ai-status" role="status">
+      <span class="ai-status__dot" aria-hidden="true"></span>
+      Hermes is planning…
+    </p>
+  } @else if (suggestedCount()) {
+    <div class="ai-status" role="group" aria-label="Suggested meals">
+      <hl-icon name="sparkles" [size]="16" />
+      <span>{{ suggestedCount() }} suggested</span>
+      <button type="button" class="pill pill--small" [disabled]="settling()" (click)="keepSuggestions()">Keep all</button>
+      <button type="button" class="pill pill--small" [disabled]="settling()" (click)="clearSuggestions()">Clear</button>
+    </div>
+  }
   <button type="button" class="pill pill--strong" (click)="boxOpen.set(true)">
     <hl-icon name="lists" [size]="18" />
     Recipes
@@ -42,13 +55,19 @@
             type="button"
             class="meal"
             [class.meal--recipe]="!!recipe"
-            [attr.aria-label]="meal.title + ', ' + slotLabels[slot] + ' ' + dayName(day.date)"
+            [class.meal--suggested]="meal.suggested"
+            [attr.aria-label]="
+              (meal.suggested ? 'Suggested: ' : '') + meal.title + ', ' + slotLabels[slot] + ' ' + dayName(day.date)
+            "
             (click)="editMeal(meal)"
           >
             @if (recipe?.image_url) {
               <img class="meal__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="recipe!.image_url" />
             }
             <span class="meal__title">{{ meal.title }}</span>
+            @if (meal.suggested) {
+              <span class="meal__badge" aria-hidden="true"><hl-icon name="sparkles" [size]="14" /></span>
+            }
           </button>
         }
         <button
@@ -110,7 +129,7 @@
         <ul class="box__list">
           @for (r of group.recipes; track r.id) {
             <li>
-              <button type="button" class="recipe" (click)="showRecipe(r)">
+              <button type="button" class="recipe" (click)="showRecipe(r, true)">
                 @if (r.image_url) {
                   <img class="recipe__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="r.image_url" />
                 } @else {
@@ -157,6 +176,7 @@
   [recipeId]="newMeal().recipeId"
   (viewRecipe)="showRecipe($event)"
 />
+<hl-meal-plan-ai-dialog [(open)]="planAiOpen" [days]="days()" (sent)="onPlanSent($event)" />
 <hl-recipe-form-dialog
   [(open)]="recipeFormOpen"
   [recipe]="editingRecipe()"
@@ -166,6 +186,7 @@
 <hl-recipe-detail-dialog
   [(open)]="detailOpen"
   [recipe]="shownRecipe()"
+  [showLink]="showRecipeLink()"
   (plan)="planRecipe($event)"
   (edit)="editRecipe($event)"
 />
