@@ -40,6 +40,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from cryptography.fernet import InvalidToken
 
+from changes import publish
 from db import get_db
 from calendar_providers import get_provider
 from calendar_providers.base import (
@@ -928,6 +929,17 @@ def run_sync(provider_key=None, account_id=None, push_only=False, wait=False, fu
         return {"imported": 0, "pushed": 0, "removed": 0, "conflicts": [],
                 "errors": ["A sync is already running"], "busy": True}
     try:
-        return _run_sync(provider_key, account_id, push_only, full)
+        result = _run_sync(provider_key, account_id, push_only, full)
     finally:
         _sync_lock.release()
+    _announce(result)
+    return result
+
+
+def _announce(result):
+    """Tells open screens what the sync changed (changes.py). Every run can change an account's status, last-synced
+    time and notifications; events only when something came in, went out or clashed."""
+    topics = ["calendar_accounts", "notifications"]
+    if result.get("imported") or result.get("removed") or result.get("pushed") or result.get("conflicts"):
+        topics.append("events")
+    publish(*topics)

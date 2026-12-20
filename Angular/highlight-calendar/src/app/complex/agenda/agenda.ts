@@ -13,6 +13,7 @@ import {
 import { Icon } from '../../icon';
 import { CalendarEvent } from '../../models/calendar-event';
 import { ApiClient } from '../../services/api-client';
+import { LiveUpdatesService } from '../../services/live-updates.service';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { CalendarState } from '../../services/calendar-state';
 import { isAllDay, parseEventDate, sameDay } from '../../utils/date-utils';
@@ -131,6 +132,7 @@ export class Agenda {
   protected readonly nothing = computed(() => this.list().every((d) => !d.rows.length));
 
   constructor() {
+    inject(LiveUpdatesService).on(['events', 'calendar_accounts', 'profiles', 'pending_events'], () => this.reload());
     const timer = setInterval(() => {
       this.now.set(new Date());
       this.eventsRes.reload();

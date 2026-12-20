@@ -7,6 +7,8 @@ import { NotificationCenter } from './complex/notification-center/notification-c
 import { PhotoEvents } from './complex/photo-events/photo-events';
 import { ReminderDialog } from './complex/reminder-dialog/reminder-dialog';
 import { TodayPopup } from './complex/today-popup/today-popup';
+import { TimerAlarm } from './complex/timer-alarm/timer-alarm';
+import { TimerPanel } from './complex/timer-panel/timer-panel';
 import { ToastHost } from './complex/toast-host/toast-host';
 import { Icon } from './icon';
 import { AutoSleepService } from './services/auto-sleep.service';
@@ -52,6 +54,8 @@ interface NavItem {
     PhotoEvents,
     ReminderDialog,
     TodayPopup,
+    TimerAlarm,
+    TimerPanel,
     ToastHost,
   ],
   selector: 'hl-root',

@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { HouseMap, SmartHomeAction, SmartHomeSettings, SmartHomeState } from '../models';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 
 const OFF: SmartHomeSettings = { enabled: false, url: '', connected: false, user: '', home: '' };
 
@@ -15,6 +16,10 @@ export class SmartHomeService {
   });
   /** The screen is turned on (it is off until the settings say otherwise). */
   readonly enabled = computed(() => this.settings.value().enabled);
+
+  constructor() {
+    inject(LiveUpdatesService).on(['smart_home'], () => this.settings.reload());
+  }
 
   /** Asks the server whether the screen is on, for the route guard (it can run before the settings have loaded). */
   async isEnabled(): Promise<boolean> {

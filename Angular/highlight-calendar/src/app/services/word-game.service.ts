@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { WordGame, WordGamePlayers, WordGameSettings, WordGameSettingsChange } from '../models';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 import { RewardService } from './reward.service';
 import { TaskService } from './task.service';
 
@@ -25,6 +26,10 @@ export class WordGameService {
   });
   /** The game is turned on (it is off until the settings say otherwise). */
   readonly enabled = computed(() => this.settings.value().enabled);
+
+  constructor() {
+    inject(LiveUpdatesService).on(['word_game', 'profiles'], () => this.settings.reload());
+  }
 
   /** Saves a change, showing it straight away; on failure the saved settings come back and it rejects. */
   async updateSettings(change: WordGameSettingsChange): Promise<void> {

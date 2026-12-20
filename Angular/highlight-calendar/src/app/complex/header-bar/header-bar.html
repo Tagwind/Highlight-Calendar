@@ -18,9 +18,12 @@
       </button>
       <hl-weather-forecast />
     }
+    <hl-timer-chips />
   </div>
 
   <div class="right-group">
+    <!-- Events waiting to be checked: a way to the review list even after its notification is dismissed -->
+    <hl-review-chip />
     @if (onTasks()) {
       <hl-drop-down
         multiple

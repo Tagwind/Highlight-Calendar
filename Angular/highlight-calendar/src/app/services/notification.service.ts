@@ -1,5 +1,6 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { ApiClient } from './api-client';
+import { FALLBACK_REFRESH_MS, LiveUpdatesService } from './live-updates.service';
 
 /** What it takes to send a notification. Only the title is required. */
 export interface NotificationOptions {
@@ -50,7 +51,6 @@ interface NotificationRow {
 }
 
 const API = '/api/notifications';
-const REFRESH_MS = 60_000; // picks up notifications sent by the backend or another screen
 const SEEN_KEY = 'hl-notifications-seen';
 
 function fromRow(row: NotificationRow): AppNotification {
@@ -101,7 +101,12 @@ export class NotificationService {
 
   constructor() {
     this.load();
-    const timer = setInterval(() => this.load(), REFRESH_MS);
+    // Sent by the backend or another screen. Besides its own topic, these are what add or take back notifications
+    inject(LiveUpdatesService).on(
+      ['notifications', 'pending_events', 'pending_recipes', 'rewards', 'calendar_accounts', 'meal_plans', 'events_ai'],
+      () => void this.load(),
+    );
+    const timer = setInterval(() => this.load(), FALLBACK_REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
 
     // Wake up when the next notification is due to drop off, so it leaves the list on time
@@ -174,6 +179,16 @@ export class NotificationService {
 
   run(n: AppNotification) {
     if (n.action) this.actions.get(n.action.type)?.(n.action.data);
+  }
+
+  /**
+   * Runs a registered action without a notification, for another way into the same place: e.g. the header's review
+   * chip opens the review list as its notification does. False when no action of that type is registered.
+   */
+  runAction(type: string, data: unknown = null): boolean {
+    const handler = this.actions.get(type);
+    handler?.(data);
+    return !!handler;
   }
 
   async dismiss(id: number) {

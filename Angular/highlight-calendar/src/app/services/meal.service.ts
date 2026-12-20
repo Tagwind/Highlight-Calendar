@@ -13,6 +13,7 @@ import {
 import { toISO, weekRange } from '../utils/date-utils';
 import { shrinkImage } from '../utils/image';
 import { ApiClient, ApiError } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 import { NotificationService } from './notification.service';
 
 /** Sorts meals the way the server lists them: by day, then slot, then when they were added. */
@@ -94,6 +95,11 @@ export class MealService {
   readonly recipes = lastLoaded(this.recipesRes);
   /** A week's meals are being loaded for the first time (not refreshed): the grid can show it's waiting. */
   readonly loadingWeek = computed(() => this.mealsRes.status() === 'loading');
+
+  constructor() {
+    // Planned, suggested by Hermes, or a recipe saved or discarded on another screen
+    inject(LiveUpdatesService).on(['meals', 'meal_plans', 'pending_recipes'], () => this.refresh());
+  }
 
   /** Loads the meals and recipes again, keeping what is shown until they come. */
   refresh() {

@@ -1,5 +1,19 @@
-from dotenv import load_dotenv
+import sys
+
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    # The packages aren't installed, or this isn't the virtual environment's Python
+    print("\nHighlight Calendar can't start: its Python packages aren't installed for this Python "
+          f"({sys.executable}).\nRun `python install.py` in the VanillaJs folder, then start the app with the "
+          "virtual environment's Python (venv/bin/python on the Pi, venv\\Scripts\\python on Windows).\n",
+          file=sys.stderr, flush=True)
+    raise SystemExit(3)
 load_dotenv()
+
+# Before anything else loads: a missing .env setting stops here with a message saying what to do
+from startup_check import require_settings  # noqa: E402
+require_settings()
 
 import atexit
 from datetime import datetime
@@ -12,6 +26,7 @@ from urllib.parse import urlsplit
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 from db import get_db, init_db, DB_PATH
+from changes import changes_bp, announce_request_change
 from scheduler import scheduler, claim_scheduler
 from mdns import start_announcing, server_port
 from blueprints.calendar_accounts import calendar_bp, run_sync
@@ -53,6 +68,9 @@ app.register_blueprint(slideshow_bp)
 app.register_blueprint(weather_bp)
 app.register_blueprint(word_game_bp)
 app.register_blueprint(smart_home_bp)
+app.register_blueprint(changes_bp)
+# Every change made through the API is announced to the open screens, so they show it right away (changes.py)
+app.after_request(announce_request_change)
 
 with app.app_context():
     init_db()  # creates calendar_accounts / synced_calendars / events / app_settings / profile tables if missing

@@ -6,9 +6,12 @@ and syncing their events. Register with:
     app.register_blueprint(calendar_bp)
 
 Security notes:
-  - OAuth `state` is generated per login attempt, stored in the Flask session,
-    and verified on callback to prevent CSRF (an attacker tricking a user into
-    completing an OAuth flow the attacker initiated).
+  - OAuth `state` is generated per login attempt and signed with FLASK_SECRET_KEY (it carries the provider, the
+    sync direction and where to return to), then verified on callback, so a forged or stale sign-in is refused.
+    It isn't kept in a cookie: Google returns to OAUTH_REDIRECT_BASE (localhost), which is often a different
+    address from the one the sign-in started on (highlight-calendar.local), and cookies don't cross addresses.
+  - With a localhost redirect, Google can only return to a browser on this machine, so a sign-in started from
+    another device (a phone) is refused up front with an explanation instead of failing at Google.
   - access_token / refresh_token are encrypted at rest via token_crypto before
     ever touching SQLite, and decrypted only in memory when needed for an API call.
 """
@@ -17,13 +20,16 @@ import json
 import os
 import secrets
 import logging
+import threading
+import time
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
-from flask import Blueprint, abort, redirect, request, jsonify, session
+from urllib.parse import urlencode, urlsplit
+from flask import Blueprint, abort, current_app, redirect, request, jsonify
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from api_utils import json_object
 from db import get_db
-from mdns import server_port
+from mdns import announced_host, own_addresses, server_port
 from calendar_providers import get_provider, available_providers, PROVIDERS
 from calendar_providers.base import InvalidCredentialsError, ProviderError
 from token_crypto import encrypt_token, decrypt_token
@@ -49,9 +55,47 @@ _port = server_port()
 DEFAULT_REDIRECT_BASE = "http://localhost" if _port == 80 else f"http://localhost:{_port}"
 
 
+def _redirect_base() -> str:
+    return (os.environ.get("OAUTH_REDIRECT_BASE") or DEFAULT_REDIRECT_BASE).rstrip("/")
+
+
 def _redirect_uri(provider_key: str) -> str:
-    base = (os.environ.get("OAUTH_REDIRECT_BASE") or DEFAULT_REDIRECT_BASE).rstrip("/")
-    return f"{base}/auth/{provider_key}/callback"
+    return f"{_redirect_base()}/auth/{provider_key}/callback"
+
+
+# A sign-in has this long to come back from the provider before its state counts as expired
+STATE_MAX_AGE_SECONDS = 15 * 60
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _state_signer():
+    return URLSafeTimedSerializer(current_app.secret_key, salt="calendar-oauth-state")
+
+
+def _own_hostnames():
+    """Names and addresses that reach this machine, which a finished sign-in may return the browser to."""
+    hosts = LOOPBACK_HOSTS | own_addresses()
+    if announced_host():
+        hosts.add(announced_host())
+    hosts.update(urlsplit(o.strip()).hostname or "" for o in os.environ.get("ALLOWED_ORIGINS", "").split(","))
+    hosts.add((urlsplit(_redirect_base()).hostname or "").lower())
+    return {h.lower() for h in hosts if h}
+
+
+def _return_origin():
+    """The address the sign-in was started on (e.g. http://highlight-calendar.local:5000), so the browser goes back
+    there afterwards rather than to the redirect address. None when the Host isn't one of this machine's own names:
+    a made-up Host header must not turn the callback into a redirect to another site."""
+    host = (urlsplit(f"//{request.host}").hostname or "").lower()
+    return f"{request.scheme}://{request.host}" if host in _own_hostnames() else None
+
+
+def _signs_in_elsewhere():
+    """True when the provider can't send this browser back: the redirect goes to localhost (all Google allows over
+    plain http), and the browser is on another device, whose localhost isn't this machine."""
+    if (urlsplit(_redirect_base()).hostname or "").lower() not in LOOPBACK_HOSTS:
+        return False
+    return (request.remote_addr or "").split("%")[0] not in own_addresses()
 
 
 def _provider_or_404(provider_key, auth_type=None):
@@ -70,21 +114,66 @@ def _provider_or_404(provider_key, auth_type=None):
 def login(provider_key):
     provider = _provider_or_404(provider_key, "oauth")
 
-    state = secrets.token_urlsafe(32)
-    session["oauth_state"] = state
-    session["oauth_provider"] = provider_key
-    # Wizard's sync-direction choice, captured before the redirect to Google so
-    # it survives the full page navigation and can be applied in the callback.
+    if _signs_in_elsewhere():
+        logger.info("%s sign-in from %s refused: the redirect goes to %s", provider_key, request.remote_addr,
+                    _redirect_base())
+        return _back_to_wizard(
+            f"{provider.label} only lets calendars be connected on the device this app runs on (the wall "
+            "display), because it sends you back to localhost. Connect the account there, then manage it from "
+            "any screen.")
+
+    # Wizard's sync-direction choice, carried through the provider's page so it can be applied in the callback.
     # None when absent, so reconnecting just to grant new permissions keeps the existing setting.
     direction = request.args.get("sync_direction")
-    session["oauth_sync_direction"] = direction if direction in ("pull", "two_way") else None
-
+    state = _state_signer().dumps({
+        "provider": provider_key,
+        "direction": direction if direction in ("pull", "two_way") else None,
+        "return_to": _return_origin(),
+        "nonce": secrets.token_urlsafe(16),
+    })
     return redirect(provider.get_auth_url(_redirect_uri(provider_key), state))
 
 
-def _back_to_wizard(message):
+def _back_to_wizard(message, return_to=None):
     """Ends a sign-in that didn't work: back to the app, where the connect wizard opens and shows `message`."""
-    return redirect(f"/#{urlencode({'connect-wizard': 'error', 'message': message})}")
+    return redirect(f"{return_to or ''}/#{urlencode({'connect-wizard': 'error', 'message': message})}")
+
+
+# Nonces of states already returned, so each sign-in comes back once (a reload or replay is refused). In memory:
+# the app runs in one process (gunicorn.conf.py), and a restart forgets them, which only re-allows states from the
+# last STATE_MAX_AGE_SECONDS.
+_used_nonces = {}
+_used_nonces_lock = threading.Lock()
+
+
+def _use_nonce(nonce):
+    """True the first time a sign-in's nonce comes back, False after that."""
+    now = time.monotonic()
+    with _used_nonces_lock:
+        for old, at in list(_used_nonces.items()):
+            if now - at > STATE_MAX_AGE_SECONDS:
+                del _used_nonces[old]
+        if nonce in _used_nonces:
+            return False
+        _used_nonces[nonce] = now
+        return True
+
+
+def _read_state(raw):
+    """The sign-in's details from a returned `state`: (details, None), or (None, why it was refused)."""
+    if not raw:
+        return None, "missing"
+    try:
+        details = _state_signer().loads(raw, max_age=STATE_MAX_AGE_SECONDS)
+    except SignatureExpired:
+        return None, "expired"
+    except BadSignature:
+        return None, "forged or from another server"
+    if not isinstance(details, dict) or not details.get("nonce"):
+        return None, "unreadable"
+    if not _use_nonce(details["nonce"]):
+        return None, "already used"
+    return details, None
 
 
 # What a provider sends back when the person doesn't finish signing in (OAuth 2.0's error codes)
@@ -98,33 +187,35 @@ OAUTH_ERRORS = {
 def callback(provider_key):
     provider = _provider_or_404(provider_key, "oauth")
 
-    # --- CSRF check: state must match what we generated at /login, and must
-    # belong to the same provider flow that was started. ---
-    returned_state = request.args.get("state")
-    expected_state = session.pop("oauth_state", None)
-    expected_provider = session.pop("oauth_provider", None)
-    sync_direction = session.pop("oauth_sync_direction", None)
+    # --- CSRF check: state must be one this server signed at /login, recently, for this same provider ---
+    details, refused = _read_state(request.args.get("state"))
+    return_to = details.get("return_to") if details else None
+    # Checked again: the state is signed, but a server whose own names changed shouldn't redirect off-machine
+    if return_to and (urlsplit(return_to).hostname or "").lower() not in _own_hostnames():
+        return_to = None
+    sync_direction = details.get("direction") if details else None
 
     if request.args.get("error"):
         error = request.args["error"]
         logger.info("%s sign-in ended with %s", provider_key, error)
-        return _back_to_wizard(OAUTH_ERRORS.get(error, f"{provider.label} didn't finish the sign-in ({error})."))
-    if not returned_state or not expected_state or returned_state != expected_state:
+        return _back_to_wizard(OAUTH_ERRORS.get(error, f"{provider.label} didn't finish the sign-in ({error})."),
+                               return_to)
+    if refused:
         # Also what an old or reloaded sign-in page gives, so it's explained as that rather than as an attack
-        logger.warning("%s sign-in returned an unknown state; refused", provider_key)
+        logger.warning("%s sign-in returned a state that was %s; refused", provider_key, refused)
         return _back_to_wizard("That sign-in had expired or was started elsewhere. Please connect again.")
-    if provider_key != expected_provider:
-        return _back_to_wizard("That sign-in was for a different calendar service. Please connect again.")
+    if provider_key != details.get("provider"):
+        return _back_to_wizard("That sign-in was for a different calendar service. Please connect again.", return_to)
 
     code = request.args.get("code")
     if not code:
-        return _back_to_wizard(f"{provider.label} didn't send the sign-in back. Please connect again.")
+        return _back_to_wizard(f"{provider.label} didn't send the sign-in back. Please connect again.", return_to)
 
     try:
         tokens = provider.exchange_code(code, _redirect_uri(provider_key))
     except ProviderError as exc:
         logger.warning("Connecting a %s account failed: %s", provider_key, exc)
-        return _back_to_wizard(f"Connecting the account didn't work: {exc}")
+        return _back_to_wizard(f"Connecting the account didn't work: {exc}", return_to)
     expiry = (datetime.now(timezone.utc) + timedelta(seconds=tokens["expires_in"])).isoformat()
 
     encrypted_access = encrypt_token(tokens["access_token"])
@@ -151,7 +242,7 @@ def callback(provider_key):
             if not tokens["refresh_token"]:
                 return _back_to_wizard(
                     f"{provider.label} didn't allow offline access. Remove this app from the account's "
-                    "connected apps at the provider, then connect again.")
+                    "connected apps at the provider, then connect again.", return_to)
             cur = db.execute(
                 "INSERT INTO calendar_accounts (provider, email, auth_type, access_token, refresh_token, expiry, "
                 "sync_direction, scopes) VALUES (?, ?, 'oauth', ?, ?, ?, ?, ?)",
@@ -173,13 +264,13 @@ def callback(provider_key):
             logger.warning("Fetching the calendars of %s failed: %s", tokens["email"], exc)
             # The account is saved; the next sync fetches its calendars (switched off, to pick in Settings)
             return _back_to_wizard(f"{tokens['email']} is connected, but its calendars couldn't be fetched yet. "
-                                   "They'll appear in Settings > Calendars after the next sync.")
+                                   "They'll appear in Settings > Calendars after the next sync.", return_to)
     finally:
         db.close()
 
     # Resume the connect wizard at its "pick calendars" step, with the new
     # account's id so the frontend knows which one to show checkboxes for.
-    return redirect(f"/#connect-wizard=pick-calendars&account_id={account_id}")
+    return redirect(f"{return_to or ''}/#connect-wizard=pick-calendars&account_id={account_id}")
 
 
 @calendar_bp.route("/api/calendar-accounts/connect/<provider_key>", methods=["POST"])

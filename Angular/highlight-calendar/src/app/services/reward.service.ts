@@ -10,6 +10,7 @@ import {
   UpdateRewardInput,
 } from '../models';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 import { TaskService } from './task.service';
 
 @Injectable({ providedIn: 'root' })
@@ -22,6 +23,11 @@ export class RewardService {
     loader: ({ abortSignal }) => this.api.get<RewardBoard[]>('/api/rewards', { signal: abortSignal }),
     defaultValue: [],
   });
+
+  constructor() {
+    // Stars are earned by tasks and the word game, and spent here
+    inject(LiveUpdatesService).on(['rewards', 'tasks', 'word_game', 'profiles'], () => this.boards.reload());
+  }
 
   /** Makes a separate reward for each chosen profile. */
   async create(input: NewRewardInput): Promise<void> {

@@ -1,0 +1,149 @@
+.alarm {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  min-width: min(24rem, 85vw);
+  padding: 2rem 2.5rem 1.75rem;
+  overflow: hidden;
+  text-align: center;
+  animation: alarm-glow 1.2s ease-in-out infinite;
+
+  &__clock {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 7rem;
+    height: 7rem;
+  }
+
+  /* Sound waves rippling out from the clock */
+  &__ring {
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--danger);
+    border-radius: 50%;
+    opacity: 0;
+    animation: alarm-ripple 1.6s ease-out infinite;
+
+    &--late {
+      animation-delay: 0.8s;
+    }
+  }
+
+  /* The clock rattles like a real bell alarm, then rests for a beat */
+  &__emoji {
+    position: relative;
+    font-size: 4.5rem;
+    line-height: 1;
+    animation: alarm-shake 1.2s ease-in-out infinite;
+    transform-origin: 50% 85%;
+  }
+
+  &__title {
+    display: flex;
+    margin: 0;
+    font-size: 2rem;
+    color: var(--danger);
+  }
+
+  &__letter {
+    display: inline-block;
+    animation: alarm-bounce 1.2s ease-in-out infinite;
+    animation-delay: calc(var(--i) * 0.06s);
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+.done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg-surface));
+
+  &__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1.25rem;
+  }
+
+  &__actions {
+    display: flex;
+    flex: none;
+    gap: 0.5rem;
+  }
+}
+
+@keyframes alarm-shake {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+  5%,
+  15%,
+  25%,
+  35%,
+  45% {
+    transform: rotate(-14deg) scale(1.08);
+  }
+  10%,
+  20%,
+  30%,
+  40%,
+  50% {
+    transform: rotate(14deg) scale(1.08);
+  }
+}
+
+@keyframes alarm-ripple {
+  from {
+    opacity: 0.7;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@keyframes alarm-bounce {
+  0%,
+  40%,
+  100% {
+    transform: translateY(0);
+  }
+  20% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes alarm-glow {
+  50% {
+    box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--danger) 45%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alarm,
+  .alarm__ring,
+  .alarm__emoji,
+  .alarm__letter {
+    animation: none;
+  }
+}

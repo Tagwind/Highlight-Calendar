@@ -11,6 +11,7 @@ import {
 } from '../models';
 import { toISO } from '../utils/date-utils';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 import { TaskDay } from './task-day';
 
 /** Which board a list is: a profile's (by id), or one of the shared lists, which have no profile. */
@@ -39,6 +40,13 @@ export class TaskService {
       this.api.get<ProfileBoard[]>(`/api/tasks/today?day=${day}`, { signal: abortSignal }),
     defaultValue: [],
   });
+
+  constructor() {
+    // Ticked off, changed or given stars on another screen; who is on the boards; the task settings
+    inject(LiveUpdatesService).on(['tasks', 'rewards', 'word_game', 'profiles', 'settings'], () =>
+      this.boards.reload(),
+    );
+  }
 
   /** Makes one task for each chosen profile. */
   async create(input: NewTaskInput): Promise<void> {

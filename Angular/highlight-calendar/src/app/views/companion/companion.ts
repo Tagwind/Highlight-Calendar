@@ -11,13 +11,13 @@ import { Icon } from '../../icon';
 import { CalendarEvent, PendingRecipe } from '../../models';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { CalendarState } from '../../services/calendar-state';
+import { FALLBACK_REFRESH_MS } from '../../services/live-updates.service';
 import { MealService } from '../../services/meal.service';
 import { NotificationService } from '../../services/notification.service';
 import { PendingEventsService } from '../../services/pending-events.service';
 import { ToastService } from '../../services/toast.service';
 
 /** How often the To review lists are loaded again while the app is open. */
-const REFRESH_MS = 60_000;
 
 const DATE_LABEL = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -76,8 +76,9 @@ export class Companion {
   constructor() {
     void this.pending.load();
     afterNextRender(() => this.readAddress());
-    // A recipe saved or discarded on the kiosk leaves the list here too, without reopening the app
-    const timer = setInterval(() => this.refreshReview(), REFRESH_MS);
+    // A recipe or event checked on the kiosk leaves the list here too: at once through live updates (the pending
+    // events and meal services listen), and on this timer if the live connection dropped
+    const timer = setInterval(() => this.refreshReview(), FALLBACK_REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 

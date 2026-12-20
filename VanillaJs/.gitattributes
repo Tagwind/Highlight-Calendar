@@ -1,0 +1,2 @@
+# Shell scripts run in bash (Git Bash on the PC, the Pi), which a Windows line ending breaks
+*.sh text eol=lf

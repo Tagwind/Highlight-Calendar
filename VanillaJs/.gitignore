@@ -36,3 +36,6 @@ build.sh
 *.bak
 # Held by the process that runs the background jobs (scheduler.py)
 *.scheduler.lock
+
+# Where deploy.sh sends the app (host, user, path), per machine
+deploy.conf

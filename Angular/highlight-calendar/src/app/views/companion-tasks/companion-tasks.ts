@@ -5,7 +5,7 @@ import { TASK_BUCKETS, TASK_SEASONS } from '../../complex';
 import { TaskFormDialog } from '../../complex/task-form-dialog/task-form-dialog';
 import { Icon } from '../../icon';
 import { TaskSummary } from '../../models';
-import { AppSettingsService, ProfileService, TaskService } from '../../services';
+import { AppSettingsService, LiveUpdatesService, ProfileService, TaskService } from '../../services';
 import { parseISO, toISO } from '../../utils/date-utils';
 import { describeRecurrence } from '../../utils/recurrence';
 import { deviceTimeZone, timeFormatter } from '../../utils/time-utils';
@@ -82,6 +82,7 @@ export class CompanionTasks {
 
   constructor() {
     void this.load();
+    inject(LiveUpdatesService).on(['tasks', 'profiles'], () => void this.load());
   }
 
   private async load() {

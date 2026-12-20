@@ -58,5 +58,10 @@
 }
 <hl-today-popup />
 <hl-reminder-dialog />
+<!-- Timers: the drawer opened from the header, and the alarm, on any screen -->
+@if (!companion()) {
+  <hl-timer-panel />
+}
+<hl-timer-alarm />
 <hl-confirm-dialog />
 <hl-toast-host />

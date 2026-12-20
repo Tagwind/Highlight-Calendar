@@ -1,0 +1,43 @@
+:host {
+  display: contents;
+}
+
+.timer {
+  &__name {
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__time {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &--paused {
+    opacity: 0.7;
+  }
+
+  /* The last seconds: a heartbeat, to say it's about to go */
+  &--hurry {
+    --chip-tone: var(--danger);
+    animation: timer-hurry 1s ease-in-out infinite;
+  }
+}
+
+.add--icon-only {
+  padding: 0;
+  width: var(--chip-height);
+}
+
+@keyframes timer-hurry {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer--hurry {
+    animation: none;
+  }
+}

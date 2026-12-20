@@ -12,6 +12,8 @@ import { timeFormatter } from '../../utils/time-utils';
 import { CalendarHeader } from '../calendar-header/calendar-header';
 import { DateLabel } from '../date-label/date-label';
 import { MajorEventChip } from '../major-event-chip/major-event-chip';
+import { ReviewChip } from '../review-chip/review-chip';
+import { TimerChips } from '../timer-chips/timer-chips';
 import { WeatherForecast } from '../weather-forecast/weather-forecast';
 
 @Component({
@@ -24,6 +26,8 @@ import { WeatherForecast } from '../weather-forecast/weather-forecast';
     DateLabel,
     DropDown,
     MajorEventChip,
+    ReviewChip,
+    TimerChips,
     Toggle,
     WeatherForecast,
   ],

@@ -49,6 +49,27 @@ def _lan_ip():
     return None if ip.startswith(("127.", "0.")) else ip
 
 
+def announced_host():
+    """The .local name this app answers to (e.g. 'highlight-calendar.local'), or None with announcing off."""
+    name = _announce_name()
+    return f"{name}.local" if name else None
+
+
+def own_addresses():
+    """This machine's IP addresses: loopback, the home-network one, and any others its hostname resolves to.
+    Tells a browser on this machine (the wall display) from one on another device."""
+    addresses = {"127.0.0.1", "::1"}
+    lan = _lan_ip()
+    if lan:
+        addresses.add(lan)
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None):
+            addresses.add(info[4][0].split("%")[0])
+    except OSError:
+        pass
+    return addresses
+
+
 def _register(name, port):
     global _zeroconf
     try:

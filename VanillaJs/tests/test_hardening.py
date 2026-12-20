@@ -120,9 +120,42 @@ google.list_calendars = lambda auth: [{"calendar_id": "new@x", "summary": "Main"
                                        "access_role": "owner"}]
 state = start_sign_in()
 r = c.get(f"/auth/google/callback?state={state}&code=x")
-assert r.headers["Location"].startswith("/#connect-wizard=pick-calendars&account_id="), r.headers["Location"]
+assert r.headers["Location"].startswith("http://localhost/#connect-wizard=pick-calendars&account_id="), \
+    r.headers["Location"]
+
+# Started on the app's .local name: Google returns to localhost (a different address, so no shared cookie), and the
+# browser is sent back to the .local address it started on
+import mdns  # noqa: E402
+local_host = f"{mdns.announced_host()}:5000"
+r = c.get("/auth/google/login", headers={"Host": local_host})
+assert r.status_code == 302 and "accounts.google.com" in r.headers["Location"], r.headers["Location"]
+auth = parse_qs(urlsplit(r.headers["Location"]).query)
+assert auth["redirect_uri"] == ["http://localhost:5000/auth/google/callback"], auth["redirect_uri"]
+r = c.get(f"/auth/google/callback?state={auth['state'][0]}&code=x")  # arrives on localhost, no cookie needed
+assert r.headers["Location"].startswith(f"http://{local_host}/#connect-wizard=pick-calendars"), r.headers["Location"]
+# A made-up Host isn't returned to: that would make the callback a redirect to any site
+r = c.get("/auth/google/login", headers={"Host": "evil.example"})
+state = parse_qs(urlsplit(r.headers["Location"]).query)["state"][0]
+r = c.get(f"/auth/google/callback?state={state}&code=x")
+assert r.headers["Location"].startswith("/#connect-wizard=pick-calendars"), r.headers["Location"]
+# A state signed by another server (another secret) is refused
+from itsdangerous import URLSafeTimedSerializer  # noqa: E402
+other = URLSafeTimedSerializer("other-secret", salt="calendar-oauth-state").dumps(
+    {"provider": "google", "direction": None, "return_to": None, "nonce": "n"})
+assert "expired" in wizard_message(c.get(f"/auth/google/callback?state={other}&code=x"))
+
+# From a phone: Google can't send it back to localhost, so it's refused up front, saying where to do it instead
+phone = {"REMOTE_ADDR": "192.0.2.77"}
+msg = wizard_message(c.get("/auth/google/login", environ_base=phone))
+assert "device this app runs on" in msg, msg
+# ...unless the redirect isn't localhost (an https address set up for it), which any device can return to
+os.environ["OAUTH_REDIRECT_BASE"] = "https://calendar.example"
+r = c.get("/auth/google/login", environ_base=phone)
+assert "accounts.google.com" in r.headers["Location"], r.headers["Location"]
+del os.environ["OAUTH_REDIRECT_BASE"]
 google.exchange_code, google.list_calendars = real_exchange, real_list
-print("5 ok: a failed or cancelled sign-in returns to the wizard with the reason")
+print("5 ok: a failed or cancelled sign-in returns to the wizard with the reason; it works from the .local "
+      "address and is refused with a reason from another device")
 
 # --- only one process runs the background jobs -----------------------------------------------------------------
 assert appmod.scheduler.running, "the first process to start runs the jobs"

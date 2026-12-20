@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, jsonify, request
 
+from changes import publish
 from db import get_db
 
 notifications_bp = Blueprint("notifications", __name__)
@@ -164,6 +165,7 @@ def send_notification(title, description=None, drop_off_minutes=DEFAULT_DROP_OFF
     try:
         row = _insert(db, fields)
         db.commit()
+        publish("notifications")  # open screens show it now (changes.py)
         return _to_dict(row)
     finally:
         db.close()

@@ -3,6 +3,7 @@ import { CalendarEvent } from '../models';
 import { CountdownItem, countdownItems } from '../utils/countdown';
 import { sameDay } from '../utils/date-utils';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 import { AppSettingsService } from './app-settings.service';
 import { NotificationService } from './notification.service';
 
@@ -43,6 +44,7 @@ export class CountdownService {
   private readonly settings = inject(AppSettingsService);
 
   constructor() {
+    inject(LiveUpdatesService).on(['events', 'calendar_accounts', 'pending_events'], () => this.refresh());
     const timer = setInterval(() => this.refresh(), REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
 

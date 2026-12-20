@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { ErrorReporter } from './error-reporter.service';
+import { CLIENT_ID } from './live-updates.service';
 
 /** A request to the backend that failed. `status` is the HTTP status, or 0 when the server couldn't be reached. */
 export class ApiError extends Error {
@@ -43,9 +44,12 @@ export class ApiClient {
 
   async request<T>(url: string, init?: RequestInit): Promise<T> {
     const what = `${init?.method ?? 'GET'} ${url.split('?')[0]}`;
+    // Says which tab sent it, so the live update about this change can be skipped here (live-updates.service.ts)
+    const headers = new Headers(init?.headers);
+    headers.set('X-Client-Id', CLIENT_ID);
     let res: Response;
     try {
-      res = await fetch(url, init);
+      res = await fetch(url, { ...init, headers });
     } catch (err) {
       if (init?.signal?.aborted) throw err;
       this.reporter.serverUnreachable();

@@ -1,6 +1,7 @@
 import { inject, Injectable, resource } from '@angular/core';
 import { ItemList, ListItem, NewListInput } from '../models';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 
 /** Puts open items newest first and done ones most recently ticked first, as the server sends them. */
 function sortItems(items: ListItem[]): ListItem[] {
@@ -20,6 +21,10 @@ export class ListService {
     loader: ({ abortSignal }) => this.api.get<ItemList[]>('/api/lists', { signal: abortSignal }),
     defaultValue: [],
   });
+
+  constructor() {
+    inject(LiveUpdatesService).on(['lists'], () => this.lists.reload());
+  }
 
   async create(input: NewListInput): Promise<ItemList> {
     const list = await this.api.send<ItemList>('POST', '/api/lists', input);

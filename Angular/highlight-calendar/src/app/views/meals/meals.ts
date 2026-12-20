@@ -9,11 +9,17 @@ import { PendingRecipeList } from '../../complex/pending-recipe-list/pending-rec
 import { RecipeFormDialog } from '../../complex/recipe-form-dialog/recipe-form-dialog';
 import { Icon } from '../../icon';
 import { Meal, MealPlanRequest, MEAL_SLOT_LABELS, MEAL_SLOTS, MealSlot, PendingRecipe, Recipe } from '../../models';
-import { CalendarState, CHECKED_ELSEWHERE, MealService, ToastService } from '../../services';
+import {
+  CalendarState,
+  CHECKED_ELSEWHERE,
+  FALLBACK_REFRESH_MS,
+  LiveUpdatesService,
+  MealService,
+  ToastService,
+} from '../../services';
 import { sameDay, toISO, weekRange } from '../../utils/date-utils';
 
 /** How often the meals screen loads the plan again, for what was added elsewhere. */
-const REFRESH_MS = 60_000;
 /** How often it asks whether Hermes has answered, while it is planning. */
 const PLAN_CHECK_MS = 5_000;
 
@@ -141,7 +147,9 @@ export class Meals {
         else void this.review(request.pendingId);
       });
     });
-    const timer = setInterval(() => this.mealService.refresh(), REFRESH_MS);
+    const timer = setInterval(() => this.mealService.refresh(), FALLBACK_REFRESH_MS);
+    // Hermes answered (its suggestions arrive through the API), or a plan was asked for on another screen
+    inject(LiveUpdatesService).on(['meal_plans'], () => void this.checkPlan());
     // Whether Hermes is planning (it may have been asked from another screen, or before a reload), then, while it
     // is, whether it has answered
     void this.checkPlan();

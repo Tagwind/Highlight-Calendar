@@ -25,10 +25,13 @@ Keep this file up to date when a feature adds a setup step. Steps marked 🧙 co
 
 ## 1. Backend (Flask)
 
-Python app in `VanillaJs/`.
+Python app in `VanillaJs/`. Needs Python 3.10 or newer.
 
-1. Create a virtual environment and install `requirements.txt`. Install it again after updating the app, since new features can add packages (e.g. `recipe-scrapers` for reading recipe links). Without that package, recipe links still work, but more of them go to Ollama.
-2. Create `VanillaJs/.env` (never commit it). Settings it reads:
+1. **Run `python install.py`** in `VanillaJs/` (`python3` on the Pi). It makes the virtual environment (`venv/`) and installs `requirements.txt`, then makes `.env` with a new `FLASK_SECRET_KEY` and `TOKEN_ENCRYPTION_KEY`, with the optional settings listed and commented out. Run it again after every update: it installs new packages and never changes a key that's already set. `deploy.sh` runs it on the Pi by itself.
+   - It refuses to make a new `TOKEN_ENCRYPTION_KEY` when the database already holds sign-ins encrypted with the old one: restore `.env` from the backup instead.
+   - On the Pi, if making `venv/` fails: `sudo apt install python3-venv`.
+   - Without it, the app stops at startup with a message saying what's missing (`startup_check.py`), not a traceback.
+2. `VanillaJs/.env` (never commit it; **back it up**). Settings it reads:
 
 | Setting | Required | What it is |
 |---|---|---|
@@ -69,9 +72,22 @@ The app announces itself on the home network (mDNS, `mdns.py`), so people open *
 - Two installs on one network need different names: set `MDNS_NAME` on one of them.
 - 🧙 A wizard step could show the address to open (and a QR code of it) for phones.
 
+**Live updates**
+
+A change made on one screen shows on the others within a second: a task ticked off on a phone, a recipe saved, events from the Google sync, Hermes' meal suggestions. Each open screen keeps one connection to `/api/changes/stream` (Server-Sent Events, `changes.py`), and the server announces every change made through the API, named after the part of the app that made it (`tasks`, `events`, ...). The screen reloads what depends on it (`services/live-updates.service.ts`). Screens still reload by themselves every 5 minutes, for anything a dropped connection missed, and reload everything once they reconnect.
+- Nothing to set up. Each open screen holds one of gunicorn's 32 threads, and at most 24 screens are connected at once (the rest fall back to the 5-minute reload), which is far more than a household has.
+- A reverse proxy in front of Flask (nginx, for https) must not buffer `/api/changes/stream`. The app sends `X-Accel-Buffering: no`, which nginx obeys.
+
 **Gotchas**
 - The app has no sign-in. Anyone on the home network can use it, so it must never be exposed to the internet.
-- `build.sh` copies the backend files to the Pi over SSH (`pi@highlight`).
+
+**Deploying to the Pi: `./deploy.sh`** (from Git Bash in `VanillaJs/`; `--dry-run` lists what would go)
+- Sends every file in `VanillaJs/` that git knows about, committed or not, plus new files that aren't ignored, over SSH as one archive. `.env`, the database, `venv/` and backups are never sent: the Pi keeps its own `.env`, since its addresses differ from the PC's (`OAUTH_REDIRECT_BASE`, and the PC's address for Ollama and Hermes).
+- On the Pi: replaces `frontend/` whole, so old bundles don't pile up; runs `python3 install.py`; restarts the `highlight` service (`sudo -n`, so it says so instead of hanging if sudo wants a password).
+- A **first deploy to a new Pi** works the same way: `install.py` makes `venv/` and a `.env` with new keys there. Then add the optional settings to the Pi's `.env`.
+- Where it goes: `DEPLOY_HOST` (default `highlight`), `DEPLOY_USER` (`pi`), `DEPLOY_PATH` (`/home/pi/highlight`), `DEPLOY_SERVICE` (`highlight`), set in `VanillaJs/deploy.conf` (not in git) or the environment.
+- It warns when the Angular code changed after the last build. Build first with `npm run deploy` (section 2).
+- It replaces the old `build.sh`, which wasn't in git, copied the PC's `.env` over the Pi's, and didn't send `frontend/`.
 
 ## 2. Frontend (Angular)
 
@@ -79,8 +95,7 @@ App in `Angular/highlight-calendar/`.
 
 - Development: `npx ng serve` (port 4200). It forwards `/api` and `/auth` to Flask on 5000 (`proxy.conf.json`; change it there if you set `PORT`).
 - To test on a phone: `npx ng serve --host 0.0.0.0`, then open `http://<PC's IP>:4200`. Windows Firewall may ask to allow it.
-- Production: `npx ng build`, then the output is served by Flask from `VanillaJs/frontend/`.
-- ❓ To confirm: the exact step that copies `dist/highlight-calendar` into `VanillaJs/frontend/`, and how it gets to the Pi.
+- Production: `npm run deploy` builds the app and copies `dist/highlight-calendar/browser` into `VanillaJs/frontend/` (clearing the old files first), which Flask serves. `VanillaJs/deploy.sh` then takes it to the Pi (section 1). The built app is committed to git, so the Pi never needs Node.
 
 ## 3. Google Calendar (optional)
 
@@ -90,7 +105,8 @@ App in `Angular/highlight-calendar/`.
 4. Put the client ID and secret in `.env`.
 
 **Gotchas**
-- Google allows plain `http` only for `localhost`. Signing in from any other address (like `http://highlight-calendar.local:5000` from a laptop) needs https, or has to be done on the Pi itself.
+- Google allows plain `http` only for `localhost`, so with the default `OAUTH_REDIRECT_BASE` **accounts are connected on the machine running the app** (the wall display). That works whether its browser is at `http://localhost:5000` or `http://highlight-calendar.local:5000`: the sign-in's details travel in Google's signed `state`, not a cookie, and the browser is sent back to the address it started on. From another device (a phone, a laptop) the app refuses before going to Google and says to use the wall display, because Google would send that device to its own `localhost`. Once connected, the account can be managed from any screen. Using another device needs an https address set up as `OAUTH_REDIRECT_BASE`.
+- **Publish the OAuth consent screen ("In production")** once it works. While it's in "Testing", Google expires the sign-in after 7 days and the account shows "needs reconnect" every week. An unverified app is fine for a household: Google shows a warning screen to click through when signing in.
 - Scopes asked for: read calendars, plus read and write events (for two-way sync).
 - 🧙 Connecting accounts already has a wizard: `complex/wizards/connect-calendar-wizard` (Settings → Calendars).
 
@@ -343,7 +359,7 @@ Settings → Daily Word: the word game, off on a new install (section 9).
   2. `recipe-scrapers`, for sites it knows and for older-style recipe data.
   3. Ollama, given the page's main text.
 - If a site refuses the app (bot protection) or no recipe is found, the dialog offers **Paste the recipe's text** (copied from the page in the phone's browser, then read by Ollama) or **Scan a screenshot**.
-- A recipe read from a link, text or photo goes into **To review** as soon as it's read, then opens in the form. Save adds it to the recipe box; Discard deletes it; closing the form keeps it waiting (with any changes), to finish later on either screen: on the kiosk under Meals → Recipes → To review (a notification says recipes are waiting), and on the phone under the **To review** tile, which lists waiting recipes below waiting events. The lists stay in step: a recipe saved or discarded on one screen leaves the other's list and the notification within a minute (straight away on the screen it was checked on), and the phone loads its list again whenever the app is reopened. Opening one (from the notification or either list) asks the server first, so one already checked elsewhere says "Already checked on another screen" instead of opening; and if it's checked elsewhere while its form is open, Save or closing the form says the same and closes, adding nothing. The form warns when it may be a recipe you already have (same web page, same or similar name, or same ingredients).
+- A recipe read from a link, text or photo goes into **To review** as soon as it's read, then opens in the form. Save adds it to the recipe box; Discard deletes it; closing the form keeps it waiting (with any changes), to finish later on either screen: on the kiosk under Meals → Recipes → To review (a notification says recipes are waiting), and on the phone under the **To review** tile, which lists waiting recipes below waiting events. The lists stay in step: a recipe saved or discarded on one screen leaves the other's list and the notification within a second (live updates, below), and the phone loads its list again whenever the app is reopened. Opening one (from the notification or either list) asks the server first, so one already checked elsewhere says "Already checked on another screen" instead of opening; and if it's checked elsewhere while its form is open, Save or closing the form says the same and closes, adding nothing. The form warns when it may be a recipe you already have (same web page, same or similar name, or same ingredients).
 - The Paste buttons only appear on https or localhost, because browsers keep the clipboard from plain-http pages. Long-press → Paste in the box works everywhere.
 - **Share to the app** (Android, Chrome or Edge): install the app with the browser menu → **Add to Home screen / Install app**. **Highlight Calendar** then appears in the browser's Share menu, and sharing a recipe page opens it in "Recipe from link". Shared text without a link opens in "Paste the recipe".
   - This needs the app opened over **https**. On plain `http://highlight-calendar.local:5000`, Add to Home screen only makes a shortcut, and the app isn't added to the Share menu.

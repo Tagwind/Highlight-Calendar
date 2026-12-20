@@ -1,6 +1,7 @@
 import { inject, Injectable, resource } from '@angular/core';
 import { Profile, ProfileInput } from '../models/profile';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 
 @Injectable({ providedIn: 'root' })
 export class ProfileService {
@@ -11,6 +12,11 @@ export class ProfileService {
     loader: ({ abortSignal }) => this.api.get<Profile[]>('/api/profiles', { signal: abortSignal }),
     defaultValue: [],
   });
+
+  constructor() {
+    // Removing a calendar account takes its calendars off the profiles too
+    inject(LiveUpdatesService).on(['profiles', 'calendar_accounts'], () => this.profiles.reload());
+  }
 
   async create(input: ProfileInput): Promise<Profile> {
     const created = await this.api.send<Profile>('POST', '/api/profiles', input);

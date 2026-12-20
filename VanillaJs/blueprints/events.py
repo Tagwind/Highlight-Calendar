@@ -25,6 +25,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, request, jsonify
 from api_utils import json_object
+from changes import publish
 from db import get_db
 from recurrence import (
     RuleError, build_rule, parse_rule, end_before, occurrences, key_of, key_date, times_for, today_in, zone,
@@ -729,6 +730,7 @@ def extend_all_series():
             accounts |= touched
         if total:
             logger.info("Extended repeating events by %d occurrences", total)
+            publish("events")
             _push_in_background(db, accounts)
         return total
     finally:

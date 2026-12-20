@@ -1,0 +1,50 @@
+<hl-drawer side="right" heading="Timers" [(open)]="service.panelOpen">
+  <form class="new" (submit)="start($event)">
+    <hl-text-input ariaLabel="Timer name" placeholder="Name it (e.g. Pasta)" [maxlength]="nameMax" [(value)]="name" />
+    <div class="new__time" [class.new__time--empty]="!durationMs()" aria-live="polite">{{ clock(durationMs()) }}</div>
+    <div class="new__steps" role="group" aria-label="Add time">
+      @for (step of steps; track step.ms) {
+        <button hl-chip type="button" (click)="addStep(step.ms)">{{ step.label }}</button>
+      }
+      @if (durationMs()) {
+        <button hl-chip type="button" variant="soft" (click)="clear()">Clear</button>
+      }
+    </div>
+    <button hl-chip type="submit" size="lg" variant="solid" icon="play" class="new__start" [disabled]="!canStart()">
+      Start timer
+    </button>
+    @if (full()) {
+      <p class="new__note">That's as many timers as fit. Remove one to make another.</p>
+    }
+  </form>
+
+  @if (service.timers().length) {
+    <ul class="list">
+      @for (t of service.timers(); track t.id) {
+        <li class="item" [class.item--ringing]="t.ringing" [class.item--paused]="t.endsAt === null && !t.ringing">
+          <div class="item__top">
+            <span class="item__name">{{ t.name }}</span>
+            <span class="item__time">{{ t.ringing ? "Time's up!" : clock(service.remaining(t)) }}</span>
+          </div>
+          <div class="item__bar" aria-hidden="true">
+            <span [style.transform]="'scaleX(' + progress(t) + ')'"></span>
+          </div>
+          <div class="item__actions">
+            @if (!t.ringing) {
+              @if (t.endsAt === null) {
+                <hl-button icon="play" label="Resume" (click)="service.resume(t.id)" />
+              } @else {
+                <hl-button icon="pause" label="Pause" (click)="service.pause(t.id)" />
+              }
+            }
+            <hl-button label="+1 min" (click)="addMinute(t)" />
+            <hl-button icon="restart" [attr.title]="'Start ' + t.name + ' over'" (click)="service.restart(t.id)" />
+            <hl-button icon="trash" danger [attr.title]="'Remove ' + t.name" (click)="service.remove(t.id)" />
+          </div>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="empty">No timers yet. Pick a time above to start one.</p>
+  }
+</hl-drawer>

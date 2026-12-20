@@ -3,6 +3,7 @@ import { Season } from '../models/task';
 import { WeatherLocation, WeatherUnits } from '../models/weather';
 import { canonicalTimeZone, deviceTimeZone, TimeFormat } from '../utils/time-utils';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 
 export const DEFAULT_CALENDAR_NAME = 'High Light';
 export const CALENDAR_NAME_MAX = 40;
@@ -132,18 +133,38 @@ export class AppSettingsService {
 
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private edited = new Set<string>();
+  /** Saves sent and not answered yet. */
+  private savesInFlight = 0;
   private pendingTime: Partial<TimeSettings> = {};
   private pendingWeather: Partial<WeatherSettings> = {};
   private pendingCountdown: Partial<CountdownSettings> = {};
   private pendingTasks: Partial<TaskSettings> = {};
 
   constructor() {
+    this.loadAll();
+    inject(LiveUpdatesService).on(['settings'], () => this.reloadFromServer());
+  }
+
+  private loadAll() {
     void this.loadCalendarName();
     void this.loadTimeSettings();
     void this.loadWeatherSettings();
     void this.loadCountdownSettings();
     void this.loadTaskSettings();
     void this.loadSleepSettings();
+  }
+
+  /**
+   * Settings changed on another screen: takes what is saved now, the settings edited here included, since their
+   * saves are done. Waits while this screen still has its own change to save, which would otherwise be overwritten.
+   */
+  private reloadFromServer() {
+    if (this.timers.size || this.savesInFlight) {
+      setTimeout(() => this.reloadFromServer(), SAVE_DELAY_MS * 2);
+      return;
+    }
+    this.edited.clear();
+    this.loadAll();
   }
 
   /** Pass one of SLEEP_AFTER_MINUTES; 0 so the calendar never falls asleep by itself. */
@@ -310,7 +331,10 @@ export class AppSettingsService {
     clearTimeout(this.timers.get(key));
     this.timers.set(
       key,
-      setTimeout(() => void run(), SAVE_DELAY_MS),
+      setTimeout(() => {
+        this.timers.delete(key);
+        void run();
+      }, SAVE_DELAY_MS),
     );
   }
 
@@ -453,12 +477,15 @@ export class AppSettingsService {
   }
 
   private async save(url: string, method: 'PUT' | 'PATCH', body: unknown, error: WritableSignal<string | null>) {
+    this.savesInFlight++;
     try {
       await this.api.send(method, url, body);
       error.set(null);
     } catch (err) {
       // Shown next to the setting; ApiClient also reports it when the server is down or broke
       error.set(err instanceof Error ? err.message : 'Could not save');
+    } finally {
+      this.savesInFlight--;
     }
   }
 }

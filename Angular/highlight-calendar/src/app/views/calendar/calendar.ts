@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ApiClient } from '../../services/api-client';
+import { FALLBACK_REFRESH_MS, LiveUpdatesService } from '../../services/live-updates.service';
 import { CalendarState } from '../../services/calendar-state';
 import { ProfileFilter } from '../../services/profile-filter.service';
 import { CalendarEvent } from '../../models/calendar-event';
@@ -146,8 +147,12 @@ export class Calendar {
   private visibleEvents = computed(() => this.events().filter((ev) => this.filter.isEventVisible(ev)));
 
   constructor() {
-    // Kiosk auto-refresh, same 1-minute cadence as the original
-    const timer = setInterval(() => this.eventsRes.reload(), 60_000);
+    // Added or changed on another screen, synced from Google, or recolored with a profile: shown within a second.
+    // The timed reload only catches what a dropped live connection missed
+    inject(LiveUpdatesService).on(['events', 'calendar_accounts', 'profiles', 'pending_events'], () =>
+      this.eventsRes.reload(),
+    );
+    const timer = setInterval(() => this.eventsRes.reload(), FALLBACK_REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
 
     // Move the now line; 30s keeps it within half a pixel of the real time (60px per hour)

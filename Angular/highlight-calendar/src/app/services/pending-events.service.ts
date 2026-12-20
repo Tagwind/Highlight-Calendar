@@ -2,6 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { PendingEvent } from '../models';
 import { shrinkImage } from '../utils/image';
 import { ApiClient, ApiError } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 
 /**
  * Events the AI found, waiting to be checked. They are kept by the server, so they survive the app being closed
@@ -15,6 +16,13 @@ export class PendingEventsService {
   readonly count = computed(() => this.items().length);
   /** The list has come back from the server at least once. */
   readonly loaded = signal(false);
+
+  constructor() {
+    // Only once something has shown the list: until then nothing needs it
+    inject(LiveUpdatesService).on(['pending_events', 'events_ai'], () => {
+      if (this.loaded()) void this.load();
+    });
+  }
 
   async load(): Promise<void> {
     try {

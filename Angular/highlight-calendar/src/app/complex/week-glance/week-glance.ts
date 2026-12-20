@@ -4,6 +4,7 @@ import { Chip } from '../../base-components/chip/chip';
 import { Icon } from '../../icon';
 import { CalendarEvent } from '../../models/calendar-event';
 import { ApiClient } from '../../services/api-client';
+import { FALLBACK_REFRESH_MS, LiveUpdatesService } from '../../services/live-updates.service';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { CalendarState } from '../../services/calendar-state';
 import { ProfileFilter } from '../../services/profile-filter.service';
@@ -16,7 +17,6 @@ import { EventFormDialog } from '../event-form-dialog/event-form-dialog';
 const DAYS = 7;
 /** How many of the following week's events the last tile lists before "+N more". */
 const NEXT_WEEK_ROWS = 6;
-const REFRESH_MS = 60_000;
 /** After this long on another week, the panel goes back to this one: Home should show what's coming up. */
 const SNAP_BACK_MS = 5 * 60_000;
 
@@ -129,7 +129,10 @@ export class WeekGlance {
   });
 
   constructor() {
-    const timer = setInterval(() => this.eventsRes.reload(), REFRESH_MS);
+    inject(LiveUpdatesService).on(['events', 'calendar_accounts', 'profiles', 'pending_events'], () =>
+      this.eventsRes.reload(),
+    );
+    const timer = setInterval(() => this.eventsRes.reload(), FALLBACK_REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
 
     // Each move starts the wait over; the form being open holds it

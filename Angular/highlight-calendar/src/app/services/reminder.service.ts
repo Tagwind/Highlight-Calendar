@@ -2,6 +2,7 @@ import { computed, DestroyRef, effect, inject, Injectable, resource, signal, unt
 import { CalendarEvent } from '../models';
 import { dueReminders, ReminderItem, reminderItems } from '../utils/reminders';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 import { NotificationService } from './notification.service';
 
 const REFRESH_MS = 5 * 60_000; // also refreshed straight away when the user saves an event
@@ -39,6 +40,7 @@ export class ReminderService {
   private readonly snoozed = new Map<string, number>();
 
   constructor() {
+    inject(LiveUpdatesService).on(['events', 'calendar_accounts', 'pending_events'], () => this.refresh());
     const timer = setInterval(() => this.refresh(), REFRESH_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
 

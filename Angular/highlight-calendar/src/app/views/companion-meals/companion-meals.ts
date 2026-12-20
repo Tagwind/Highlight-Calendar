@@ -6,11 +6,10 @@ import { RecipeDetailDialog } from '../../complex/recipe-detail-dialog/recipe-de
 import { RecipeFormDialog } from '../../complex/recipe-form-dialog/recipe-form-dialog';
 import { Icon } from '../../icon';
 import { Meal, MEAL_SLOT_LABELS, MEAL_SLOTS, MealPlanRequest, MealSlot, Recipe } from '../../models';
-import { CalendarState, MealService, ToastService } from '../../services';
+import { CalendarState, FALLBACK_REFRESH_MS, LiveUpdatesService, MealService, ToastService } from '../../services';
 import { sameDay, toISO, weekRange } from '../../utils/date-utils';
 
 /** How often the plan is loaded again, for what was planned on the big screen. */
-const REFRESH_MS = 60_000;
 /** How often it asks whether Hermes has answered, while it is planning. */
 const PLAN_CHECK_MS = 5_000;
 
@@ -97,7 +96,9 @@ export class CompanionMeals {
 
   constructor() {
     this.mealService.refresh();
-    const timer = setInterval(() => this.mealService.refresh(), REFRESH_MS);
+    const timer = setInterval(() => this.mealService.refresh(), FALLBACK_REFRESH_MS);
+    // Hermes answered (its suggestions arrive through the API), or a plan was asked for on another screen
+    inject(LiveUpdatesService).on(['meal_plans'], () => void this.checkPlan());
     // Whether Hermes is planning (perhaps asked on the big screen), then, while it is, whether it has answered
     void this.checkPlan();
     const planTimer = setInterval(() => {

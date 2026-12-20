@@ -1,0 +1,29 @@
+<hl-dialog animation="top" [open]="open()" (closed)="onClosed()">
+  <div class="alarm" role="alertdialog" aria-labelledby="alarm-title">
+    <hl-confetti [active]="open()" [emojis]="emojis" [emojiCount]="10" [count]="40" />
+    <div class="alarm__clock" aria-hidden="true">
+      <span class="alarm__ring"></span>
+      <span class="alarm__ring alarm__ring--late"></span>
+      <span class="alarm__emoji">⏰</span>
+    </div>
+    <h2 id="alarm-title" class="alarm__title" [attr.aria-label]="'Time\'s up!'">
+      @for (ch of letters; track $index) {
+        <span class="alarm__letter" aria-hidden="true" [style.--i]="$index">{{ ch }}</span>
+      }
+    </h2>
+    <ul class="alarm__list">
+      @for (t of service.ringing(); track t.id) {
+        <li class="done">
+          <strong class="done__name">{{ t.name }}</strong>
+          <div class="done__actions">
+            <hl-button [label]="snoozeLabel" (click)="snooze(t.id)" />
+            <hl-button label="Done" [selected]="true" (click)="service.remove(t.id)" />
+          </div>
+        </li>
+      }
+    </ul>
+    @if (service.ringing().length > 1) {
+      <hl-button label="All done" (click)="service.dismissAll()" />
+    }
+  </div>
+</hl-dialog>

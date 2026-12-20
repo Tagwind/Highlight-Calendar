@@ -4,6 +4,7 @@ import { Button, Checkbox } from '../../../base-components';
 import { Icon } from '../../../icon';
 import { ConnectCalendarWizard } from '../../../complex/wizards/connect-calendar-wizard/connect-calendar-wizard';
 import { ApiClient } from '../../../services/api-client';
+import { LiveUpdatesService } from '../../../services/live-updates.service';
 import { ConfirmService } from '../../../services/confirm.service';
 import { ErrorReporter } from '../../../services/error-reporter.service';
 import { AppSettingsService } from '../../../services/app-settings.service';
@@ -62,6 +63,8 @@ export class CalendarAccountsPanel {
 
   constructor() {
     this.loadAutoSync();
+    // Each sync changes the status and last-synced time; accounts can be connected or removed on another screen
+    inject(LiveUpdatesService).on(['calendar_accounts'], () => this.accounts.reload());
   }
 
   protected providerLabel(account: Account) {

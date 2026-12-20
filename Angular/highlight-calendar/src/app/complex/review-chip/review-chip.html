@@ -1,0 +1,15 @@
+@if (count()) {
+  <button
+    hl-chip
+    type="button"
+    size="lg"
+    variant="soft"
+    icon="sparkles"
+    class="review-chip"
+    aria-haspopup="dialog"
+    title="Check the events the AI found"
+    (click)="open()"
+  >
+    {{ label() }}
+  </button>
+}

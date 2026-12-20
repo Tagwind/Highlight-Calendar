@@ -1,0 +1,47 @@
+@for (item of shown(); track item.timer.id) {
+  <button
+    hl-chip
+    type="button"
+    size="lg"
+    variant="soft"
+    class="timer"
+    tone="#0ea5e9"
+    aria-haspopup="dialog"
+    [class.timer--paused]="item.timer.endsAt === null"
+    [class.timer--hurry]="hurry(item.timer, item.left)"
+    [emoji]="item.timer.endsAt === null ? '⏸️' : '⏳'"
+    [attr.title]="item.timer.name + ': open timers'"
+    (click)="open()"
+  >
+    <span class="timer__name">{{ item.timer.name }}</span>
+    <span class="timer__time">{{ clock(item.left) }}</span>
+  </button>
+}
+@if (more()) {
+  <button
+    hl-chip
+    type="button"
+    size="lg"
+    aria-haspopup="dialog"
+    [attr.title]="more() + ' more timers'"
+    (click)="open()"
+  >
+    +{{ more() }}
+  </button>
+}
+<button
+  hl-chip
+  type="button"
+  size="lg"
+  icon="timer"
+  class="add"
+  aria-haspopup="dialog"
+  [class.add--icon-only]="shown().length"
+  [attr.aria-label]="shown().length ? 'Timers' : null"
+  title="Timers"
+  (click)="open()"
+>
+  @if (!shown().length) {
+    Timer
+  }
+</button>

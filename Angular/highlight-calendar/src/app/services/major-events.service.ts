@@ -2,6 +2,7 @@ import { computed, inject, Injectable, resource } from '@angular/core';
 import { MajorEvent, NewMajorEventInput } from '../models';
 import { parseISO, toISO } from '../utils/date-utils';
 import { ApiClient } from './api-client';
+import { LiveUpdatesService } from './live-updates.service';
 import { CalendarState } from './calendar-state';
 
 const DAY_MS = 86_400_000;
@@ -37,6 +38,11 @@ export class MajorEventsService {
     if (!event || !next) return null;
     return { event, days: Math.round((next.getTime() - this.calendar.today().getTime()) / DAY_MS) };
   });
+
+  constructor() {
+    // Birthdays come from the profiles
+    inject(LiveUpdatesService).on(['major_events', 'profiles'], () => this.events.reload());
+  }
 
   async create(input: NewMajorEventInput): Promise<void> {
     await this.api.send('POST', `/api/major-events?today=${this.today()}`, input);
