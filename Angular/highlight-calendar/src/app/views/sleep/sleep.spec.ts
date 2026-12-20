@@ -23,7 +23,7 @@ describe('Sleep', () => {
 
   beforeEach(async () => {
     status = 200;
-    photos = { folder: '', seconds: 10, no_repeats: true, sleep_start: '', sleep_end: '', count: 0, photos: [] };
+    photos = { folder: '', seconds: 10, no_repeats: true, sleep_after_minutes: 0, count: 0, photos: [] };
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
@@ -62,8 +62,7 @@ describe('Sleep', () => {
       folder: 'Z:\\Photos',
       seconds: 10,
       no_repeats: true,
-      sleep_start: '',
-      sleep_end: '',
+      sleep_after_minutes: 0,
       count: 1,
       photos: ['2025/Christmas/tree #1.jpg'],
     };
@@ -93,8 +92,7 @@ describe('Sleep', () => {
       folder: 'P',
       seconds: 300,
       no_repeats: true,
-      sleep_start: '',
-      sleep_end: '',
+      sleep_after_minutes: 0,
       count: 4,
       photos: ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'],
     };
@@ -125,8 +123,7 @@ describe('Sleep', () => {
       folder: 'P',
       seconds: 300,
       no_repeats: true,
-      sleep_start: '',
-      sleep_end: '',
+      sleep_after_minutes: 0,
       count: 3,
       photos: ['a.jpg', 'b.jpg', 'c.jpg'],
     };

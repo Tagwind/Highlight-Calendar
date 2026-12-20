@@ -31,6 +31,7 @@ import {
   HONEY_DO_NAME_MAX,
   COUNTDOWN_CYCLE_SECONDS,
   DEFAULT_CALENDAR_NAME,
+  SLEEP_AFTER_MINUTES,
   ProfileService,
   RewardService,
   SlideshowService,
@@ -394,30 +395,14 @@ export class Settings {
     this.appSettings.setCountdownPopupTime(`${pad(value.getHours())}:${pad(value.getMinutes())}`);
   }
 
-  /** A sleep window time (HH:MM, or '' for none) as the time picker wants it: a Date at that time, or null. */
-  private pickedTime(time: string): Date | null {
-    if (!time) return null;
-    const [hours, minutes] = time.split(':').map(Number);
-    return new Date(2000, 0, 1, hours, minutes);
-  }
-  protected readonly sleepStartPicked = computed(() => this.pickedTime(this.appSettings.sleepStart()));
-  protected readonly sleepEndPicked = computed(() => this.pickedTime(this.appSettings.sleepEnd()));
+  protected readonly sleepAfterOptions: DropDownOption[] = SLEEP_AFTER_MINUTES.map((m) => ({
+    value: String(m),
+    label: !m ? 'Never' : m < 60 ? `After ${m} minutes` : m === 60 ? 'After 1 hour' : `After ${m / 60} hours`,
+  }));
 
-  /** A picked time as HH:MM; cleared ('') means the calendar never sleeps by itself. */
-  private timeOf(value: DatePickerValue): string | null {
-    if (value === null) return '';
-    if (!(value instanceof Date)) return null;
-    return `${pad(value.getHours())}:${pad(value.getMinutes())}`;
-  }
-
-  protected onSleepStart(value: DatePickerValue) {
-    const time = this.timeOf(value);
-    if (time !== null) this.appSettings.setSleepStart(time);
-  }
-
-  protected onSleepEnd(value: DatePickerValue) {
-    const time = this.timeOf(value);
-    if (time !== null) this.appSettings.setSleepEnd(time);
+  protected onSleepAfter(value: string | string[] | null) {
+    const minutes = SLEEP_AFTER_MINUTES.find((m) => String(m) === value);
+    if (minutes !== undefined) this.appSettings.setSleepAfterMinutes(minutes);
   }
 
   protected onCompletedTasks(value: string | string[] | null) {

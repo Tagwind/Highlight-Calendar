@@ -388,38 +388,18 @@
           </div>
           <div class="setting-row">
             <div class="setting-row__text">
-              <div class="setting-row__label">Fall asleep at</div>
+              <div class="setting-row__label">Auto sleep</div>
               <div class="setting-row__desc">
-                Each day the calendar goes to the sleep screen by itself at this time, and wakes up at the time below.
-                Touching it wakes it for a while. Leave either one empty and it never sleeps by itself
+                Go to the sleep screen by itself once nobody has touched the calendar for this long. Tapping the sleep
+                screen wakes it back to where it was
               </div>
             </div>
             <div class="setting-row__control">
-              <hl-date-picker
-                view="time"
-                ariaLabel="Fall asleep at"
-                placeholder="Never"
-                [hourFormat]="appSettings.timeFormat()"
-                [value]="sleepStartPicked()"
-                (valueChange)="onSleepStart($event)"
-              />
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-row__text">
-              <div class="setting-row__label">Wake up at</div>
-              <div class="setting-row__desc">
-                When the calendar leaves the sleep screen and goes back to where it was
-              </div>
-            </div>
-            <div class="setting-row__control">
-              <hl-date-picker
-                view="time"
-                ariaLabel="Wake up at"
-                placeholder="Never"
-                [hourFormat]="appSettings.timeFormat()"
-                [value]="sleepEndPicked()"
-                (valueChange)="onSleepEnd($event)"
+              <hl-drop-down
+                ariaLabel="Auto sleep"
+                [options]="sleepAfterOptions"
+                [value]="'' + appSettings.sleepAfterMinutes()"
+                (valueChange)="onSleepAfter($event)"
               />
               @if (appSettings.sleepSaveError(); as error) {
                 <p class="time-zone__error">{{ error }}</p>

@@ -1,29 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { inTimeWindow } from '../utils/time-utils';
 import { AppSettingsService } from './app-settings.service';
-import { AutoSleepService, IDLE_BEFORE_SLEEP_MS } from './auto-sleep.service';
-
-const at = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
-
-describe('inTimeWindow', () => {
-  it('handles a window that runs past midnight', () => {
-    expect(inTimeWindow(at('22:59'), '23:00', '06:00')).toBe(false);
-    expect(inTimeWindow(at('23:00'), '23:00', '06:00')).toBe(true);
-    expect(inTimeWindow(at('02:30'), '23:00', '06:00')).toBe(true);
-    expect(inTimeWindow(at('06:00'), '23:00', '06:00')).toBe(false);
-  });
-
-  it('handles a window within one day', () => {
-    expect(inTimeWindow(at('13:00'), '12:30', '14:00')).toBe(true);
-    expect(inTimeWindow(at('14:00'), '12:30', '14:00')).toBe(false);
-  });
-
-  it('is never in a window with a blank end', () => {
-    expect(inTimeWindow(at('02:00'), '23:00', '')).toBe(false);
-    expect(inTimeWindow(at('02:00'), '', '06:00')).toBe(false);
-  });
-});
+import { AutoSleepService } from './auto-sleep.service';
 
 describe('AutoSleepService', () => {
   let service: AutoSleepService;
@@ -31,9 +9,9 @@ describe('AutoSleepService', () => {
   let router: Router;
   let url: string;
   let navigate: ReturnType<typeof vi.fn>;
+  let touchedAt: number;
 
-  /** A moment on some day at HH:MM, in this device's zone (the zone the settings fall back to). */
-  const time = (hhmm: string) => new Date(2026, 11, 17, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3)));
+  const minutesLater = (minutes: number) => new Date(touchedAt + minutes * 60_000);
 
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
@@ -48,42 +26,38 @@ describe('AutoSleepService', () => {
       return Promise.resolve(true);
     });
     vi.spyOn(router, 'navigateByUrl').mockImplementation(navigate as never);
-    settings.sleepStart.set('23:00');
-    settings.sleepEnd.set('06:00');
+    // start() records touches through document listeners; it isn't running here, so record one directly
+    touchedAt = new Date(2026, 11, 17, 9, 0).getTime();
+    (service as unknown as { lastActivity: number }).lastActivity = touchedAt;
+    settings.sleepAfterMinutes.set(30);
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('falls asleep in the window and wakes back to the same page after it', () => {
-    service.check(time('22:00'));
+  it('falls asleep once left alone for the chosen time', () => {
+    service.check(minutesLater(29));
     expect(navigate).not.toHaveBeenCalled();
-    service.check(time('23:00'));
+    service.check(minutesLater(30));
     expect(navigate).toHaveBeenLastCalledWith('/sleep');
-    service.check(time('06:00'));
-    expect(navigate).toHaveBeenLastCalledWith('/calendar');
   });
 
-  it('never sleeps with no window', () => {
-    settings.sleepEnd.set('');
-    service.check(time('02:00'));
+  it('never sleeps when set to never', () => {
+    settings.sleepAfterMinutes.set(0);
+    service.check(minutesLater(24 * 60));
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('lets someone use it during the window, then sleeps again once left alone', () => {
-    service.check(time('23:00'));
-    url = '/tasks'; // woken up
-    const touchedAt = time('02:00');
-    // start() records touches through document listeners; it isn't running here, so record one directly
-    (service as unknown as { lastActivity: number }).lastActivity = touchedAt.getTime();
-    service.check(new Date(touchedAt.getTime() + 60_000));
-    expect(url).toBe('/tasks');
-    service.check(new Date(touchedAt.getTime() + IDLE_BEFORE_SLEEP_MS));
-    expect(url).toBe('/sleep');
+  it('waits the full time again after a touch', () => {
+    (service as unknown as { lastActivity: number }).lastActivity = minutesLater(20).getTime();
+    service.check(minutesLater(40));
+    expect(navigate).not.toHaveBeenCalled();
+    service.check(minutesLater(50));
+    expect(navigate).toHaveBeenLastCalledWith('/sleep');
   });
 
-  it("doesn't wake a sleep screen someone opened by hand outside the window", () => {
+  it("doesn't navigate when the sleep screen is already showing", () => {
     url = '/sleep';
-    service.check(time('15:00'));
+    service.check(minutesLater(60));
     expect(navigate).not.toHaveBeenCalled();
   });
 });

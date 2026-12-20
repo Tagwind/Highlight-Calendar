@@ -40,7 +40,7 @@ with open(os.path.join(tmp, "secret.jpg"), "wb") as f:
 
 # --- settings ----------------------------------------------------------------------------------------------------
 r = c.get("/api/settings/slideshow").get_json()
-assert r == {"folder": "", "seconds": 10, "no_repeats": True, "sleep_start": "", "sleep_end": ""}, r
+assert r == {"folder": "", "seconds": 10, "no_repeats": True, "sleep_after_minutes": 0}, r
 r = c.get("/api/slideshow/photos").get_json()
 assert r["count"] == 0 and r["photos"] == [], r
 assert c.patch("/api/settings/slideshow", json={"seconds": 7}).status_code == 400
@@ -51,16 +51,16 @@ r = c.patch("/api/settings/slideshow", json={"folder": f' "{photos_dir}" ', "sec
 assert r.status_code == 200 and r.get_json()["folder"] == photos_dir and r.get_json()["seconds"] == 30, r.get_json()
 print("1 ok: the folder and speed are saved and checked")
 
-# --- the auto sleep window ---------------------------------------------------------------------------------------
-r = c.patch("/api/settings/slideshow", json={"sleep_start": "23:00", "sleep_end": "06:00"}).get_json()
-assert (r["sleep_start"], r["sleep_end"], r["folder"]) == ("23:00", "06:00", photos_dir), r
-assert c.patch("/api/settings/slideshow", json={"sleep_start": "24:00"}).status_code == 400
-assert c.patch("/api/settings/slideshow", json={"sleep_end": "6am"}).status_code == 400
-assert c.patch("/api/settings/slideshow", json={"sleep_end": None}).status_code == 400
-assert c.patch("/api/settings/slideshow", json={"sleep_end": "23:00"}).status_code == 400  # same as the start
-r = c.patch("/api/settings/slideshow", json={"sleep_start": ""}).get_json()
-assert (r["sleep_start"], r["sleep_end"]) == ("", "06:00"), r
-print("1b ok: the sleep window is saved, can be cleared, and nonsense is refused")
+# --- auto sleep --------------------------------------------------------------------------------------------------
+r = c.patch("/api/settings/slideshow", json={"sleep_after_minutes": 120}).get_json()
+assert (r["sleep_after_minutes"], r["folder"]) == (120, photos_dir), r
+assert c.patch("/api/settings/slideshow", json={"sleep_after_minutes": 7}).status_code == 400
+assert c.patch("/api/settings/slideshow", json={"sleep_after_minutes": "60"}).status_code == 400
+assert c.patch("/api/settings/slideshow", json={"sleep_after_minutes": True}).status_code == 400
+assert c.patch("/api/settings/slideshow", json={"sleep_after_minutes": None}).status_code == 400
+r = c.patch("/api/settings/slideshow", json={"sleep_after_minutes": 0}).get_json()
+assert r["sleep_after_minutes"] == 0, r
+print("1b ok: auto sleep is saved, can be turned off, and nonsense is refused")
 
 # --- finding photos ----------------------------------------------------------------------------------------------
 r = c.get("/api/slideshow/photos").get_json()

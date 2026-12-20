@@ -59,10 +59,11 @@ interface TaskSettings {
 /** The star PIN is four digits. */
 export const STAR_PIN_LENGTH = 4;
 
-/** The auto sleep window, as HH:MM; '' in either means the calendar never goes to sleep by itself. */
-interface SleepWindow {
-  sleep_start: string;
-  sleep_end: string;
+/** Auto sleep: minutes untouched before the calendar goes to the sleep screen by itself; 0 means never. */
+export const SLEEP_AFTER_MINUTES: readonly number[] = [0, 5, 10, 15, 30, 60, 120, 180, 240];
+
+interface SleepSettings {
+  sleep_after_minutes: number;
 }
 
 interface WeatherSettings {
@@ -125,10 +126,8 @@ export class AppSettingsService {
   readonly starPinSet = signal(false);
   readonly taskSaveError = signal<string | null>(null);
 
-  /** When the calendar falls asleep by itself (HH:MM), or '' for never. */
-  readonly sleepStart = signal('');
-  /** When it wakes up again (HH:MM), or '' for never. */
-  readonly sleepEnd = signal('');
+  /** Minutes untouched before the calendar goes to the sleep screen by itself; 0 means never. */
+  readonly sleepAfterMinutes = signal(0);
   readonly sleepSaveError = signal<string | null>(null);
 
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -137,7 +136,6 @@ export class AppSettingsService {
   private pendingWeather: Partial<WeatherSettings> = {};
   private pendingCountdown: Partial<CountdownSettings> = {};
   private pendingTasks: Partial<TaskSettings> = {};
-  private pendingSleep: Partial<SleepWindow> = {};
 
   constructor() {
     void this.loadCalendarName();
@@ -145,25 +143,17 @@ export class AppSettingsService {
     void this.loadWeatherSettings();
     void this.loadCountdownSettings();
     void this.loadTaskSettings();
-    void this.loadSleepWindow();
+    void this.loadSleepSettings();
   }
 
-  /** Pass HH:MM, or '' so the calendar never falls asleep by itself. */
-  setSleepStart(time: string) {
-    if (time && !POPUP_TIME.test(time)) return;
-    this.edited.add('sleep_start');
-    this.sleepStart.set(time);
-    this.pendingSleep.sleep_start = time;
-    this.debounce('sleep', () => this.saveSleep());
-  }
-
-  /** Pass HH:MM, or '' so the calendar never falls asleep by itself. */
-  setSleepEnd(time: string) {
-    if (time && !POPUP_TIME.test(time)) return;
-    this.edited.add('sleep_end');
-    this.sleepEnd.set(time);
-    this.pendingSleep.sleep_end = time;
-    this.debounce('sleep', () => this.saveSleep());
+  /** Pass one of SLEEP_AFTER_MINUTES; 0 so the calendar never falls asleep by itself. */
+  setSleepAfterMinutes(minutes: number) {
+    if (!SLEEP_AFTER_MINUTES.includes(minutes)) return;
+    this.edited.add('sleep_after_minutes');
+    this.sleepAfterMinutes.set(minutes);
+    this.debounce('sleep', () =>
+      this.save('/api/settings/slideshow', 'PATCH', { sleep_after_minutes: minutes }, this.sleepSaveError),
+    );
   }
 
   /** Shows the name right away and saves it once typing pauses. */
@@ -350,20 +340,11 @@ export class AppSettingsService {
     return this.save('/api/settings/tasks', 'PATCH', changes, this.taskSaveError);
   }
 
-  private saveSleep() {
-    const changes = this.pendingSleep;
-    this.pendingSleep = {};
-    return this.save('/api/settings/slideshow', 'PATCH', changes, this.sleepSaveError);
-  }
-
-  private async loadSleepWindow() {
+  private async loadSleepSettings() {
     try {
-      const saved = await this.api.get<SleepWindow>('/api/settings/slideshow');
-      if (!this.edited.has('sleep_start') && POPUP_TIME.test(saved.sleep_start ?? '')) {
-        this.sleepStart.set(saved.sleep_start);
-      }
-      if (!this.edited.has('sleep_end') && POPUP_TIME.test(saved.sleep_end ?? '')) {
-        this.sleepEnd.set(saved.sleep_end);
+      const saved = await this.api.get<SleepSettings>('/api/settings/slideshow');
+      if (!this.edited.has('sleep_after_minutes') && SLEEP_AFTER_MINUTES.includes(saved.sleep_after_minutes)) {
+        this.sleepAfterMinutes.set(saved.sleep_after_minutes);
       }
     } catch {
       // Backend unreachable: the calendar stays awake

@@ -6,7 +6,6 @@ docs/SETUP_NOTES.md); on a Windows PC running the backend it can be a mapped dri
 """
 import os
 import random
-import re
 import threading
 import time
 
@@ -19,13 +18,11 @@ slideshow_bp = Blueprint("slideshow", __name__)
 
 FOLDER_KEY = "slideshow_folder"
 SECONDS_KEY = "slideshow_seconds"
-# The auto sleep window: from SLEEP_START to SLEEP_END each day (it may run past midnight), as HH:MM. Either one
-# empty means the calendar never goes to sleep by itself.
-SLEEP_START_KEY = "sleep_start"
-SLEEP_END_KEY = "sleep_end"
+# Auto sleep: the calendar goes to the sleep screen by itself after this many minutes untouched. 0 means never.
+SLEEP_AFTER_KEY = "sleep_after_minutes"
+SLEEP_AFTER_OPTIONS = (0, 5, 10, 15, 30, 60, 120, 180, 240)
 # "1": every photo is shown once before any is shown again. "0": each batch is a fresh random pick.
 NO_REPEATS_KEY = "slideshow_no_repeats"
-TIME_OF_DAY = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 FOLDER_MAX = 500
 SECONDS_OPTIONS = (5, 10, 15, 30, 60, 300)
 DEFAULT_SECONDS = 10
@@ -56,8 +53,8 @@ def _read_settings(db):
     rows = {
         r["key"]: r["value"]
         for r in db.execute(
-            "SELECT key, value FROM app_settings WHERE key IN (?, ?, ?, ?, ?)",
-            (FOLDER_KEY, SECONDS_KEY, SLEEP_START_KEY, SLEEP_END_KEY, NO_REPEATS_KEY),
+            "SELECT key, value FROM app_settings WHERE key IN (?, ?, ?, ?)",
+            (FOLDER_KEY, SECONDS_KEY, SLEEP_AFTER_KEY, NO_REPEATS_KEY),
         )
     }
     try:
@@ -66,13 +63,17 @@ def _read_settings(db):
         seconds = DEFAULT_SECONDS
     if seconds not in SECONDS_OPTIONS:
         seconds = DEFAULT_SECONDS
-    start, end = rows.get(SLEEP_START_KEY, ""), rows.get(SLEEP_END_KEY, "")
+    try:
+        sleep_after = int(rows.get(SLEEP_AFTER_KEY, 0))
+    except (TypeError, ValueError):
+        sleep_after = 0
+    if sleep_after not in SLEEP_AFTER_OPTIONS:
+        sleep_after = 0
     return {
         "folder": rows.get(FOLDER_KEY, ""),
         "seconds": seconds,
         "no_repeats": rows.get(NO_REPEATS_KEY, "1") == "1",
-        "sleep_start": start if TIME_OF_DAY.match(start) else "",
-        "sleep_end": end if TIME_OF_DAY.match(end) else "",
+        "sleep_after_minutes": sleep_after,
     }
 
 
@@ -178,21 +179,14 @@ def update_slideshow_settings():
             return jsonify({"error": "no_repeats must be true or false"}), 400
         changes[NO_REPEATS_KEY] = "1" if data["no_repeats"] else "0"
 
-    for field, key in (("sleep_start", SLEEP_START_KEY), ("sleep_end", SLEEP_END_KEY)):
-        if field not in data:
-            continue
-        value = data[field]
-        if not isinstance(value, str) or (value and not TIME_OF_DAY.match(value)):
-            return jsonify({"error": f"{field} must be a time of day as HH:MM, or empty"}), 400
-        changes[key] = value
+    if "sleep_after_minutes" in data:
+        minutes = data["sleep_after_minutes"]
+        if isinstance(minutes, bool) or minutes not in SLEEP_AFTER_OPTIONS:
+            options = ", ".join(str(n) for n in SLEEP_AFTER_OPTIONS)
+            return jsonify({"error": f"sleep_after_minutes must be one of {options}"}), 400
+        changes[SLEEP_AFTER_KEY] = str(minutes)
 
     db = get_db()
-    result = _read_settings(db)
-    start = changes.get(SLEEP_START_KEY, result["sleep_start"])
-    end = changes.get(SLEEP_END_KEY, result["sleep_end"])
-    if start and start == end:
-        db.close()
-        return jsonify({"error": "The calendar can't fall asleep and wake up at the same time"}), 400
     for key, value in changes.items():
         db.execute(
             "INSERT INTO app_settings (key, value) VALUES (?, ?) "

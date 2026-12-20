@@ -104,7 +104,7 @@ export class App {
       await this.router.navigate(['/meals']);
       meals.reviewRequest.set({ pendingId: typeof pendingId === 'number' ? pendingId : null });
     });
-    // Falls asleep and wakes by itself during the sleep window chosen in Settings
+    // Goes to the sleep screen by itself once left untouched as long as Settings says
     inject(AutoSleepService).start();
   }
 

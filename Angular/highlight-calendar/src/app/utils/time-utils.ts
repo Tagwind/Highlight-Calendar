@@ -57,24 +57,3 @@ export function todayIn(timeZone: string): string {
     new Date(),
   );
 }
-
-/** The time of day in the given zone, as minutes since midnight. */
-export function minutesNowIn(timeZone: string, now = new Date()): number {
-  const parts = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone })
-    .formatToParts(now);
-  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  return part('hour') * 60 + part('minute');
-}
-
-/**
- * True when `minutes` (since midnight) falls in the daily window from `start` to `end` (HH:MM), which may run past
- * midnight (23:00 to 06:00). The start is in the window and the end isn't. An empty start or end means no window.
- */
-export function inTimeWindow(minutes: number, start: string, end: string): boolean {
-  if (!start || !end) return false;
-  const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-  const from = toMinutes(start);
-  const to = toMinutes(end);
-  if (from === to) return false;
-  return from < to ? minutes >= from && minutes < to : minutes >= from || minutes < to;
-}

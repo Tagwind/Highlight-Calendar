@@ -307,7 +307,7 @@ Settings → General:
 - Weather: on/off, city, units.
 - Countdown cycling; the time the "today is the day" pop-up starts.
 - Completed tasks behavior; "Up for grabs" and "Honey do" list names.
-- Sleep slideshow: the photo folder (section 6), the time per photo, and the auto sleep window ("Fall asleep at" / "Wake up at", e.g. 11 PM to 6 AM; either blank = never sleeps by itself). Touching the screen wakes it for a while; it goes back to sleep after 2 minutes untouched. Phones never auto-sleep.
+- Sleep slideshow: the photo folder (section 6), the time per photo, and Auto sleep (Never, or after 5 minutes up to 4 hours untouched the calendar goes to the sleep screen by itself). Tapping the sleep screen wakes it back to the page it was on. Phones never auto-sleep.
 - Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Sent through Hermes (section 5, "Sending email through Hermes"); until that is set up the setting says so. A failed reward email shows in the notification center.
 
 Settings → Profiles: the people in the household (name, color, icon), which calendars are theirs, and family/multi-person profiles.
