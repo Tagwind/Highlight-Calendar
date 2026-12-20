@@ -23,6 +23,7 @@ from flask import Blueprint, abort, redirect, request, jsonify, session
 
 from api_utils import json_object
 from db import get_db
+from mdns import server_port
 from calendar_providers import get_provider, available_providers, PROVIDERS
 from calendar_providers.base import InvalidCredentialsError, ProviderError
 from token_crypto import encrypt_token, decrypt_token
@@ -44,7 +45,8 @@ def _sync_busy(exc):
 # Cloud console > Credentials > the OAuth client's redirect URIs) exactly as built here, so it is fixed rather than
 # taken from the request: set OAUTH_REDIRECT_BASE in .env to the address the app is opened at, e.g.
 # http://localhost:5000 on the Pi itself. (Google accepts plain http only for localhost; anything else needs https.)
-DEFAULT_REDIRECT_BASE = "http://localhost:5000"
+_port = server_port()
+DEFAULT_REDIRECT_BASE = "http://localhost" if _port == 80 else f"http://localhost:{_port}"
 
 
 def _redirect_uri(provider_key: str) -> str:

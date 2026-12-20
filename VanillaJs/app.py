@@ -13,6 +13,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 from db import get_db, init_db, DB_PATH
 from scheduler import scheduler, claim_scheduler
+from mdns import start_announcing, server_port
 from blueprints.calendar_accounts import calendar_bp, run_sync
 from blueprints.events import events_bp, extend_all_series
 from blueprints.events_ai import events_ai_bp
@@ -171,6 +172,8 @@ if not _auto_sync_on():
 if claim_scheduler(DB_PATH + ".scheduler.lock"):
     scheduler.start()
     atexit.register(lambda: scheduler.shutdown())
+    # Same one process per installation announces the app's .local name on the network (see mdns.py)
+    start_announcing()
 
 if __name__ == '__main__':
     # This is Flask's development server. On the Pi, run the app with gunicorn and gunicorn.conf.py instead
@@ -180,4 +183,5 @@ if __name__ == '__main__':
     # use_reloader=False is important: Flask's debug reloader spawns a second
     # process, which would otherwise start two competing schedulers
     debug = os.environ.get("FLASK_DEBUG") == "1"
-    app.run(host='0.0.0.0', port=5000, debug=debug, use_reloader=False)
+    # PORT in .env, default 5000 (see mdns.py)
+    app.run(host='0.0.0.0', port=server_port(), debug=debug, use_reloader=False)

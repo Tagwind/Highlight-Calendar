@@ -113,7 +113,7 @@ def disconnect():
 # ── Sign in with Home Assistant ──────────────────────────────────────────────────────────────────────────────────
 
 def _client_id():
-    # The address the app was opened at, e.g. http://highlight:5000/ (http://localhost:4200/ through the dev proxy)
+    # The address the app was opened at, e.g. http://highlight-calendar.local:5000/ (http://localhost:4200/ through the dev proxy)
     return request.host_url
 
 

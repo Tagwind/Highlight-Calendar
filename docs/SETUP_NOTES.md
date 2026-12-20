@@ -35,9 +35,11 @@ Python app in `VanillaJs/`.
 | `FLASK_SECRET_KEY` | Yes | Any long random string. Signs the session cookie used during Google sign-in. |
 | `TOKEN_ENCRYPTION_KEY` | Yes | Encrypts Google tokens in the database. Generate once: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Back it up**: losing it means reconnecting every calendar account. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | For Google sync | From the Google Cloud OAuth client (section 3). |
-| `OAUTH_REDIRECT_BASE` | For Google sync | The address the app is opened at, for Google's redirect. Default `http://localhost:5000`. |
+| `OAUTH_REDIRECT_BASE` | For Google sync | The address the app is opened at, for Google's redirect. Default `http://localhost:5000` (follows `PORT`). |
 | `ALLOWED_ORIGINS` | Sometimes | Extra origins allowed to send changes, comma-separated, e.g. `http://localhost:4200` for the Angular dev server. |
 | `CALENDAR_DB_PATH` | No | Where the database lives. Default: `calendar.db` next to `app.py`. |
+| `PORT` | No | The port Flask listens on. Default `5000`. `80` drops the `:5000` from the address but needs extra setup (see "Opening the app by name"). |
+| `MDNS_NAME` | No | The name the app announces on the home network: `highlight-calendar` (the default) makes it `http://highlight-calendar.local:5000`. Empty turns announcing off. See "Opening the app by name" below. |
 | `FLASK_DEBUG` | No | `1` turns on the debugger. **Development only, never on the Pi**: it runs any code it's sent. |
 | `RECIPE_FETCH_ALLOW_PRIVATE` | No | `1` lets "Recipe from link" read pages on the home network too (e.g. a recipe server of your own). Off by default: only public web pages are fetched. |
 | `OLLAMA_URL` | For Scan event / Scan recipe | Where Ollama listens. Default `http://localhost:11434`. On the Pi: the PC's address, e.g. `http://192.168.1.20:11434`. |
@@ -48,8 +50,24 @@ Python app in `VanillaJs/`.
 | `HERMES_MEAL_PLAN_SECRET` | For Plan with AI | The secret that route was made with. |
 
 3. Run it:
-   - Development: `python app.py` (port 5000).
+   - Development: `python app.py` (port 5000, or `PORT`).
    - Pi: `gunicorn -c gunicorn.conf.py app:app`, as a systemd service (`highlight.service`) so it starts on boot. One worker on purpose (see `gunicorn.conf.py`).
+
+**Opening the app by name**
+
+The app announces itself on the home network (mDNS, `mdns.py`), so people open **`http://highlight-calendar.local:5000`** instead of an IP address. The process that runs the background jobs does the announcing, and the log says `mDNS: the app is at ...` when it's up.
+
+- **Windows PC:** Windows may ask to let Python use the network the first time: allow it on **Private** networks, or other devices won't hear the name (mDNS uses UDP 5353).
+- **Optional, dropping the `:5000`:** set `PORT=80` for `http://highlight-calendar.local`. It costs a few one-time changes, which is why it isn't the default:
+  - Pi: Linux keeps ports below 1024 for root. Add `AmbientCapabilities=CAP_NET_BIND_SERVICE` under `[Service]` in `highlight.service`, then `sudo systemctl daemon-reload && sudo systemctl restart highlight`.
+  - Windows: allow it through the firewall (admin PowerShell): `New-NetFirewallRule -DisplayName "Highlight Calendar" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow`. It fails if IIS or another web server already uses 80.
+  - Google sign-in: add `http://localhost/auth/google/callback` to the OAuth client's redirect URIs (section 3).
+  - Hermes: drop `:5000` from `HIGHLIGHT_URL` (`integrations/hermes-mcp/README.md`).
+  - `ng serve`: change the port in `proxy.conf.json`.
+- **Give the machine a fixed IP** (a DHCP reservation in the router). The announced address is read at startup, so if it changes the name points at the old one until the app restarts.
+- **Which devices understand `.local`:** iPhone, iPad, Mac, Windows 10/11 and most newer Android phones. Some older Android phones don't; use the IP address on those (it's in the `mDNS:` log line). For a name that works on every device, add a local DNS entry in the router or Pi-hole instead.
+- Two installs on one network need different names: set `MDNS_NAME` on one of them.
+- 🧙 A wizard step could show the address to open (and a QR code of it) for phones.
 
 **Gotchas**
 - The app has no sign-in. Anyone on the home network can use it, so it must never be exposed to the internet.
@@ -59,7 +77,7 @@ Python app in `VanillaJs/`.
 
 App in `Angular/highlight-calendar/`.
 
-- Development: `npx ng serve` (port 4200). It forwards `/api` and `/auth` to Flask on 5000 (`proxy.conf.json`).
+- Development: `npx ng serve` (port 4200). It forwards `/api` and `/auth` to Flask on 5000 (`proxy.conf.json`; change it there if you set `PORT`).
 - To test on a phone: `npx ng serve --host 0.0.0.0`, then open `http://<PC's IP>:4200`. Windows Firewall may ask to allow it.
 - Production: `npx ng build`, then the output is served by Flask from `VanillaJs/frontend/`.
 - ❓ To confirm: the exact step that copies `dist/highlight-calendar` into `VanillaJs/frontend/`, and how it gets to the Pi.
@@ -68,11 +86,11 @@ App in `Angular/highlight-calendar/`.
 
 1. In Google Cloud Console, create a project and enable the **Google Calendar API**.
 2. Set up the OAuth consent screen. While it's in testing, add each Google account that will connect as a test user.
-3. Create an **OAuth client ID** (web application). Add the redirect URI **exactly** as `<OAUTH_REDIRECT_BASE>/auth/google/callback`, e.g. `http://localhost:5000/auth/google/callback`.
+3. Create an **OAuth client ID** (web application). Add the redirect URI **exactly** as `<OAUTH_REDIRECT_BASE>/auth/google/callback`, e.g. `http://localhost:5000/auth/google/callback`. The port is part of the URI: changing `PORT` means registering the new one too.
 4. Put the client ID and secret in `.env`.
 
 **Gotchas**
-- Google allows plain `http` only for `localhost`. Signing in from any other address (like `http://highlight:5000` from a laptop) needs https, or has to be done on the Pi itself.
+- Google allows plain `http` only for `localhost`. Signing in from any other address (like `http://highlight-calendar.local:5000` from a laptop) needs https, or has to be done on the Pi itself.
 - Scopes asked for: read calendars, plus read and write events (for two-way sync).
 - 🧙 Connecting accounts already has a wizard: `complex/wizards/connect-calendar-wizard` (Settings → Calendars).
 
@@ -318,7 +336,7 @@ Settings → Daily Word: the word game, off on a new install (section 9).
 
 ## 8. Phone (companion app)
 
-- Open the app's address on the phone (the Pi, e.g. `http://highlight:5000` or `http://192.168.1.144:5000`). Phone-sized screens open the companion app automatically.
+- Open the app's address on the phone (`http://highlight-calendar.local:5000`, or the Pi's IP, e.g. `http://192.168.1.144:5000`, on phones that don't understand `.local` names). Phone-sized screens open the companion app automatically.
 - Recipes: **Scan recipe** reads a photo with Ollama (section 4).
 - **Recipe from link** tries these in order:
   1. The recipe data most recipe sites include in the page. This needs no AI.
@@ -328,7 +346,7 @@ Settings → Daily Word: the word game, off on a new install (section 9).
 - A recipe read from a link, text or photo goes into **To review** as soon as it's read, then opens in the form. Save adds it to the recipe box; Discard deletes it; closing the form keeps it waiting (with any changes), to finish later on either screen: on the kiosk under Meals → Recipes → To review (a notification says recipes are waiting), and on the phone under the **To review** tile, which lists waiting recipes below waiting events. The lists stay in step: a recipe saved or discarded on one screen leaves the other's list and the notification within a minute (straight away on the screen it was checked on), and the phone loads its list again whenever the app is reopened. Opening one (from the notification or either list) asks the server first, so one already checked elsewhere says "Already checked on another screen" instead of opening; and if it's checked elsewhere while its form is open, Save or closing the form says the same and closes, adding nothing. The form warns when it may be a recipe you already have (same web page, same or similar name, or same ingredients).
 - The Paste buttons only appear on https or localhost, because browsers keep the clipboard from plain-http pages. Long-press → Paste in the box works everywhere.
 - **Share to the app** (Android, Chrome or Edge): install the app with the browser menu → **Add to Home screen / Install app**. **Highlight Calendar** then appears in the browser's Share menu, and sharing a recipe page opens it in "Recipe from link". Shared text without a link opens in "Paste the recipe".
-  - This needs the app opened over **https**. On plain `http://highlight:5000`, Add to Home screen only makes a shortcut, and the app isn't added to the Share menu.
+  - This needs the app opened over **https**. On plain `http://highlight-calendar.local:5000`, Add to Home screen only makes a shortcut, and the app isn't added to the Share menu.
   - iPhones don't support sharing into web apps. Copy the link instead.
 
 ## 9. Daily Word (optional)
@@ -390,7 +408,7 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 
 **Gotchas**
 - HA's address must work from **both** the browser you sign in on **and** the backend, because the browser visits HA's sign-in page and the backend makes the calls. A fixed IP (a DHCP reservation in the router) is the safest choice. `.local` names don't resolve everywhere.
-- The `client_id` is the address the app was opened at (`http://localhost:4200/` with `ng serve`, `http://<pi>:5000/` on the Pi). HA shows it on its sign-in page, and that's expected.
+- The `client_id` is the address the app was opened at (`http://localhost:4200/` with `ng serve`, `http://highlight-calendar.local:5000/` on the Pi). HA shows it on its sign-in page, and that's expected.
 - The token is a full login to your HA user. To give the calendar less reach, sign in as a separate non-admin HA user.
 
 ---
