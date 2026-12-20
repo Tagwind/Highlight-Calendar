@@ -8,7 +8,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "deploy": "ng build && node scripts/deploy-frontend.mjs",
-    "start:backend": "cd /d \"E:\\Github\\Highlight Calendar\\VanillaJs\" && venv\\Scripts\\python.exe app.py",
+    "start:backend": "cd ../../VanillaJs && venv\\Scripts\\python.exe app.py",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "debug:dbschema": "cd ../../VanillaJs && venv\\Scripts\\python.exe debug_scripts\\db_schema.py",

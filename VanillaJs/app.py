@@ -16,9 +16,9 @@ from startup_check import require_settings  # noqa: E402
 require_settings()
 
 import atexit
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
-from flask import Flask, render_template, request, jsonify, send_from_directory, abort
+from flask import Flask, request, jsonify, send_from_directory, abort
 from werkzeug.exceptions import HTTPException
 import os
 from urllib.parse import urlsplit
@@ -47,8 +47,11 @@ from blueprints.slideshow import slideshow_bp
 from blueprints.weather import weather_bp
 from blueprints.word_game import word_game_bp
 from blueprints.smart_home import smart_home_bp
+from blueprints.ai_settings import ai_settings_bp
+from blueprints.backups import backups_bp, scheduled_backup, backup_overdue, BACKUP_HOUR
 
-app = Flask(__name__)
+# No /static route: every page and file is the Angular app's, served by spa() below from frontend/
+app = Flask(__name__, static_folder=None)
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
 app.register_blueprint(calendar_bp)
 app.register_blueprint(events_bp)
@@ -68,6 +71,8 @@ app.register_blueprint(slideshow_bp)
 app.register_blueprint(weather_bp)
 app.register_blueprint(word_game_bp)
 app.register_blueprint(smart_home_bp)
+app.register_blueprint(ai_settings_bp)
+app.register_blueprint(backups_bp)
 app.register_blueprint(changes_bp)
 # Every change made through the API is announced to the open screens, so they show it right away (changes.py)
 app.after_request(announce_request_change)
@@ -127,11 +132,6 @@ def unexpected_error(exc):
 FRONTEND_DIR = os.path.join(app.root_path, "frontend")
 print("FRONTEND_DIR:", FRONTEND_DIR, "| index.html exists:", os.path.isfile(os.path.join(FRONTEND_DIR, "index.html")))
 
-# The old vanilla UI stays reachable for side-by-side comparison
-@app.route('/legacy')
-def shell():
-    return render_template('index.html.jinja')
-
 # Angular app: real files are served as-is, everything else is an Angular route
 @app.route("/", defaults={"path": ""})
 @app.route("/<path:path>")
@@ -142,19 +142,6 @@ def spa(path):
         return send_from_directory(FRONTEND_DIR, path)
     return send_from_directory(FRONTEND_DIR, "index.html")
 
-@app.route('/view/calendar')
-def view_calendar():
-    return render_template('views/calendar.html')
-
-
-@app.route('/view/rewards')
-def view_rewards():
-    return "<h3>Rewards program</h3><p>points: 5</p>"
-
-
-@app.route('/view/settings')
-def view_settings():
-    return "<h3>System Settings</h3><button>Restart Pi</button>"
 
 def _auto_sync_on():
     db = get_db()
@@ -181,6 +168,15 @@ scheduler.add_job(
     extend_all_series, "interval", hours=6, id="series_topup",
     next_run_time=datetime.now(), misfire_grace_time=600,
 )
+# The nightly database backup (blueprints/backups.py). The grace time lets one missed while the machine slept run
+# when it wakes; coalesce makes several missed runs one.
+scheduler.add_job(scheduled_backup, "cron", hour=BACKUP_HOUR, minute=0, id="nightly_backup",
+                  misfire_grace_time=6 * 3600, coalesce=True)
+# ...and one soon after starting when none has worked in over a day (the machine was off at night, or it's new).
+# Not straight away: startup and the first sync come first.
+if backup_overdue():
+    scheduler.add_job(scheduled_backup, "date", run_date=datetime.now() + timedelta(minutes=10),
+                      id="catch_up_backup")
 # Apply the saved auto-sync toggle immediately, so a Pi reboot respects
 # whatever the user last set in Settings rather than always defaulting to on.
 if not _auto_sync_on():

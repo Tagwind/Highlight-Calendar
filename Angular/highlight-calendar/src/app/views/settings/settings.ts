@@ -2,6 +2,8 @@ import { Component, computed, effect, inject, resource, signal } from '@angular/
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { Theme, ThemeService } from '../../services/theme.service';
+import { AiPanel } from './ai-panel/ai-panel';
+import { BackupPanel } from './backup-panel/backup-panel';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { MajorEventsPanel } from './major-events-panel/major-events-panel';
 import { Profiles } from './profiles/profiles';
@@ -36,6 +38,7 @@ import {
   RewardService,
   SlideshowService,
   ConfirmService,
+  LiveUpdatesService,
   SmartHomeService,
   ToastService,
   WordGameService,
@@ -51,8 +54,7 @@ import {
 /** How long typing in the reward email box pauses before it is saved. */
 const EMAIL_SAVE_DELAY_MS = 800;
 
-type SectionId =
-  'general' | 'profiles' | 'calendar' | 'events' | 'wordgame' | 'smarthome' | 'notifications' | 'privacy';
+type SectionId = 'general' | 'profiles' | 'calendar' | 'events' | 'wordgame' | 'smarthome' | 'ai';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Days in each month of a year that isn't a leap year (a season can't start on Feb 29). */
@@ -75,7 +77,9 @@ function toCityOption(city: WeatherLocation): DropDownOption {
 @Component({
   selector: 'hl-settings',
   imports: [
+    AiPanel,
     AvatarComponent,
+    BackupPanel,
     Button,
     CalendarAccountsPanel,
     DatePicker,
@@ -295,6 +299,7 @@ export class Settings {
     { id: 'events', label: 'Major events', icon: '🎉' },
     { id: 'wordgame', label: 'Daily Word', icon: '🔤' },
     { id: 'smarthome', label: 'Smart Home', icon: '🏠' },
+    { id: 'ai', label: 'AI & email', icon: '✨' },
   ];
 
   protected themes: { value: Theme; label: string }[] = [
@@ -354,6 +359,8 @@ export class Settings {
 
   constructor() {
     void this.loadRewardSettings();
+    // Whether email can be sent depends on Settings › AI & email, which another screen may have changed
+    inject(LiveUpdatesService).on(['ai_settings'], () => void this.loadRewardSettings());
     void this.loadSlideshowSettings();
     effect((onCleanup) => {
       const typed = this.cityQuery().trim();
@@ -421,6 +428,11 @@ export class Settings {
   protected readonly testEmailStatus = signal<string | null>(null);
   private rewardEmailTimer: ReturnType<typeof setTimeout> | undefined;
   private rewardEmailEdited = false;
+
+  /** Settings › AI & email saved something here, so whether email works may have changed. */
+  protected onAiChanged() {
+    void this.loadRewardSettings();
+  }
 
   private async loadRewardSettings() {
     try {

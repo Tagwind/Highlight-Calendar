@@ -17,9 +17,8 @@ Only empty cells get suggestions: a cell with any meal, a suggested one included
 'sent' after STALE_AFTER is taken as unanswered. A newer request replaces one still waiting: a late answer to the
 old one is refused.
 
-Settings (.env):
-    HERMES_MEAL_PLAN_URL     the route, e.g. http://localhost:8644/webhooks/highlight-meal-plan
-    HERMES_MEAL_PLAN_SECRET  the route's secret
+Where: Hermes' address and the highlight-meal-plan route's secret, set in Settings > AI & email (or
+HERMES_MEAL_PLAN_URL / HERMES_MEAL_PLAN_SECRET in .env; ai_services.py).
 Setup: docs/SETUP_NOTES.md, "Plan with AI".
 
 Register with:
@@ -29,12 +28,12 @@ Register with:
 
 import json
 import logging
-import os
 from datetime import date, datetime, timedelta, timezone
 
 import requests
 from flask import Blueprint, jsonify
 
+import ai_services
 import mailer
 from api_utils import json_object
 from blueprints.meals import SLOTS, _Bad, _date, _meal, _optional_text
@@ -57,7 +56,7 @@ def _error(message, status=400):
 
 
 def _settings():
-    return os.environ.get("HERMES_MEAL_PLAN_URL", "").strip(), os.environ.get("HERMES_MEAL_PLAN_SECRET", "").strip()
+    return ai_services.hermes_meal_plan()
 
 
 def is_configured():
@@ -146,7 +145,8 @@ def _ask_hermes(plan_id):
     except requests.RequestException:
         raise mailer.MailError(f"Couldn't reach Hermes at {url}. Is the PC with Hermes on?") from None
     if answer.status_code in (401, 403, 404):
-        raise mailer.MailError("Hermes refused the request: check HERMES_MEAL_PLAN_URL and HERMES_MEAL_PLAN_SECRET")
+        raise mailer.MailError("Hermes refused the request: check its address and the Plan with AI secret in "
+                               "Settings > AI & email")
     if answer.status_code >= 400:
         raise mailer.MailError(f"Hermes couldn't start planning ({answer.status_code}): see its log")
 
@@ -157,8 +157,8 @@ def create_plan():
     avoid_repeats?: bool (default true), notes?}. Asks Hermes to fill the chosen cells that are empty. 202 with the
     request; 503 when Plan with AI isn't set up, 502 when Hermes can't be reached (the request is saved as failed)."""
     if not is_configured():
-        return _error("Plan with AI isn't set up: HERMES_MEAL_PLAN_URL and HERMES_MEAL_PLAN_SECRET in the app's .env",
-                      503)
+        return _error("Plan with AI isn't set up: add Hermes' address and the Plan with AI secret in Settings > "
+                      "AI & email", 503)
     data = json_object()
     try:
         criteria = _criteria(data)

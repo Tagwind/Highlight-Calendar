@@ -45,6 +45,39 @@ def set_auto_sync():
 
     return jsonify({"enabled": enabled})
 
+
+# --- First-run setup -----------------------------------------------------------------------------------------------
+# setup_complete is '1' once the setup wizard is finished or skipped (db._v22_setup_complete marks databases already
+# in use). The app opens the wizard while it is false; Settings can run it again without changing this.
+
+@settings_bp.route("/api/settings/setup")
+def get_setup():
+    db = get_db()
+    try:
+        row = db.execute("SELECT value FROM app_settings WHERE key='setup_complete'").fetchone()
+    finally:
+        db.close()
+    return jsonify({"complete": bool(row and row["value"] == "1")})
+
+
+@settings_bp.route("/api/settings/setup", methods=["PUT"])
+def set_setup():
+    complete = json_object().get("complete")
+    if not isinstance(complete, bool):
+        return jsonify({"error": "complete must be true or false"}), 400
+    db = get_db()
+    try:
+        db.execute(
+            "INSERT INTO app_settings (key, value) VALUES ('setup_complete', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            ("1" if complete else "0",),
+        )
+        db.commit()
+    finally:
+        db.close()
+    return jsonify({"complete": complete})
+
+
 CALENDAR_NAME_MAX = 40
 
 

@@ -133,3 +133,4 @@ r = c.post("/api/meal-plans", json={**ask, "slots": ["breakfast"]})
 assert r.status_code == 502 and "refused" in r.get_json()["error"]
 assert c.get("/api/meal-plans/latest").get_json()["status"] == "failed"
 print("5 ok: new ideas allowed when asked; replaced, reported and stale requests end; Hermes refusing is said")
+print("ALL PASSED")

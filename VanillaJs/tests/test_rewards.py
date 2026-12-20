@@ -148,7 +148,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}"
 
 r = c.post("/api/settings/rewards/test-email")
-assert r.status_code == 400 and "HERMES_WEBHOOK_URL" in r.get_json()["error"], r.get_json()
+assert r.status_code == 400 and "isn't set up" in r.get_json()["error"], r.get_json()
 assert c.get("/api/settings/rewards").get_json()["email_ready"] is False
 
 os.environ["HERMES_WEBHOOK_URL"] = f"{base}/webhooks/highlight-email"
@@ -161,7 +161,7 @@ assert "test" in received[0]["message"], received
 
 os.environ["HERMES_WEBHOOK_SECRET"] = "wrong"
 r = c.post("/api/settings/rewards/test-email")
-assert r.status_code == 400 and "HERMES_WEBHOOK_SECRET" in r.get_json()["error"], r.get_json()
+assert r.status_code == 400 and "refused" in r.get_json()["error"], r.get_json()
 server.shutdown()
 print("5 ok: email goes to Hermes' webhook, signed the way it checks, one request per address")
 

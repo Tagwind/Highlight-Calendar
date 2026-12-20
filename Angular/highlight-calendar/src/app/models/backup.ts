@@ -1,0 +1,28 @@
+/** One copy of the database in the backup folder. */
+export interface BackupFile {
+  name: string;
+  /** Bytes. */
+  size: number;
+  /** When it was made, as an ISO time. */
+  at: string;
+}
+
+/** The nightly backup, as /api/settings/backup gives it. */
+export interface BackupStatus {
+  /** The folder chosen in Settings; '' for the default. */
+  folder: string;
+  /** Next to the database, on the calendar's own machine. */
+  default_folder: string;
+  folder_in_use: string;
+  /** No folder is chosen, so the backups are on the same disk as the calendar. */
+  on_this_machine: boolean;
+  /** How many backups are kept; older ones are removed. */
+  keep: number;
+  /** The hour (0-23, the server's time) the backup runs every night. */
+  hour: number;
+  last_at: string | null;
+  /** Why the last try failed; null once one has worked. */
+  last_error: string | null;
+  /** Newest first. */
+  backups: BackupFile[];
+}

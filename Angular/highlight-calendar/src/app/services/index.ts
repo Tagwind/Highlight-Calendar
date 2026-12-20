@@ -28,3 +28,5 @@ export * from './meal.service';
 export * from './word-game.service';
 export * from './smart-home.service';
 export * from './timer.service';
+export * from './ai-settings.service';
+export * from './backup.service';

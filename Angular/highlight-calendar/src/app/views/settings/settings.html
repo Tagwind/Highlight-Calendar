@@ -300,8 +300,10 @@
                   <p class="name-input__error">{{ error }}</p>
                 } @else if (rewardEmailReady() === false) {
                   <p class="setting-row__desc">
-                    Email isn't set up yet: the app sends it through Hermes, which needs a webhook route (see
-                    docs/SETUP_NOTES.md).
+                    Email isn't set up yet: the app sends it through Hermes. Add its address and the email secret under
+                    <button type="button" class="link-button link-button--inline" (click)="section.set('ai')">
+                      AI &amp; email</button
+                    >.
                   </p>
                 } @else if (testEmailStatus(); as status) {
                   <p class="setting-row__desc">{{ status }}</p>
@@ -407,6 +409,7 @@
             </div>
           </div>
         </div>
+        <hl-backup-panel />
         <h3 class="setting-heading">Weather</h3>
         <div class="setting-group">
           <div class="setting-row">
@@ -592,6 +595,15 @@
             <p class="setting-row__desc setting-group__empty">No profiles yet. Add one under Profiles.</p>
           }
         </div>
+      </div>
+    }
+    @case ('ai') {
+      <div class="section active">
+        <div class="section__title">AI &amp; email</div>
+        <div class="section__subtitle">
+          The computers on the home network that read photos for events, send email and plan meals. All optional.
+        </div>
+        <hl-ai-panel (changed)="onAiChanged()" />
       </div>
     }
     @case ('smarthome') {

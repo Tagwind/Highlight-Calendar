@@ -45,12 +45,9 @@ Python app in `VanillaJs/`. Needs Python 3.10 or newer.
 | `MDNS_NAME` | No | The name the app announces on the home network: `highlight-calendar` (the default) makes it `http://highlight-calendar.local:5000`. Empty turns announcing off. See "Opening the app by name" below. |
 | `FLASK_DEBUG` | No | `1` turns on the debugger. **Development only, never on the Pi**: it runs any code it's sent. |
 | `RECIPE_FETCH_ALLOW_PRIVATE` | No | `1` lets "Recipe from link" read pages on the home network too (e.g. a recipe server of your own). Off by default: only public web pages are fetched. |
-| `OLLAMA_URL` | For Scan event / Scan recipe | Where Ollama listens. Default `http://localhost:11434`. On the Pi: the PC's address, e.g. `http://192.168.1.20:11434`. |
-| `OLLAMA_VISION_MODEL` | No | Default `qwen3.5:9b`. Must be a model with vision. |
-| `HERMES_WEBHOOK_URL` | For reward emails | Hermes' email route (section 5, "Sending email through Hermes"), e.g. `http://localhost:8644/webhooks/highlight-email`. On the Pi: the PC's address. |
-| `HERMES_WEBHOOK_SECRET` | For reward emails | The secret that route was made with. |
-| `HERMES_MEAL_PLAN_URL` | For Plan with AI | Hermes' meal-plan route (section 5, "Plan with AI"), e.g. `http://localhost:8644/webhooks/highlight-meal-plan`. On the Pi: the PC's address. |
-| `HERMES_MEAL_PLAN_SECRET` | For Plan with AI | The secret that route was made with. |
+| `OLLAMA_URL`, `OLLAMA_VISION_MODEL`, `HERMES_WEBHOOK_URL`, `HERMES_WEBHOOK_SECRET`, `HERMES_MEAL_PLAN_URL`, `HERMES_MEAL_PLAN_SECRET` | No | The old way to set where Ollama and Hermes are. **Use Settings → AI & email instead** (sections 4 and 5): it can test the connection and needs no restart. These are still read for anything Settings leaves empty, so an older `.env` keeps working. |
+
+The database itself is backed up every night (section 11). `.env` isn't: copy it somewhere safe once, after `install.py` makes it. Without its `TOKEN_ENCRYPTION_KEY`, a restored database can't use its calendar sign-ins or the Hermes secrets.
 
 3. Run it:
    - Development: `python app.py` (port 5000, or `PORT`).
@@ -158,7 +155,7 @@ Steps:
 1. `docker compose up -d`.
 2. `docker exec ollama ollama pull qwen3.5:9b`. It's about 6.6GB, and it does vision and tools, so the photo feature and Hermes share it.
 3. **Check the GPU is used:** send any request, then `docker exec ollama ollama ps`. It should say `100% GPU` at an 8192 context.
-4. If Flask isn't on the same PC, set `OLLAMA_URL` in `.env` and allow port 11434 through the PC's firewall. **Never forward 11434 on the router**: Ollama has no password.
+4. **Tell the app:** Settings → AI & email → Ollama address, e.g. `http://192.168.1.20:11434` (the PC's address; `http://localhost:11434` is the default, for Flask on the same PC), then **Test Ollama**. It says whether Ollama answers and has the model. Allow port 11434 through the PC's firewall. **Never forward 11434 on the router**: Ollama has no password.
 
 What was measured on an RTX 3070 Ti (8GB) with `qwen3.5:9b`:
 
@@ -237,20 +234,21 @@ These happen outside the app, so they need instructions (or a setup script), not
    docker exec hermes hermes webhook subscribe highlight-email --deliver email --deliver-chat-id "{to}" --deliver-only --prompt "{message}" --secret <SECRET> --description "Highlight Calendar: emails the app sends"
    ```
    It is saved in `.hermes/webhook_subscriptions.json` and the running gateway picks it up within a few seconds, no restart. It should say "Mode: direct delivery (no agent, zero LLM cost)".
-4. **Tell the app** in `VanillaJs/.env`: `HERMES_WEBHOOK_URL=http://localhost:8644/webhooks/highlight-email` and `HERMES_WEBHOOK_SECRET=<SECRET>`. Restart Flask. On the Pi, use the PC's address instead of `localhost`.
+4. **Tell the app:** Settings → AI & email → Hermes address, e.g. `http://192.168.1.20:8644` (the PC's address; `http://localhost:8644` when Flask runs on the same PC), then **Test Hermes**. Paste `<SECRET>` into **Email secret** and **Save secret**. No restart. The app adds `/webhooks/highlight-email` itself, so the route must have exactly that name.
 
 These happen in the app (🧙 wizard candidates):
 
-5. **Who gets emails:** Settings → General → Reward emails. Until step 4 is done, the setting says email isn't set up (`GET /api/settings/rewards` → `email_ready: false`).
+5. **Who gets emails:** Settings → General → Reward emails. Until step 4 is done, the setting says email isn't set up, with a link to AI & email (`GET /api/settings/rewards` → `email_ready: false`).
 6. **Test:** "Send a test email" under the same setting. It should arrive within seconds.
 
-🧙 Wizard idea: an optional "Email" step that asks for the addresses and has the test button, skipped automatically when `email_ready` is false (with a link to these notes). Steps 1–4 could become wizard steps only if the app learned to store the URL and secret itself (in `app_settings`, not `.env`) and offered a "Test connection" button; the Hermes side would still need a one-time script.
+🧙 Wizard idea: step 4 and the addresses in step 5 can be wizard steps now (`PATCH /api/settings/ai`, `POST /api/settings/ai/test-hermes`, then "Send a test email"). Steps 1–3 are on Hermes' side and stay a one-time script.
 
 **Troubleshooting**
 
 | What you see | Why |
 |---|---|
-| Settings says email isn't set up | `HERMES_WEBHOOK_URL` or `HERMES_WEBHOOK_SECRET` is missing from `VanillaJs/.env`, or Flask wasn't restarted. |
+| Settings says email isn't set up | Hermes' address or the email secret is missing from Settings → AI & email (and from `.env`). |
+| "Test Hermes" can't reach it | The Hermes container is down, its port 8644 isn't published, or the PC's firewall blocks it. |
 | "Couldn't reach Hermes" | The Hermes container is down, the port isn't published, or the PC is off / at another address. |
 | "Hermes refused the request" | Wrong URL or secret. Hermes answers a bad signature with 404, the same as a missing route, so the two look alike. Its log says `Invalid signature for route highlight-email` for a bad secret. |
 | "Hermes couldn't send the email" | Gmail refused it (bad address, or Hermes' app password changed). The reason is in `docker logs hermes` (`[Email] Send failed`). |
@@ -292,14 +290,14 @@ Send to Hermes (meals screen)
    It should *not* say "direct delivery": this route runs the model. `--deliver log` puts the model's reply in Hermes' log only.
 2. **Let webhook runs use the calendar tools.** Email is limited with `platform_toolsets: email: [highlight-calendar]` in `config.yaml`; add `webhook: [highlight-calendar]` next to it, so a webhook run has the calendar's tools and nothing else.
 3. **Load the new MCP tools:** `docker compose restart hermes` (the MCP server is started by Hermes and only re-read on restart).
-4. **Tell the app** in `VanillaJs/.env`: `HERMES_MEAL_PLAN_URL=http://localhost:8644/webhooks/highlight-meal-plan` and `HERMES_MEAL_PLAN_SECRET=<SECRET>`. Restart Flask (it also adds the `suggested` column and `meal_plan_requests` table, migration v21).
+4. **Tell the app:** Settings → AI & email → paste `<SECRET>` into **Plan with AI secret** and **Save secret** (Hermes' address is shared with email). The app uses `/webhooks/highlight-meal-plan`, so the route must have exactly that name.
 5. **Test:** Meals → + → Plan with AI → Send to Hermes. "Hermes is planning…" shows above the grid; a cold model can take a minute or two.
 
 **Troubleshooting**
 
 | What you see | Why |
 |---|---|
-| "Plan with AI isn't set up" | `HERMES_MEAL_PLAN_URL` / `HERMES_MEAL_PLAN_SECRET` missing from `VanillaJs/.env`, or Flask wasn't restarted. |
+| "Plan with AI isn't set up" | Hermes' address or the Plan with AI secret is missing from Settings → AI & email (and from `.env`). |
 | "Couldn't reach Hermes" / "Hermes refused the request" | As for email: container down, port not published, or wrong URL/secret (`Invalid signature for route highlight-meal-plan` in its log). |
 | "Hermes didn't answer in time" | The model never called `suggest_meals`: see `docker logs hermes` for the run. Often the tools aren't available to webhook runs (step 2) or the MCP server wasn't restarted (step 3). |
 | Fewer suggestions than empty meals | Picks that broke a rule were skipped (e.g. not enough recipes to avoid repeats). Flask logs nothing for this; the model is told why. |
@@ -343,12 +341,15 @@ Settings → General:
 - Completed tasks behavior; "Up for grabs" and "Honey do" list names.
 - Sleep slideshow: the photo folder (section 6), the time per photo, and Auto sleep (Never, or after 5 minutes up to 4 hours untouched the calendar goes to the sleep screen by itself). Tapping the sleep screen wakes it back to the page it was on. Phones never auto-sleep.
 - Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Sent through Hermes (section 5, "Sending email through Hermes"); until that is set up the setting says so. A failed reward email shows in the notification center.
+- Backups: the backup folder, when the last one was made, and "Back up now" (section 11).
 
 Settings → Profiles: the people in the household (name, color, icon), which calendars are theirs, and family/multi-person profiles.
 
 Settings → Calendars: connect accounts (existing wizard), pick calendars, pull-only or two-way sync, auto-sync on/off.
 
 Settings → Daily Word: the word game, off on a new install (section 9).
+
+Settings → AI & email: where Ollama and Hermes are, Hermes' two route secrets, and a test button for each (sections 4 and 5). An empty box uses `.env` (or the default) and says so. The secrets are stored encrypted with `TOKEN_ENCRYPTION_KEY` and never shown again; **Remove** clears one saved here.
 
 ## 8. Phone (companion app)
 
@@ -408,7 +409,7 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 
 **What it is.** A Smart Home screen for controlling Home Assistant devices (a map of the house is planned). Off until turned on in **Settings › Smart Home**. While it's off, it's hidden from the side menu and `/smarthome` goes to Home.
 
-**Install (once, on each machine running the backend).** The backend talks to HA's websocket through `websocket-client`, and reads the vacuum's map picture with `pillow`. Both are in `requirements.txt`. On the Pi: `venv/bin/pip install websocket-client pillow`, or reinstall from `requirements.txt`. `home_assistant.py` and `house_map.py` are in `build.sh`'s file list.
+**Install.** The backend talks to HA's websocket through `websocket-client`, and reads the vacuum's map picture with `pillow`. Both are in `requirements.txt`, so `install.py` installs them.
 
 **Connecting: "Sign in with Home Assistant"**
 1. In **Settings › Smart Home**, turn it on, check the address (it suggests `http://homeassistant.local:8123`), and click **Sign in with Home Assistant**.
@@ -429,11 +430,41 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 
 ---
 
+## 11. Backups
+
+Every night at 3:00 (the server's time) the app copies its database into the backup folder as `calendar-YYYYMMDD-HHMMSS.db` and keeps the newest 14 (`blueprints/backups.py`). The copy is made with SQLite's backup API while the app runs, checked (`PRAGMA quick_check`), and only then given its name, so a half-written copy never looks like a backup. If the Pi was off at 3:00, it backs up 10 minutes after starting once the last backup is more than a day old.
+
+**Where:** Settings → General → Backups. Empty means `backups/` next to the database, on the same SD card. That protects against mistakes, not a dead card, so the setting warns until a folder on another device is chosen. The app never creates a chosen folder: when the share isn't mounted, the backup fails instead of filling the SD card.
+
+On the Pi, mount a NAS share (once):
+```
+sudo apt install cifs-utils
+sudo mkdir -p /mnt/backups
+# /etc/fstab, one line (a credentials file keeps the password out of fstab):
+//nas/backups  /mnt/backups  cifs  credentials=/home/pi/.nas-credentials,uid=pi,gid=pi,_netdev,nofail  0  0
+sudo mount -a
+```
+Then set the folder to `/mnt/backups` and click **Back up now**.
+
+**When it fails:** a "Backup failed" notification stays in the notification center until a backup works, and Settings shows why.
+
+**Restore:**
+1. Stop the app: `sudo systemctl stop highlight`.
+2. Keep the current one aside: `mv calendar.db calendar.db.broken`, and delete `calendar.db-wal` and `calendar.db-shm` if they're there.
+3. Copy a backup in: `cp /mnt/backups/calendar-20261220-030000.db calendar.db`.
+4. Start it: `sudo systemctl start highlight`. An older backup is brought up to date by the migrations on start.
+
+It needs the same `.env` (its `TOKEN_ENCRYPTION_KEY`) as when the backup was made; see section 1.
+
+Migrations also copy the database before they change it (`calendar.db.v<N>-<time>.bak` next to it, the newest 5 kept).
+
+---
+
 ## First-run wizard: ideas
 
 **What it can and can't do.** The wizard runs inside the app, so everything in sections 1–3 has to be done before it can appear. It can cover section 7 and the slideshow folder (section 6), connect calendars, and test the optional AI connection.
 
-**How to tell it's the first run.** Store a `setup_complete` setting in `app_settings`, set when the wizard finishes or is skipped. Don't guess from "no profiles yet", because someone could delete them all.
+**How to tell it's the first run.** The `setup_complete` setting: `GET /api/settings/setup` → `{"complete": false}` on a new install; the wizard sends `PUT /api/settings/setup` with `{"complete": true}` when it finishes or is skipped. Migration v22 set it for calendars that were already in use (any profiles, events, accounts, tasks or list items), so they don't get the wizard. Don't guess from "no profiles yet", because someone could delete them all.
 
 **A possible order:**
 1. Welcome, and name your calendar.
@@ -442,11 +473,12 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 4. Connect calendars: reuse `connect-calendar-wizard`, or skip.
 5. Assign calendars to people.
 6. Weather: city and units, or skip.
-7. Optional AI: Ollama address with a "Test connection" button, or skip.
-8. Optional email: who gets reward emails, with "Send a test email" (only when Hermes email is set up, section 5), or skip.
-9. Optional Daily Word: turn it on, pick who plays and each player's difficulty, or skip (section 9).
-10. Optional Smart Home: turn it on, enter the Home Assistant address and token, and "Test connection", or skip (section 10).
-11. Done: show the phone address and a QR code for the companion app.
+7. Optional AI: Ollama address and model with "Test Ollama" (the AI & email panel), or skip.
+8. Optional email: Hermes' address and the email secret with "Test Hermes", then who gets reward emails and "Send a test email" (section 5), or skip.
+9. Backups: suggest a folder on a NAS, and "Back up now" (section 11), or keep the default.
+10. Optional Daily Word: turn it on, pick who plays and each player's difficulty, or skip (section 9).
+11. Optional Smart Home: turn it on, enter the Home Assistant address and token, and "Test connection", or skip (section 10).
+12. Done: show the phone address and a QR code for the companion app.
 
 **Build notes**
 - The `Wizard` / `WizardStep` components in `complex/wizards/` already exist.

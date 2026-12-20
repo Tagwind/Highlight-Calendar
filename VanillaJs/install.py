@@ -41,15 +41,7 @@ ENV_TEMPLATE_OPTIONAL = """
 # PORT=5000
 # MDNS_NAME=highlight-calendar
 
-# AI that reads photos (section 4). On the Pi: the PC's address, e.g. http://192.168.1.20:11434
-# OLLAMA_URL=http://localhost:11434
-# OLLAMA_VISION_MODEL=qwen3.5:9b
-
-# Hermes: reward emails and Plan with AI (section 5). On the Pi: the PC's address instead of localhost
-# HERMES_WEBHOOK_URL=http://localhost:8644/webhooks/highlight-email
-# HERMES_WEBHOOK_SECRET=
-# HERMES_MEAL_PLAN_URL=http://localhost:8644/webhooks/highlight-meal-plan
-# HERMES_MEAL_PLAN_SECRET=
+# Ollama and Hermes (photo reading, email, Plan with AI) are set in the app: Settings > AI & email
 
 # Development only, never on the Pi
 # FLASK_DEBUG=1

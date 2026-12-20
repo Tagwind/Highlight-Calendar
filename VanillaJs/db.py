@@ -833,6 +833,19 @@ def _v21_meal_plans(db):
     )
 
 
+def _v22_setup_complete(db):
+    """app_settings.setup_complete = '1' once the first-run setup wizard is finished or skipped. A database already
+    in use when this arrives counts as set up, so the wizard only greets new installs: one with any profile, event,
+    calendar account, task or list item (a new database has none of these)."""
+    used = db.execute(
+        """SELECT EXISTS (SELECT 1 FROM profiles) OR EXISTS (SELECT 1 FROM events)
+               OR EXISTS (SELECT 1 FROM calendar_accounts) OR EXISTS (SELECT 1 FROM tasks)
+               OR EXISTS (SELECT 1 FROM list_items)"""
+    ).fetchone()[0]
+    if used:
+        db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('setup_complete', '1')")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -866,10 +879,16 @@ MIGRATIONS = (
     (_v19_word_game_per_profile, False),
     (_v20_word_game_difficulty, False),
     (_v21_meal_plans, False),
+    (_v22_setup_complete, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).
 MIN_SQLITE = (3, 31, 0)
+
+
+# Copies taken before migrations kept next to the database; older ones are deleted. The nightly backups
+# (blueprints/backups.py) are the real safety net; these cover an upgrade that goes wrong.
+KEEP_MIGRATION_BACKUPS = 5
 
 
 def _backup(db, version):
@@ -881,7 +900,23 @@ def _backup(db, version):
         db.backup(target)
     finally:
         target.close()
+    _prune_migration_backups()
     return path
+
+
+def _prune_migration_backups():
+    folder, name = os.path.split(DB_PATH)
+    prefix = name + ".v"
+    try:
+        found = [os.path.join(folder or ".", f) for f in os.listdir(folder or ".")
+                 if f.startswith(prefix) and f.endswith(".bak")]
+    except OSError:
+        return
+    for old in sorted(found, key=os.path.getmtime, reverse=True)[KEEP_MIGRATION_BACKUPS:]:
+        try:
+            os.remove(old)
+        except OSError:
+            logger.warning("Couldn't delete the old migration backup %s", old)
 
 
 def _foreign_key_problems(db):

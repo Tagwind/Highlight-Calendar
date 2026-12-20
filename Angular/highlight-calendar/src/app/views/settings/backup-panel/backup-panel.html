@@ -1,0 +1,64 @@
+<h3 class="setting-heading">Backups</h3>
+<p class="setting-heading__desc">
+  Every night at {{ runsAt() || '3:00 AM' }} the calendar copies everything it keeps into the backup folder, and keeps
+  the newest {{ status()?.keep ?? 14 }}.
+</p>
+<div class="setting-group">
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <label class="setting-row__label" for="backup-folder">Backup folder</label>
+      <div class="setting-row__desc">
+        A folder the calendar's server can write to, best on another device: on the Pi, where a NAS share is mounted
+        (/mnt/backups); on a Windows PC, a network path (\\nas\backups). Leave it empty to keep them next to the
+        calendar
+      </div>
+    </div>
+    <div class="name-input setting-row__control setting-row__control--wide">
+      <hl-text-input
+        inputId="backup-folder"
+        describedBy="backup-folder-status"
+        [placeholder]="status()?.default_folder ?? '/mnt/backups'"
+        [maxlength]="500"
+        [invalid]="!!folderError()"
+        [value]="folder()"
+        (valueChange)="onFolder($event)"
+      />
+      <div id="backup-folder-status">
+        @if (folderError(); as error) {
+          <p class="name-input__error">{{ error }}</p>
+        } @else if (status()?.on_this_machine) {
+          <p class="setting-row__desc warning">
+            The backups are on the same disk as the calendar, so they won't help if that disk fails. Choose a folder on
+            another device.
+          </p>
+        }
+      </div>
+    </div>
+  </div>
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <span class="setting-row__label">Last backup</span>
+      <div class="setting-row__desc" id="backup-last">
+        @if (status()?.last_error; as error) {
+          <span class="failed">The last try failed: {{ error }}</span
+          ><br />
+        }
+        {{ lastBackup() }}
+      </div>
+      @if (runError(); as error) {
+        <p class="name-input__error" role="alert">{{ error }}</p>
+      }
+    </div>
+    <div class="setting-row__control">
+      <button
+        type="button"
+        class="link-button"
+        aria-describedby="backup-last"
+        [disabled]="running() || !status()"
+        (click)="backUpNow()"
+      >
+        {{ running() ? 'Backing up…' : 'Back up now' }}
+      </button>
+    </div>
+  </div>
+</div>

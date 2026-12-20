@@ -1,0 +1,22 @@
+@use '../setting-rows';
+
+:host {
+  display: block;
+}
+
+p {
+  margin: 0;
+}
+
+.warning {
+  color: var(--warning, #b45309);
+}
+
+.failed {
+  color: var(--danger);
+}
+
+// The button sits level with the row's text rather than under a field
+.setting-row__control > .link-button {
+  margin-top: 0;
+}

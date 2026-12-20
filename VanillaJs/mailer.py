@@ -5,10 +5,9 @@ Hermes already has the household's email account. A webhook route on Hermes with
 is sent, without running the model: this app POSTs {"to": address, "message": text}, signed with the route's
 secret, and Hermes sends `message` to `to` from its own address. Setup: docs/SETUP_NOTES.md, section 5.
 
-Settings (.env):
-    HERMES_WEBHOOK_URL     the route, e.g. http://localhost:8644/webhooks/highlight-email (Flask on the same PC as
-                           Docker); on the Pi, the PC's address, e.g. http://192.168.1.20:8644/webhooks/highlight-email
-    HERMES_WEBHOOK_SECRET  the route's secret (hermes webhook subscribe --secret ...)
+Where: Hermes' address and the highlight-email route's secret, set in Settings > AI & email (or
+HERMES_WEBHOOK_URL / HERMES_WEBHOOK_SECRET in .env; ai_services.py). On the Pi, the PC's address, e.g.
+http://192.168.1.20:8644.
 
 Hermes picks the subject itself ("Re: Hermes Agent", or the subject of that person's last email to Hermes) and sends
 plain text, so the message starts with a line that says what it is. Who receives reward emails is chosen in the
@@ -19,12 +18,13 @@ import hashlib
 import hmac
 import json
 import logging
-import os
 import threading
 import time
 import uuid
 
 import requests
+
+import ai_services
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ class MailError(Exception):
 
 
 def _settings():
-    return os.environ.get("HERMES_WEBHOOK_URL", "").strip(), os.environ.get("HERMES_WEBHOOK_SECRET", "").strip()
+    return ai_services.hermes_email()
 
 
 def is_configured():
@@ -69,7 +69,7 @@ def send_email(to, text):
     """Has Hermes email `text` to each address in `to`, now. Raises MailError naming what went wrong."""
     url, secret = _settings()
     if not is_configured():
-        raise MailError("Email isn't set up: HERMES_WEBHOOK_URL and HERMES_WEBHOOK_SECRET in the app's .env")
+        raise MailError("Email isn't set up: add Hermes' address and the email secret in Settings > AI & email")
     for address in to:
         try:
             answer = signed_post(url, secret, {"to": address, "message": text})
@@ -77,7 +77,8 @@ def send_email(to, text):
             raise MailError(f"Couldn't reach Hermes at {url}. Is it running, with webhooks on?") from None
         if answer.status_code in (401, 403, 404):
             # Hermes answers a bad signature with 404 too, so it never says which routes exist
-            raise MailError("Hermes refused the request: check HERMES_WEBHOOK_URL and HERMES_WEBHOOK_SECRET")
+            raise MailError("Hermes refused the request: check its address and the email secret in Settings > "
+                            "AI & email")
         if answer.status_code >= 400:
             # 502 is Hermes' email account refusing to send; the detail is only in Hermes' log
             raise MailError(f"Hermes couldn't send the email to {address} ({answer.status_code}): see its log")

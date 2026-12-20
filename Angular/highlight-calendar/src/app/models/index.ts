@@ -11,3 +11,5 @@ export * from './meal';
 export * from './word-game';
 export * from './smart-home';
 export * from './timer';
+export * from './ai-settings';
+export * from './backup';

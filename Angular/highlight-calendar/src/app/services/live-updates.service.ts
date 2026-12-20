@@ -22,7 +22,9 @@ export type ChangeTopic =
   | 'slideshow'
   | 'weather'
   | 'word_game'
-  | 'smart_home';
+  | 'smart_home'
+  | 'ai_settings'
+  | 'backups';
 
 /**
  * How often screens still load their data again by themselves. Live updates normally bring changes within a

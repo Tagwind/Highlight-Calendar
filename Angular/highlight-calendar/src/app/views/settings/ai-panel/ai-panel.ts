@@ -1,0 +1,200 @@
+import { Component, inject, output, signal, WritableSignal } from '@angular/core';
+import { TextInput } from '../../../base-components';
+import { AiSettings, AiSettingsChanges, ConnectionTest, SettingSource } from '../../../models';
+import { AiSettingsService, LiveUpdatesService } from '../../../services';
+
+/** How long typing in an address box pauses before it is saved. */
+const SAVE_DELAY_MS = 800;
+
+type AddressKey = 'ollama_url' | 'ollama_model' | 'hermes_url';
+type SecretKey = 'hermes_email_secret' | 'hermes_meal_plan_secret';
+
+const SOURCE_KEYS: Record<AddressKey, keyof AiSettings> = {
+  ollama_url: 'ollama_url_source',
+  ollama_model: 'ollama_model_source',
+  hermes_url: 'hermes_url_source',
+};
+
+/**
+ * Settings › AI & email: where Ollama (reads photos for events) and Hermes (sends email, plans meals) are, and
+ * Hermes' route secrets. What is saved here wins over the server's .env file; an empty box uses .env again.
+ */
+@Component({
+  selector: 'hl-ai-panel',
+  imports: [TextInput],
+  templateUrl: './ai-panel.html',
+  styleUrl: './ai-panel.scss',
+})
+export class AiPanel {
+  private readonly ai = inject(AiSettingsService);
+
+  /** Something was saved, so whether email works may have changed. */
+  readonly changed = output<AiSettings>();
+
+  protected readonly settings = signal<AiSettings | null>(null);
+  protected readonly loadError = signal<string | null>(null);
+
+  /** The boxes hold only what is saved in Settings; a value from .env or the default shows as the placeholder. */
+  protected readonly boxes: Record<AddressKey, WritableSignal<string>> = {
+    ollama_url: signal(''),
+    ollama_model: signal(''),
+    hermes_url: signal(''),
+  };
+  protected readonly errors: Record<AddressKey | SecretKey, WritableSignal<string | null>> = {
+    ollama_url: signal(null),
+    ollama_model: signal(null),
+    hermes_url: signal(null),
+    hermes_email_secret: signal(null),
+    hermes_meal_plan_secret: signal(null),
+  };
+  private readonly timers = new Map<AddressKey, ReturnType<typeof setTimeout>>();
+
+  /** A secret is typed, then saved with its button; the box empties once it is. */
+  protected readonly secrets: Record<SecretKey, WritableSignal<string>> = {
+    hermes_email_secret: signal(''),
+    hermes_meal_plan_secret: signal(''),
+  };
+  protected readonly savingSecret = signal<SecretKey | null>(null);
+
+  protected readonly ollamaTest = signal<ConnectionTest | null>(null);
+  protected readonly hermesTest = signal<ConnectionTest | null>(null);
+  protected readonly testing = signal<'ollama' | 'hermes' | null>(null);
+
+  constructor() {
+    void this.load();
+    // Changed on another screen (this one's own saves aren't announced back to it)
+    inject(LiveUpdatesService).on(['ai_settings'], () => void this.load());
+  }
+
+  private async load() {
+    try {
+      this.show(await this.ai.get());
+      this.loadError.set(null);
+    } catch (err) {
+      this.loadError.set(err instanceof Error ? err.message : "Couldn't load the AI settings");
+    }
+  }
+
+  /** Shows what the server has, leaving any box that is still being typed in alone. */
+  private show(saved: AiSettings) {
+    this.settings.set(saved);
+    for (const key of Object.keys(this.boxes) as AddressKey[]) {
+      if (this.timers.has(key)) continue;
+      this.boxes[key].set(saved[SOURCE_KEYS[key]] === 'settings' ? (saved[key] as string) : '');
+    }
+  }
+
+  /** The value in use when a box is empty, and where it comes from, in words. */
+  protected fallback(key: AddressKey): string {
+    const saved = this.settings();
+    if (!saved || saved[SOURCE_KEYS[key]] === 'settings') return '';
+    const value = saved[key] as string;
+    if (!value) return 'Not set up';
+    return saved[SOURCE_KEYS[key]] === 'env'
+      ? `Using ${value} from the server's .env file`
+      : `Using the default, ${value}`;
+  }
+
+  protected placeholder(key: AddressKey, example: string): string {
+    const saved = this.settings();
+    return (saved && saved[SOURCE_KEYS[key]] !== 'settings' && (saved[key] as string)) || example;
+  }
+
+  protected onAddress(key: AddressKey, value: string) {
+    this.boxes[key].set(value);
+    if (key === 'hermes_url') this.hermesTest.set(null);
+    else this.ollamaTest.set(null);
+    clearTimeout(this.timers.get(key));
+    this.timers.set(
+      key,
+      setTimeout(() => void this.saveAddress(key), SAVE_DELAY_MS),
+    );
+  }
+
+  private async saveAddress(key: AddressKey): Promise<boolean> {
+    clearTimeout(this.timers.get(key));
+    const sent = this.boxes[key]();
+    try {
+      const saved = await this.save({ [key]: sent });
+      this.errors[key].set(null);
+      this.timers.delete(key);
+      // Show the address as the server keeps it (http:// added, a trailing slash gone), unless typing went on
+      if (this.boxes[key]() === sent) this.show(saved);
+      return true;
+    } catch (err) {
+      this.timers.delete(key);
+      this.errors[key].set(err instanceof Error ? err.message : 'Could not save');
+      return false;
+    }
+  }
+
+  /** Saves whatever is still waiting for typing to pause. */
+  private async flush(keys: AddressKey[]): Promise<boolean> {
+    const pending = keys.filter((key) => this.timers.has(key));
+    const results = await Promise.all(pending.map((key) => this.saveAddress(key)));
+    return results.every(Boolean);
+  }
+
+  protected async saveSecret(key: SecretKey) {
+    const secret = this.secrets[key]().trim();
+    if (!secret) return;
+    await this.storeSecret(key, secret);
+  }
+
+  /** Removes the secret saved here, so the one in .env (if any) is used again. */
+  protected async forgetSecret(key: SecretKey) {
+    await this.storeSecret(key, '');
+  }
+
+  private async storeSecret(key: SecretKey, secret: string) {
+    this.savingSecret.set(key);
+    try {
+      await this.save({ [key]: secret });
+      this.secrets[key].set('');
+      this.errors[key].set(null);
+    } catch (err) {
+      this.errors[key].set(err instanceof Error ? err.message : 'Could not save');
+    } finally {
+      this.savingSecret.set(null);
+    }
+  }
+
+  private async save(changes: AiSettingsChanges): Promise<AiSettings> {
+    const saved = await this.ai.save(changes);
+    this.settings.set(saved);
+    this.changed.emit(saved);
+    return saved;
+  }
+
+  protected async testOllama() {
+    this.testing.set('ollama');
+    this.ollamaTest.set(null);
+    try {
+      if (!(await this.flush(['ollama_url', 'ollama_model']))) return;
+      this.ollamaTest.set(await this.ai.testOllama());
+    } catch (err) {
+      this.ollamaTest.set({ ok: false, message: err instanceof Error ? err.message : "Couldn't test Ollama" });
+    } finally {
+      this.testing.set(null);
+    }
+  }
+
+  protected async testHermes() {
+    this.testing.set('hermes');
+    this.hermesTest.set(null);
+    try {
+      if (!(await this.flush(['hermes_url']))) return;
+      this.hermesTest.set(await this.ai.testHermes());
+    } catch (err) {
+      this.hermesTest.set({ ok: false, message: err instanceof Error ? err.message : "Couldn't test Hermes" });
+    } finally {
+      this.testing.set(null);
+    }
+  }
+
+  /** Whether a secret is set, and where. */
+  protected secretState(set: boolean, source: SettingSource): string {
+    if (!set) return 'Not set';
+    return source === 'settings' ? 'Saved' : "Set in the server's .env file";
+  }
+}

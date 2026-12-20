@@ -1,0 +1,203 @@
+@if (loadError(); as error) {
+  <p class="name-input__error load-error">{{ error }}</p>
+}
+
+<h3 class="setting-heading">Reading photos (Ollama)</h3>
+<p class="setting-heading__desc">
+  Ollama reads photos of flyers and invitations and suggests the events on them. It runs on a computer with a graphics
+  card on the home network.
+</p>
+<div class="setting-group">
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <label class="setting-row__label" for="ai-ollama-url">Ollama address</label>
+      <div class="setting-row__desc">The computer running Ollama and its port, usually 11434</div>
+    </div>
+    <div class="name-input setting-row__control setting-row__control--wide">
+      <hl-text-input
+        inputId="ai-ollama-url"
+        describedBy="ai-ollama-url-status"
+        type="url"
+        [placeholder]="placeholder('ollama_url', 'http://192.168.1.20:11434')"
+        [maxlength]="300"
+        [invalid]="!!errors.ollama_url()"
+        [value]="boxes.ollama_url()"
+        (valueChange)="onAddress('ollama_url', $event)"
+      />
+      <div id="ai-ollama-url-status">
+        @if (errors.ollama_url(); as error) {
+          <p class="name-input__error">{{ error }}</p>
+        } @else if (fallback('ollama_url'); as note) {
+          <p class="setting-row__desc">{{ note }}</p>
+        }
+      </div>
+    </div>
+  </div>
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <label class="setting-row__label" for="ai-ollama-model">Model</label>
+      <div class="setting-row__desc">A vision model Ollama has, such as qwen3.5:9b</div>
+    </div>
+    <div class="name-input setting-row__control setting-row__control--wide">
+      <hl-text-input
+        inputId="ai-ollama-model"
+        describedBy="ai-ollama-model-status"
+        [placeholder]="placeholder('ollama_model', 'qwen3.5:9b')"
+        [maxlength]="300"
+        [invalid]="!!errors.ollama_model()"
+        [value]="boxes.ollama_model()"
+        (valueChange)="onAddress('ollama_model', $event)"
+      />
+      <div id="ai-ollama-model-status">
+        @if (errors.ollama_model(); as error) {
+          <p class="name-input__error">{{ error }}</p>
+        } @else if (fallback('ollama_model'); as note) {
+          <p class="setting-row__desc">{{ note }}</p>
+        }
+      </div>
+      <button type="button" class="link-button" [disabled]="testing() !== null" (click)="testOllama()">
+        {{ testing() === 'ollama' ? 'Testing…' : 'Test Ollama' }}
+      </button>
+      @if (ollamaTest(); as test) {
+        <p class="test-result" [class.test-result--failed]="!test.ok" role="status">{{ test.message }}</p>
+      }
+    </div>
+  </div>
+</div>
+
+<h3 class="setting-heading">Email and meal plans (Hermes)</h3>
+<p class="setting-heading__desc">
+  Hermes sends the reward emails and plans meals (Plan with AI). Each has its own webhook route on Hermes, with a secret
+  that is typed here too (docs/SETUP_NOTES.md, section 5).
+</p>
+<div class="setting-group">
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <label class="setting-row__label" for="ai-hermes-url">Hermes address</label>
+      <div class="setting-row__desc">The computer running Hermes and its webhook port, usually 8644</div>
+    </div>
+    <div class="name-input setting-row__control setting-row__control--wide">
+      <hl-text-input
+        inputId="ai-hermes-url"
+        describedBy="ai-hermes-url-status"
+        type="url"
+        [placeholder]="placeholder('hermes_url', 'http://192.168.1.20:8644')"
+        [maxlength]="300"
+        [invalid]="!!errors.hermes_url()"
+        [value]="boxes.hermes_url()"
+        (valueChange)="onAddress('hermes_url', $event)"
+      />
+      <div id="ai-hermes-url-status">
+        @if (errors.hermes_url(); as error) {
+          <p class="name-input__error">{{ error }}</p>
+        } @else if (fallback('hermes_url'); as note) {
+          <p class="setting-row__desc">{{ note }}</p>
+        }
+      </div>
+      <button type="button" class="link-button" [disabled]="testing() !== null" (click)="testHermes()">
+        {{ testing() === 'hermes' ? 'Testing…' : 'Test Hermes' }}
+      </button>
+      @if (hermesTest(); as test) {
+        <p class="test-result" [class.test-result--failed]="!test.ok" role="status">{{ test.message }}</p>
+      }
+    </div>
+  </div>
+  @if (settings(); as s) {
+    <div class="setting-row">
+      <div class="setting-row__text">
+        <label class="setting-row__label" for="ai-email-secret">Email secret</label>
+        <div class="setting-row__desc">
+          The secret of the highlight-email route.
+          {{ s.email_ready ? 'Email is ready: try it with "Send a test email" under General › Rewards.' : '' }}
+        </div>
+      </div>
+      <div class="name-input setting-row__control setting-row__control--wide">
+        <hl-text-input
+          inputId="ai-email-secret"
+          describedBy="ai-email-secret-status"
+          type="password"
+          autocomplete="new-password"
+          [placeholder]="s.email_secret_set ? '••••••••' : 'Paste the secret'"
+          [maxlength]="300"
+          [invalid]="!!errors.hermes_email_secret()"
+          [(value)]="secrets.hermes_email_secret"
+        />
+        <div id="ai-email-secret-status">
+          @if (errors.hermes_email_secret(); as error) {
+            <p class="name-input__error">{{ error }}</p>
+          } @else {
+            <p class="setting-row__desc">{{ secretState(s.email_secret_set, s.email_secret_source) }}</p>
+          }
+        </div>
+        <div class="secret-actions">
+          @if (s.email_secret_source === 'settings') {
+            <button
+              type="button"
+              class="link-button link-button--quiet"
+              [disabled]="savingSecret() !== null"
+              (click)="forgetSecret('hermes_email_secret')"
+            >
+              Remove
+            </button>
+          }
+          <button
+            type="button"
+            class="link-button"
+            [disabled]="savingSecret() !== null || !secrets.hermes_email_secret().trim()"
+            (click)="saveSecret('hermes_email_secret')"
+          >
+            {{ savingSecret() === 'hermes_email_secret' ? 'Saving…' : 'Save secret' }}
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-row__text">
+        <label class="setting-row__label" for="ai-plan-secret">Plan with AI secret</label>
+        <div class="setting-row__desc">
+          The secret of the highlight-meal-plan route.
+          {{ s.meal_plan_ready ? 'Plan with AI is ready.' : '' }}
+        </div>
+      </div>
+      <div class="name-input setting-row__control setting-row__control--wide">
+        <hl-text-input
+          inputId="ai-plan-secret"
+          describedBy="ai-plan-secret-status"
+          type="password"
+          autocomplete="new-password"
+          [placeholder]="s.meal_plan_secret_set ? '••••••••' : 'Paste the secret'"
+          [maxlength]="300"
+          [invalid]="!!errors.hermes_meal_plan_secret()"
+          [(value)]="secrets.hermes_meal_plan_secret"
+        />
+        <div id="ai-plan-secret-status">
+          @if (errors.hermes_meal_plan_secret(); as error) {
+            <p class="name-input__error">{{ error }}</p>
+          } @else {
+            <p class="setting-row__desc">{{ secretState(s.meal_plan_secret_set, s.meal_plan_secret_source) }}</p>
+          }
+        </div>
+        <div class="secret-actions">
+          @if (s.meal_plan_secret_source === 'settings') {
+            <button
+              type="button"
+              class="link-button link-button--quiet"
+              [disabled]="savingSecret() !== null"
+              (click)="forgetSecret('hermes_meal_plan_secret')"
+            >
+              Remove
+            </button>
+          }
+          <button
+            type="button"
+            class="link-button"
+            [disabled]="savingSecret() !== null || !secrets.hermes_meal_plan_secret().trim()"
+            (click)="saveSecret('hermes_meal_plan_secret')"
+          >
+            {{ savingSecret() === 'hermes_meal_plan_secret' ? 'Saving…' : 'Save secret' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

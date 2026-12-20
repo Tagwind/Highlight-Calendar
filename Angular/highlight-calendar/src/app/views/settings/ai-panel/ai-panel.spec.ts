@@ -1,0 +1,140 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AiSettings } from '../../../models';
+import { AiPanel } from './ai-panel';
+
+describe('AiPanel', () => {
+  let fixture: ComponentFixture<AiPanel>;
+  let saved: AiSettings;
+  let calls: { method: string; url: string; body: unknown }[];
+  let changed: AiSettings[];
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+    await fixture.whenStable();
+  };
+  const input = (id: string) => el().querySelector<HTMLInputElement>(`#${id}`)!;
+  const type = (id: string, value: string) => {
+    input(id).value = value;
+    input(id).dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  };
+  const button = (text: string) =>
+    Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === text)!;
+  const status = (id: string) => el().querySelector(`#${id}-status`)!.textContent!.trim();
+
+  beforeEach(async () => {
+    // Set up the old way, in .env: Ollama and Hermes' address, the email secret but not the meal plan one
+    saved = {
+      ollama_url: 'http://pc:11434',
+      ollama_url_source: 'env',
+      ollama_model: 'qwen3.5:9b',
+      ollama_model_source: 'default',
+      hermes_url: 'http://pc:8644',
+      hermes_url_source: 'env',
+      email_secret_set: true,
+      email_secret_source: 'env',
+      meal_plan_secret_set: false,
+      meal_plan_secret_source: 'default',
+      email_ready: true,
+      meal_plan_ready: false,
+    };
+    calls = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(init.body as string) : null;
+      calls.push({ method, url, body });
+      if (url === '/api/settings/ai' && method === 'PATCH') {
+        if (body.ollama_url === 'nope nope') {
+          return Response.json(
+            { error: 'The Ollama address should be an address like http://192.168.1.20:11434' },
+            {
+              status: 400,
+            },
+          );
+        }
+        if ('ollama_url' in body)
+          saved = { ...saved, ollama_url: `http://${body.ollama_url}`, ollama_url_source: 'settings' };
+        if ('hermes_meal_plan_secret' in body) {
+          const set = !!body.hermes_meal_plan_secret;
+          saved = { ...saved, meal_plan_secret_set: set, meal_plan_secret_source: set ? 'settings' : 'default' };
+          saved.meal_plan_ready = set;
+        }
+      }
+      if (url === '/api/settings/ai/test-ollama') return Response.json({ ok: true, message: 'Ollama is there.' });
+      if (url === '/api/settings/ai/test-hermes')
+        return Response.json({ ok: false, message: "Couldn't reach Hermes." });
+      return Response.json(saved);
+    });
+    await TestBed.configureTestingModule({ imports: [AiPanel] }).compileComponents();
+    fixture = TestBed.createComponent(AiPanel);
+    changed = [];
+    fixture.componentInstance.changed.subscribe((s) => changed.push(s));
+    await settle();
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('leaves the boxes empty for values from .env or the default, and says where they come from', () => {
+    expect(input('ai-ollama-url').value).toBe('');
+    expect(input('ai-ollama-url').placeholder).toBe('http://pc:11434');
+    expect(status('ai-ollama-url')).toBe("Using http://pc:11434 from the server's .env file");
+    expect(status('ai-ollama-model')).toBe('Using the default, qwen3.5:9b');
+    expect(status('ai-email-secret')).toBe("Set in the server's .env file");
+    expect(status('ai-plan-secret')).toBe('Not set');
+    // A secret from .env can't be removed here
+    expect(button('Remove')).toBeUndefined();
+  });
+
+  it('saves a typed address before testing it, and shows what the test found', async () => {
+    type('ai-ollama-url', 'gpu-pc:11434');
+    button('Test Ollama').click();
+    await settle();
+    expect(calls.filter((c) => c.method !== 'GET').map((c) => [c.url, c.body])).toEqual([
+      ['/api/settings/ai', { ollama_url: 'gpu-pc:11434' }],
+      ['/api/settings/ai/test-ollama', { url: '', model: '' }],
+    ]);
+    // The box shows the address as the server keeps it
+    expect(input('ai-ollama-url').value).toBe('http://gpu-pc:11434');
+    expect(el().textContent).toContain('Ollama is there.');
+    expect(changed.length).toBe(1);
+  });
+
+  it("shows the server's reason under a box it won't take, and doesn't test", async () => {
+    type('ai-ollama-url', 'nope nope');
+    button('Test Ollama').click();
+    await settle();
+    expect(status('ai-ollama-url')).toContain('should be an address like');
+    expect(calls.some((c) => c.url.includes('test-ollama'))).toBe(false);
+  });
+
+  it('marks a failed test as one', async () => {
+    button('Test Hermes').click();
+    await settle();
+    const result = el().querySelector('.test-result')!;
+    expect(result.textContent).toContain("Couldn't reach Hermes.");
+    expect(result.classList).toContain('test-result--failed');
+  });
+
+  it('saves a secret with its button, empties the box, and can remove it again', async () => {
+    expect(button('Save secret')?.disabled).toBe(true);
+    type('ai-plan-secret', ' s3cret ');
+    const saveButtons = Array.from(el().querySelectorAll<HTMLButtonElement>('button')).filter(
+      (b) => b.textContent!.trim() === 'Save secret',
+    );
+    saveButtons[1].click();
+    await settle();
+    expect(calls.at(-1)!.body).toEqual({ hermes_meal_plan_secret: 's3cret' });
+    expect(input('ai-plan-secret').value).toBe('');
+    expect(status('ai-plan-secret')).toBe('Saved');
+    expect(changed.at(-1)!.meal_plan_ready).toBe(true);
+
+    button('Remove').click();
+    await settle();
+    expect(calls.at(-1)!.body).toEqual({ hermes_meal_plan_secret: '' });
+    expect(status('ai-plan-secret')).toBe('Not set');
+  });
+});

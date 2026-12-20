@@ -6,25 +6,25 @@ One call to one model: the image and the prompt go in, and Ollama's `format` (a 
 come back as JSON in the shape below. The answer is then checked field by field, since a model can still put a
 bad date in a well-formed string.
 
-Settings, from .env:
-    OLLAMA_URL           where Ollama listens. Default http://localhost:11434 (Ollama on this machine).
-                         On the Pi, point it at the PC running Ollama, e.g. http://192.168.1.20:11434
-    OLLAMA_VISION_MODEL  a model with vision. Default qwen3.5:9b
+Where Ollama is and which model to use: Settings > AI & email, or OLLAMA_URL / OLLAMA_VISION_MODEL in .env
+(ai_services.py). Default http://localhost:11434 (Ollama on this machine) and qwen3.5:9b, a model with vision. On the
+Pi, point it at the PC running Ollama, e.g. http://192.168.1.20:11434
 """
 
 import base64
 import json
 import logging
-import os
 import re
 from datetime import date
 
 import requests
 
+import ai_services
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
-DEFAULT_MODEL = "qwen3.5:9b"
+DEFAULT_OLLAMA_URL = ai_services.DEFAULT_OLLAMA_URL
+DEFAULT_MODEL = ai_services.DEFAULT_OLLAMA_MODEL
 # 8k fits the image, the prompt and the answer, and keeps a 9B model wholly on an 8GB card (a bigger context spills
 # onto the CPU and runs several times slower). Asking for it per request leaves Ollama's own default alone for
 # other users of the same server (Hermes needs a long one).
@@ -76,11 +76,11 @@ class AiError(Exception):
 
 
 def ollama_url():
-    return os.environ.get("OLLAMA_URL", DEFAULT_OLLAMA_URL).rstrip("/")
+    return ai_services.ollama_url()
 
 
 def vision_model():
-    return os.environ.get("OLLAMA_VISION_MODEL", DEFAULT_MODEL)
+    return ai_services.ollama_model()
 
 
 def _prompt(today):
