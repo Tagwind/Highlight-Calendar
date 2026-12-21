@@ -1,0 +1,83 @@
+# Highlight Calendar
+
+A family calendar for a screen on the wall. It shows everyone's events, tasks, rewards, meals and lists. Each person on a phone gets a companion app for the same things.
+
+It runs on a Raspberry Pi on your home network. There are no accounts and no cloud service: your data stays on the Pi.
+
+**What it does**
+- Calendar events, including from Google Calendar (optional)
+- Chores with stars and rewards for the kids
+- A weekly meal plan and a recipe box
+- Shared lists, such as groceries
+- Countdowns to birthdays and holidays
+- Weather
+- A photo slideshow when the screen sleeps
+- Optional extras: a daily word game, Home Assistant controls, and AI that reads photos of flyers into events
+
+## Install on a Raspberry Pi
+
+You need:
+- A Raspberry Pi (a Pi 4 or 5 is best) with **Raspberry Pi OS with desktop** (Bookworm or newer)
+- A screen attached to the Pi (a touchscreen works best)
+- The Pi on your home network
+
+On the Pi, open a terminal and run:
+
+```
+git clone https://github.com/Tagwind/Highlight-Calendar.git ~/highlight-calendar
+cd ~/highlight-calendar
+./install.sh
+```
+
+Run it as your normal user, not with `sudo`. It asks for your password when it needs it. The first install takes a few minutes. It asks two questions; press Enter to say yes to both:
+
+- **Start the calendar by itself whenever this computer starts?**
+- **Show the calendar full-screen on this computer's screen when it starts?**
+
+Then restart the Pi:
+
+```
+sudo reboot
+```
+
+## First start
+
+The screen shows a welcome page with a QR code. Scan it with a phone on the same Wi-Fi, and the setup wizard opens on the phone. It walks you through:
+
+1. The calendar's name, theme and time zone
+2. The people in your household
+3. Connecting calendars
+4. Weather
+5. AI and email (optional)
+6. Backups
+
+When you finish on the phone, the wall screen moves on to the calendar by itself. You can also tap **Set up on this screen**, or **Skip setup** to start with an empty calendar. Every setting can be changed later in Settings, and the wizard can be run again from there.
+
+**Keep a copy of `~/highlight-calendar/VanillaJs/.env`** somewhere safe, such as a USB stick or a password manager. It holds the key that protects your calendar sign-ins. A backup of the calendar can't be fully restored without it.
+
+## Open it on your phones
+
+The last step of the setup wizard shows a QR code. Scan it and add the page to your phone's home screen. The address is usually **http://highlight-calendar.local:5000**. Some older Android phones don't understand `.local` names; use the Pi's IP address shown under the QR code instead.
+
+The calendar has no passwords: anyone on your home network can open it. Never make it reachable from the internet.
+
+## Updating
+
+```
+cd ~/highlight-calendar
+git pull
+./install.sh
+```
+
+It installs anything new and restarts the calendar. Your data and settings are kept.
+
+## More
+
+- [docs/SETUP_NOTES.md](docs/SETUP_NOTES.md) covers everything in detail:
+  - Google Calendar
+  - The AI helpers (Ollama and Hermes)
+  - The photo slideshow
+  - Backups to a NAS and how to restore one
+  - Running it on a Windows PC
+  - Troubleshooting
+- To develop it, see sections 1 and 2 of the setup notes. The backend is Flask, in `VanillaJs/`. The frontend is Angular, in `Angular/highlight-calendar/`.

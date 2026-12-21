@@ -1,10 +1,18 @@
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
 import { isPhoneSized } from './device';
+import { SETUP_OPEN_KEY, SetupService } from './services/setup.service';
 import { SmartHomeService } from './services/smart-home.service';
 
-/** Where the app opens: the companion app on a phone, Home everywhere else. */
-const startPage = () => (isPhoneSized() ? 'companion' : 'home');
+/**
+ * Where the app opens: on a new install the setup wizard (the welcome screen on the wall display); after that the
+ * companion app on a phone, Home everywhere else. Whether setup is done is loaded before the first navigation
+ * (app.config.ts).
+ */
+const startPage = () => inject(SetupService).firstRunPage() ?? (isPhoneSized() ? 'companion' : 'home');
+
+/** Google's sign-in comes back to the start page with a fragment: to the setup wizard if it was open, else Settings. */
+const signInReturn = () => (sessionStorage.getItem(SETUP_OPEN_KEY) ? 'setup' : 'settings');
 
 /** Lets the Smart Home screen open only once it is turned on in Settings; until then its address leads Home. */
 async function smartHomeOn() {
@@ -17,9 +25,25 @@ export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    // Google OAuth returns to /#calendar-accounts, which should land on Settings
+    // Google OAuth returns to /#connect-wizard=..., which should land where the sign-in started
     redirectTo: ({ fragment }) =>
-      fragment === 'calendar-accounts' || fragment?.startsWith('connect-wizard=') ? 'settings' : startPage(),
+      fragment === 'calendar-accounts'
+        ? 'settings'
+        : fragment?.startsWith('connect-wizard=')
+          ? signInReturn()
+          : startPage(),
+  },
+  {
+    path: 'setup',
+    // The setup wizard, over the whole screen: on a new install, and from Settings
+    data: { fullScreen: true, bare: true },
+    loadComponent: () => import('./views/setup/setup').then((m) => m.Setup),
+  },
+  {
+    path: 'welcome',
+    // The wall display's first screen on a new install: a QR code to set up on a phone
+    data: { fullScreen: true, bare: true },
+    loadComponent: () => import('./views/welcome/welcome').then((m) => m.Welcome),
   },
   {
     path: 'companion',

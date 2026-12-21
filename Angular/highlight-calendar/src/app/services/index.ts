@@ -30,3 +30,4 @@ export * from './smart-home.service';
 export * from './timer.service';
 export * from './ai-settings.service';
 export * from './backup.service';
+export * from './setup.service';

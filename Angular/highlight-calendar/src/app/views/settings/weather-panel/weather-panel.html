@@ -1,0 +1,57 @@
+<h3 class="setting-heading">Weather</h3>
+<div class="setting-group">
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <div class="setting-row__label">Weather</div>
+      <div class="setting-row__desc">Show the current weather in the header; tap it for the 14-day forecast</div>
+    </div>
+    <div class="setting-row__control">
+      <hl-toggle
+        ariaLabel="Show weather"
+        [checked]="appSettings.weatherEnabled()"
+        (checkedChange)="appSettings.setWeatherEnabled($event)"
+      />
+    </div>
+  </div>
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <div class="setting-row__label">City</div>
+      <div class="setting-row__desc">Search by name, or add a state or country (Springfield, Illinois)</div>
+    </div>
+    <div class="setting-row__control setting-row__control--wide">
+      <hl-drop-down
+        searchable
+        remote
+        placeholder="Search for a city…"
+        searchPlaceholder="Type a city name…"
+        [disabled]="!appSettings.weatherEnabled()"
+        [options]="cityOptions()"
+        [value]="cityValue()"
+        [loading]="cityLoading()"
+        [emptyText]="cityEmptyText()"
+        [(query)]="cityQuery"
+        (valueChange)="onCity($event)"
+      />
+      @if (appSettings.weatherSaveError(); as error) {
+        <p class="time-zone__error">{{ error }}</p>
+      }
+    </div>
+  </div>
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <div class="setting-row__label">Units</div>
+      <div class="setting-row__desc">Choose how temperatures are shown</div>
+    </div>
+    <div class="setting-row__control">
+      <hl-drop-down
+        [disabled]="!appSettings.weatherEnabled()"
+        [options]="unitOptions"
+        [value]="appSettings.weatherUnits()"
+        (valueChange)="onUnits($event)"
+      />
+    </div>
+  </div>
+  <p class="setting-credit">
+    <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>
+  </p>
+</div>

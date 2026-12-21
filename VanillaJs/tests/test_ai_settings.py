@@ -133,9 +133,13 @@ server.shutdown()
 print("4 ok: the tests find Ollama and its model, and Hermes' listener, or say why not")
 
 # --- first-run setup ---------------------------------------------------------------------------------------------
-assert c.get("/api/settings/setup").get_json() == {"complete": False}  # a new database
+setup = c.get("/api/settings/setup").get_json()
+assert setup["complete"] is False  # a new database
+assert setup["on_server"] is True  # the test client is 127.0.0.1, like the wall display's browser
+assert all(a.startswith("http://") for a in setup["addresses"]), setup
+assert c.get("/api/settings/setup", environ_base={"REMOTE_ADDR": "203.0.113.9"}).get_json()["on_server"] is False
 assert c.put("/api/settings/setup", json={"complete": True}).get_json() == {"complete": True}
-assert c.get("/api/settings/setup").get_json() == {"complete": True}
+assert c.get("/api/settings/setup").get_json()["complete"] is True
 assert c.put("/api/settings/setup", json={"complete": "yes"}).status_code == 400
 # A database already in use when the flag arrived counts as set up; an empty one doesn't
 for has_profile, expected in ((True, "1"), (False, None)):

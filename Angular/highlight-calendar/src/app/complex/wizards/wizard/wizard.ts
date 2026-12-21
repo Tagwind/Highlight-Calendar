@@ -1,4 +1,4 @@
-import { Component, computed, contentChildren, effect, output, signal } from '@angular/core';
+import { booleanAttribute, Component, computed, contentChildren, effect, input, output, signal } from '@angular/core';
 import { Button } from '../../../base-components';
 import { WizardStep } from '../wizard-step/wizard-step';
 
@@ -7,9 +7,14 @@ import { WizardStep } from '../wizard-step/wizard-step';
   imports: [Button],
   templateUrl: './wizard.html',
   styleUrl: './wizard.scss',
+  host: { '[class.wide]': 'wide()' },
 })
 export class Wizard {
   steps = contentChildren(WizardStep);
+  /** The button that leaves the wizard without finishing it. */
+  cancelLabel = input('Cancel');
+  /** Room for a whole settings panel in a step, instead of a dialog's width. */
+  wide = input(false, { transform: booleanAttribute });
   index = signal(0);
 
   completed = output<void>();

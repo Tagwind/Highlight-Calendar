@@ -1,0 +1,74 @@
+<div class="setup">
+  <hl-wizard wide cancelLabel="Skip setup" (cancelled)="skip()" (completed)="finish()">
+    <hl-wizard-step stepId="basics" heading="Welcome to Highlight Calendar">
+      <p class="intro">
+        A few steps to get the calendar ready. Every step is optional: what you change is saved straight away,
+        <strong>Next</strong> moves on (or skips), and everything can be changed later in Settings.
+      </p>
+      <hl-basics-panel />
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="people" heading="Who lives here?">
+      <p class="intro">
+        Add a profile for each person. Their color marks their events, tasks and rewards, and a family profile covers
+        things for everyone.
+      </p>
+      <hl-profiles />
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="calendars" heading="Connect calendars">
+      <p class="intro">Bring in events from calendars you already use, and pick whose each one is.</p>
+      @if (!onWallDisplay()) {
+        <p class="note">
+          Google's sign-in only works on the wall display itself: connect Google there afterwards, in Settings ›
+          Calendars. Other calendars can be connected here.
+        </p>
+      }
+      <hl-calendar-accounts-panel />
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="weather" heading="Weather">
+      <p class="intro">The weather for your town, in the header, with a 14-day forecast.</p>
+      <hl-weather-panel />
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="ai" heading="AI and email (optional)">
+      <p class="intro">
+        Only if a computer on the home network runs Ollama (reads photos of flyers into events) or Hermes (sends reward
+        emails and plans meals). How to set those up: docs/SETUP_NOTES.md, sections 4 and 5. Skip this step without
+        them.
+      </p>
+      <hl-ai-panel />
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="backups" heading="Backups">
+      <p class="intro">
+        Everything the calendar keeps is copied every night. Pick a folder on another device, such as a NAS, so a failed
+        memory card doesn't take the backups with it.
+      </p>
+      <hl-backup-panel />
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="done" heading="All set" finalLabel="Start using the calendar">
+      <div class="done">
+        <div class="done__phone">
+          <hl-qr-code class="done__qr" [text]="setup.nameAddress()" label="QR code for the calendar's address" />
+          <div>
+            <p class="done__title">On your phones</p>
+            <p class="intro">
+              Scan this, or open <strong>{{ setup.nameAddress() }}</strong>, and add it to the home screen: the phone
+              gets its own app for tasks, lists, meals and the calendar.
+            </p>
+            @if (setup.ipAddress() !== setup.nameAddress()) {
+              <p class="note">If a phone can't open it, use {{ setup.ipAddress() }} instead.</p>
+            }
+          </div>
+        </div>
+        <p class="intro">
+          More in Settings when you want them: the Daily Word game, Smart Home, a photo slideshow for the sleep screen,
+          reward emails and a star PIN.
+        </p>
+      </div>
+    </hl-wizard-step>
+  </hl-wizard>
+</div>

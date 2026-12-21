@@ -17,3 +17,4 @@ export * from './text-input/text-input';
 export * from './tile/tile';
 export * from './toast/toast';
 export * from './toggle/toggle';
+export * from './qr-code/qr-code';

@@ -1,0 +1,240 @@
+"""The parts of install.py that set up the machine itself, on Linux (the Raspberry Pi):
+
+  - the service: a systemd unit (highlight.service) that starts the app when the Pi starts, and restarts it if it
+    stops. It runs as the user who ran the install, from this folder.
+  - the kiosk: the Pi's desktop opens the calendar full-screen in Chromium when it logs in (kiosk.sh), with screen
+    blanking off and the on-screen keyboard on for a touchscreen.
+
+Each asks first when install.py is run by a person (in a terminal). Run without one (deploy.sh), nothing new is set
+up: a service that is already there is updated and restarted, so the new code runs. Standard library only, like
+install.py.
+"""
+import getpass
+import os
+import shutil
+import subprocess
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SERVICE = "highlight"
+UNIT_PATH = f"/etc/systemd/system/{SERVICE}.service"
+# In the unit and in the autostart line, so a later install knows they are its own
+MARKER = "Highlight Calendar"
+KIOSK_SCRIPT = os.path.join(HERE, "kiosk.sh")
+HOME = os.path.expanduser("~")
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+def ask(question, default=True):
+    """Yes or no, from the person running the install. Enter takes the default."""
+    hint = "[Y/n]" if default else "[y/N]"
+    try:
+        answer = input(f"  [??] {question} {hint} ").strip().lower()
+    except EOFError:
+        return default
+    return default if not answer else answer.startswith("y")
+
+
+def sudo(args, interactive, text=None):
+    """Runs a command as root. In a terminal sudo may ask for the password; without one it must not wait for it."""
+    command = ["sudo"] + ([] if interactive else ["-n"]) + args
+    result = subprocess.run(command, input=text, text=True, stdout=subprocess.DEVNULL if text else None)
+    return result.returncode == 0
+
+
+def has_systemd():
+    return os.name != "nt" and shutil.which("systemctl") is not None and os.path.isdir("/run/systemd/system")
+
+
+# --- The service -------------------------------------------------------------------------------------------------
+
+def unit_text():
+    user = getpass.getuser()
+    return f"""# {MARKER}: made by install.py in {HERE}. Run install.py again to update it.
+[Unit]
+Description={MARKER}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={user}
+WorkingDirectory={HERE}
+ExecStart={HERE}/venv/bin/gunicorn -c gunicorn.conf.py app:app
+Restart=on-failure
+RestartSec=5
+# Ports below 1024 (PORT=80 in .env) are kept for root; this lets the app use one anyway
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def setup_service(interactive, wanted=None):
+    """Installs, updates or restarts the service. wanted: True/False from --service/--no-service, None to ask."""
+    if not has_systemd():
+        return
+    current = None
+    if os.path.isfile(UNIT_PATH):
+        with open(UNIT_PATH, encoding="utf-8") as f:
+            current = f.read()
+    desired = unit_text()
+
+    if wanted is False:
+        if current is not None:
+            say(f"  [--] The {SERVICE} service is left as it is (--no-service)")
+        return
+    if current is None:
+        if wanted is None and not (interactive and ask("Start the calendar by itself whenever this computer "
+                                                       "starts (a system service)?")):
+            say(f"  [--] No service. Start it by hand, or run install.py again to add it.")
+            return
+    elif current != desired:
+        ours = MARKER in current.splitlines()[0]
+        if not ours and wanted is None:
+            if not interactive or not ask(f"There's already a {SERVICE} service, made by hand. Replace it with "
+                                          f"this install's (it runs the app from {HERE})?"):
+                say(f"  [--] {UNIT_PATH} was made by hand, so it was left as it is (run install.py in a "
+                    "terminal to replace it)")
+                desired = current  # still restarted below, so the new code runs
+
+    if current != desired:
+        if not sudo(["tee", UNIT_PATH], interactive, text=desired):
+            say(f"  [!!] Couldn't write {UNIT_PATH} (sudo refused). Run install.py again in a terminal.")
+            return
+        sudo(["systemctl", "daemon-reload"], interactive)
+        sudo(["systemctl", "enable", SERVICE], interactive)
+        say(f"  [ok] The {SERVICE} service starts the calendar on boot ({UNIT_PATH})")
+    if sudo(["systemctl", "restart", SERVICE], interactive):
+        say(f"  [ok] Restarted the {SERVICE} service, so it runs this version")
+    else:
+        say(f"  [!!] Couldn't restart the service: run  sudo systemctl restart {SERVICE}")
+
+
+# --- The kiosk ---------------------------------------------------------------------------------------------------
+
+def desktop():
+    """Which desktop the Pi logs in to: 'labwc' (Raspberry Pi OS since late 2024), 'wayfire' (2023-24) or 'x11'
+    (older, or chosen in raspi-config); None for no desktop (Raspberry Pi OS Lite)."""
+    if os.path.isdir("/etc/xdg/labwc") or shutil.which("labwc"):
+        return "labwc"
+    if shutil.which("wayfire") and os.path.isfile(os.path.join(HOME, ".config", "wayfire.ini")):
+        return "wayfire"
+    if os.path.isdir("/etc/xdg/lxsession/LXDE-pi"):
+        return "x11"
+    return None
+
+
+def autostart_file(kind):
+    return {
+        "labwc": os.path.join(HOME, ".config", "labwc", "autostart"),
+        "wayfire": os.path.join(HOME, ".config", "wayfire.ini"),
+        "x11": os.path.join(HOME, ".config", "lxsession", "LXDE-pi", "autostart"),
+    }[kind]
+
+
+def kiosk_line(kind):
+    command = f'bash "{KIOSK_SCRIPT}"'
+    if kind == "labwc":
+        return f"{command} &  # {MARKER} kiosk"
+    if kind == "wayfire":
+        return f"highlight_kiosk = {command}"
+    # LXDE's autostart has no comments after a command; the variable marks the line as this app's instead
+    return f"@env HIGHLIGHT_KIOSK=1 {command}"
+
+
+def _is_kiosk_line(line):
+    """This app's line, wherever the folder is (the path itself may not say 'highlight')."""
+    lower = line.lower()
+    return "kiosk.sh" in line and ("highlight_kiosk" in lower or f"# {MARKER} kiosk".lower() in lower)
+
+
+def _read(path):
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return f.read().splitlines()
+
+
+def _write(path, lines):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def kiosk_installed():
+    kind = desktop()
+    lines = _read(autostart_file(kind)) if kind else None
+    return bool(lines and any(_is_kiosk_line(line) for line in lines))
+
+
+def add_kiosk(kind):
+    path = autostart_file(kind)
+    lines = _read(path)
+    if lines is None:
+        # A user's LXDE autostart replaces the system one, so it starts as a copy (the panel, the desktop).
+        # labwc on Raspberry Pi OS runs the user's file as well as the system one, so it can start empty
+        lines = (_read("/etc/xdg/lxsession/LXDE-pi/autostart") or []) if kind == "x11" else []
+    lines = [line for line in lines if not _is_kiosk_line(line)]
+    if kind == "wayfire":
+        if "[autostart]" not in [line.strip() for line in lines]:
+            lines += ["", "[autostart]"]
+        at = [line.strip() for line in lines].index("[autostart]")
+        lines.insert(at + 1, kiosk_line(kind))
+    else:
+        lines.append(kiosk_line(kind))
+    _write(path, lines)
+    return path
+
+
+def remove_kiosk():
+    kind = desktop()
+    if not kind:
+        return False
+    path = autostart_file(kind)
+    lines = _read(path)
+    if not lines or not any(_is_kiosk_line(line) for line in lines):
+        return False
+    _write(path, [line for line in lines if not _is_kiosk_line(line)])
+    return True
+
+
+def setup_kiosk(interactive, wanted=None):
+    """Adds the kiosk to the desktop's autostart. wanted: True/False from --kiosk/--no-kiosk, None to ask."""
+    if os.name == "nt" or wanted is False:
+        return
+    kind = desktop()
+    if not kind:
+        if wanted:
+            say("  [!!] No desktop found (Raspberry Pi OS Lite?), so there's nothing to show the calendar on. "
+                "Use Raspberry Pi OS with desktop.")
+        return
+    already = kiosk_installed()
+    if already:
+        add_kiosk(kind)  # brings the line up to date, e.g. after the folder moved
+        say("  [ok] The kiosk is set up: the calendar opens full-screen when the desktop starts")
+        return
+    if wanted is None and not (interactive and ask("Show the calendar full-screen on this computer's screen "
+                                                   "when it starts (kiosk)?")):
+        if interactive:
+            say("  [--] No kiosk. Run install.py --kiosk to add it later.")
+        return
+    if not (shutil.which("chromium") or shutil.which("chromium-browser")):
+        say("  [..] installing Chromium")
+        if not (sudo(["apt-get", "install", "-y", "chromium"], interactive)
+                or sudo(["apt-get", "install", "-y", "chromium-browser"], interactive)):
+            say("  [!!] Couldn't install Chromium: sudo apt install chromium, then run install.py --kiosk")
+            return
+    path = add_kiosk(kind)
+    say(f"  [ok] The calendar opens full-screen when the desktop starts ({path})")
+    if shutil.which("raspi-config"):
+        # 1 turns blanking off: the wall display stays on (its own Sleep screen dims it instead)
+        if sudo(["raspi-config", "nonint", "do_blanking", "1"], interactive):
+            say("  [ok] Screen blanking is off")
+        if kind == "labwc":
+            # S2: the on-screen keyboard shows when a touchscreen is connected (kiosk.sh lets Chromium use it)
+            if sudo(["raspi-config", "nonint", "do_squeekboard", "S2"], interactive):
+                say("  [ok] The on-screen keyboard shows on a touchscreen")
+    say("  [..] Restart the Pi to see it:  sudo reboot")

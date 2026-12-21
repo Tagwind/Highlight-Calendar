@@ -1,0 +1,13 @@
+<main class="welcome">
+  <h1 class="welcome__title">Welcome to Highlight Calendar</h1>
+  <p class="welcome__lead">Let's get it ready. Typing is easier on a phone: scan this with its camera.</p>
+  <hl-qr-code class="welcome__qr" [text]="setupUrl()" label="QR code that opens setup on a phone" />
+  <p class="welcome__address">
+    Or open <strong>{{ setupUrl() }}</strong> on a phone or computer on the same Wi-Fi.
+  </p>
+  <div class="welcome__actions">
+    <hl-button label="Set up on this screen" (click)="setUpHere()" />
+    <hl-button label="Skip setup" (click)="skip()" />
+  </div>
+  <p class="welcome__wait" role="status">This screen moves on by itself once setup is finished.</p>
+</main>

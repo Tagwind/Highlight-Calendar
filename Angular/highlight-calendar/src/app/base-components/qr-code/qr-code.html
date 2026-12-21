@@ -1,0 +1,9 @@
+<svg
+  role="img"
+  shape-rendering="crispEdges"
+  [attr.aria-label]="label()"
+  [attr.viewBox]="'0 0 ' + code().size + ' ' + code().size"
+>
+  <rect [attr.width]="code().size" [attr.height]="code().size" fill="#fff" />
+  <path fill="#000" [attr.d]="code().path" />
+</svg>

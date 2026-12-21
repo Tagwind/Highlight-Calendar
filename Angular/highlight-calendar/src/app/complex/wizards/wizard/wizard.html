@@ -5,7 +5,7 @@
   </div>
   <div class="hl-wizard__body"><ng-content /></div>
   <div class="hl-wizard__footer">
-    <hl-button label="Cancel" (click)="cancelled.emit()" />
+    <hl-button [label]="cancelLabel()" (click)="cancelled.emit()" />
     <div class="hl-wizard__footer-right">
       <hl-button label="Back" [disabled]="index() === 0" (click)="back()" />
       <hl-button [label]="nextLabel()" (click)="next()" />

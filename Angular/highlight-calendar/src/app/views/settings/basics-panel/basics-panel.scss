@@ -1,0 +1,127 @@
+@use '../setting-rows';
+
+:host {
+  display: block;
+}
+
+/* ── Theme picker ───────────────────────────────────────────────────── */
+.theme-options {
+  display: flex;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.theme-option__swatch {
+  width: 72px;
+  height: 50px;
+  border-radius: var(--radius-sm, 8px);
+  border: 2px solid var(--border-subtle, #e0e0e0);
+  overflow: hidden;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+}
+
+.theme-option:hover .theme-option__swatch {
+  border-color: var(--accent, #2a7cff);
+}
+
+.theme-option.selected .theme-option__swatch {
+  border-color: var(--accent, #2a7cff);
+  box-shadow: 0 0 0 3px var(--accent-ring, rgba(42, 124, 255, 0.2));
+}
+
+.theme-option__swatch-nav {
+  height: 100%;
+}
+.theme-option__swatch-main {
+  height: 100%;
+}
+
+.theme-option__name {
+  font-size: 0.75rem;
+  color: var(--text-secondary, #666);
+  font-weight: 500;
+}
+
+.theme-option.selected .theme-option__name {
+  color: var(--accent, #2a7cff);
+  font-weight: 600;
+}
+
+/* Swatch fills */
+.swatch--light .theme-option__swatch-nav {
+  background: #ebebeb;
+}
+.swatch--light .theme-option__swatch-main {
+  background: #ffffff;
+}
+
+.swatch--dark .theme-option__swatch-nav {
+  background: #1c1c1c;
+}
+.swatch--dark .theme-option__swatch-main {
+  background: #121212;
+}
+
+.swatch--indigo .theme-option__swatch-nav {
+  background: #c7d2fe;
+}
+.swatch--indigo .theme-option__swatch-main {
+  background: #eef2ff;
+}
+
+/* Accent dot */
+.theme-option__swatch::after {
+  content: '';
+  position: absolute;
+  bottom: 6px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.swatch--light::after {
+  background: #2a7cff;
+}
+.swatch--dark::after {
+  background: #5ea1ff;
+}
+.swatch--indigo::after {
+  background: #6366f1;
+}
+
+.theme-option {
+  position: relative;
+}
+
+.theme-option__input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.theme-option:has(.theme-option__input:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .theme-options {
+    justify-content: space-between;
+  }
+}

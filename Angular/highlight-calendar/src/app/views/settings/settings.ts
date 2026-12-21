@@ -1,12 +1,13 @@
-import { Component, computed, effect, inject, resource, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
-import { Theme, ThemeService } from '../../services/theme.service';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AiPanel } from './ai-panel/ai-panel';
+import { BasicsPanel } from './basics-panel/basics-panel';
 import { BackupPanel } from './backup-panel/backup-panel';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { MajorEventsPanel } from './major-events-panel/major-events-panel';
 import { Profiles } from './profiles/profiles';
+import { WeatherPanel } from './weather-panel/weather-panel';
 import {
   AvatarComponent,
   Button,
@@ -18,21 +19,16 @@ import {
   TextInput,
   Toggle,
 } from '../../base-components';
-import { deviceTimeZone, TIME_ZONE_SEARCH_NAMES, timeZoneList } from '../../utils/time-utils';
-import { locationKey, locationLabel, WeatherLocation } from '../../models/weather';
-import { WeatherService } from '../../services/weather.service';
 import { TASK_SEASONS } from '../../complex';
 import { Season } from '../../models';
 import {
   AppSettingsService,
-  CALENDAR_NAME_MAX,
   COMPLETED_TASKS_MODES,
   DEFAULT_UP_FOR_GRABS_NAME,
   UP_FOR_GRABS_NAME_MAX,
   DEFAULT_HONEY_DO_NAME,
   HONEY_DO_NAME_MAX,
   COUNTDOWN_CYCLE_SECONDS,
-  DEFAULT_CALENDAR_NAME,
   SLEEP_AFTER_MINUTES,
   ProfileService,
   RewardService,
@@ -67,19 +63,13 @@ const DAY_OPTIONS: DropDownOption[][] = MONTH_DAYS.map((days) =>
   Array.from({ length: days }, (_, i) => ({ value: pad(i + 1), label: String(i + 1) })),
 );
 
-const MIN_CITY_LETTERS = 2; // Open-Meteo returns nothing for shorter searches
-const CITY_SEARCH_DELAY_MS = 300;
-
-function toCityOption(city: WeatherLocation): DropDownOption {
-  return { value: locationKey(city), label: locationLabel(city) };
-}
-
 @Component({
   selector: 'hl-settings',
   imports: [
     AiPanel,
     AvatarComponent,
     BackupPanel,
+    BasicsPanel,
     Button,
     CalendarAccountsPanel,
     DatePicker,
@@ -87,38 +77,16 @@ function toCityOption(city: WeatherLocation): DropDownOption {
     MajorEventsPanel,
     PinDialog,
     Profiles,
+    RouterLink,
     TextInput,
     Toggle,
+    WeatherPanel,
   ],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })
 export class Settings {
-  protected themeService = inject(ThemeService);
   protected appSettings = inject(AppSettingsService);
-  protected readonly nameMax = CALENDAR_NAME_MAX;
-  protected readonly nameDefault = DEFAULT_CALENDAR_NAME;
-  private weather = inject(WeatherService);
-
-  // First option means "no zone chosen": follow whatever zone the device is set to
-  protected readonly zoneOptions: DropDownOption[] = [
-    { value: '', label: `This device (${deviceTimeZone()})` },
-    ...timeZoneList().map((zone) => ({
-      value: zone,
-      label: zone.replaceAll('_', ' '),
-      keywords: TIME_ZONE_SEARCH_NAMES[zone],
-    })),
-  ];
-  private zoneValues = new Set(this.zoneOptions.map((o) => o.value));
-  // A saved zone this browser doesn't list shows as the device option, matching what the clock does
-  protected zoneValue = computed(() => {
-    const saved = this.appSettings.timeZone();
-    return this.zoneValues.has(saved) ? saved : '';
-  });
-  protected readonly timeFormatOptions: DropDownOption[] = [
-    { value: '12', label: '12-hour (3:30 PM)' },
-    { value: '24', label: '24-hour (15:30)' },
-  ];
 
   protected readonly countdownCycleOptions: DropDownOption[] = [
     { value: '0', label: 'Next up only (no cycling)' },
@@ -302,12 +270,6 @@ export class Settings {
     { id: 'ai', label: 'AI & email', icon: '✨' },
   ];
 
-  protected themes: { value: Theme; label: string }[] = [
-    { value: 'light', label: 'Light' },
-    { value: 'dark', label: 'Dark' },
-    { value: 'indigo', label: 'Indigo' },
-  ];
-
   // Landing from the Google OAuth redirect opens the Calendars section
   protected section = signal<SectionId>(this.initialSection());
   // ... and so does a link to #calendar-accounts while Settings is already open (from the notification center)
@@ -316,72 +278,11 @@ export class Settings {
     if (f?.startsWith('smart-home')) this.section.set('smarthome');
   });
 
-  protected onZone(value: string | string[] | null) {
-    if (typeof value === 'string') this.appSettings.setTimeZone(value);
-  }
-
-  // City search: [(query)] is what's typed in the drop-down; the lookup waits for a pause in typing
-  protected cityQuery = signal('');
-  private debouncedQuery = signal('');
-  private lastResults = signal<WeatherLocation[]>([]);
-  private cityResults = resource({
-    params: () => (this.debouncedQuery().length >= MIN_CITY_LETTERS ? this.debouncedQuery() : undefined),
-    loader: ({ params, abortSignal }) => this.weather.searchCities(params, abortSignal),
-  });
-
-  protected readonly unitOptions: DropDownOption[] = [
-    { value: 'imperial', label: 'Imperial (°F)' },
-    { value: 'metric', label: 'Metric (°C)' },
-  ];
-
-  protected cityValue = computed(() => {
-    const saved = this.appSettings.weatherLocation();
-    return saved ? locationKey(saved) : null;
-  });
-
-  protected cityOptions = computed<DropDownOption[]>(() => {
-    const typed = this.cityQuery().trim();
-    if (typed.length >= MIN_CITY_LETTERS) return this.lastResults().map(toCityOption);
-    // Nothing typed yet: the list holds the current city so it shows as selected
-    const saved = this.appSettings.weatherLocation();
-    return saved && !typed ? [toCityOption(saved)] : [];
-  });
-
-  protected cityLoading = computed(() => {
-    const typed = this.cityQuery().trim();
-    return typed.length >= MIN_CITY_LETTERS && (typed !== this.debouncedQuery() || this.cityResults.isLoading());
-  });
-
-  protected cityEmptyText = computed(() => {
-    if (this.cityQuery().trim().length < MIN_CITY_LETTERS) return 'Type at least 2 letters';
-    return this.cityResults.error() ? 'Couldn’t reach the city search' : 'No cities found';
-  });
-
   constructor() {
     void this.loadRewardSettings();
     // Whether email can be sent depends on Settings › AI & email, which another screen may have changed
     inject(LiveUpdatesService).on(['ai_settings'], () => void this.loadRewardSettings());
     void this.loadSlideshowSettings();
-    effect((onCleanup) => {
-      const typed = this.cityQuery().trim();
-      const timer = setTimeout(() => this.debouncedQuery.set(typed), typed ? CITY_SEARCH_DELAY_MS : 0);
-      onCleanup(() => clearTimeout(timer));
-    });
-    // Keep the previous results on screen while the next lookup runs
-    effect(() => {
-      if (this.debouncedQuery().length < MIN_CITY_LETTERS) this.lastResults.set([]);
-      else if (this.cityResults.hasValue()) this.lastResults.set(this.cityResults.value());
-    });
-  }
-
-  protected onCity(value: string | string[] | null) {
-    if (typeof value !== 'string') return;
-    const city = this.lastResults().find((c) => locationKey(c) === value);
-    if (city) this.appSettings.setWeatherLocation(city);
-  }
-
-  protected onUnits(value: string | string[] | null) {
-    if (value === 'imperial' || value === 'metric') this.appSettings.setWeatherUnits(value);
   }
 
   protected onCountdownCycle(value: string | string[] | null) {
@@ -574,10 +475,6 @@ export class Settings {
     } catch (err) {
       this.slideshowError.set(err instanceof Error ? err.message : 'Could not save');
     }
-  }
-
-  protected onTimeFormat(value: string | string[] | null) {
-    if (value === '12' || value === '24') this.appSettings.setTimeFormat(value);
   }
 
   // ── Daily Word ───────────────────────────────────────────────

@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -52,12 +53,38 @@ def set_auto_sync():
 
 @settings_bp.route("/api/settings/setup")
 def get_setup():
+    """Whether setup is done, whether this browser is on the calendar's own machine (the wall display, which shows
+    a QR code to do setup on a phone), and the addresses a phone can open the app at: the .local name and the IP."""
     db = get_db()
     try:
         row = db.execute("SELECT value FROM app_settings WHERE key='setup_complete'").fetchone()
     finally:
         db.close()
-    return jsonify({"complete": bool(row and row["value"] == "1")})
+    return jsonify({
+        "complete": bool(row and row["value"] == "1"),
+        "on_server": _on_server(),
+        "addresses": _phone_addresses(),
+    })
+
+
+def _on_server():
+    import mdns
+    return (request.remote_addr or "") in mdns.own_addresses()
+
+
+def _phone_addresses():
+    """The app's addresses for other devices on the home network, the name first (it survives an IP change)."""
+    import mdns
+    port = (os.environ.get("PORT") or "5000").strip()
+    suffix = "" if port == "80" else f":{port}"
+    addresses = []
+    host = mdns.announced_host()
+    if host:
+        addresses.append(f"http://{host}{suffix}")
+    ip = mdns._lan_ip()
+    if ip:
+        addresses.append(f"http://{ip}{suffix}")
+    return addresses
 
 
 @settings_bp.route("/api/settings/setup", methods=["PUT"])

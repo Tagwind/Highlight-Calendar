@@ -13,3 +13,4 @@ export * from './smart-home';
 export * from './timer';
 export * from './ai-settings';
 export * from './backup';
+export * from './setup';

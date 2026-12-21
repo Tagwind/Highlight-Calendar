@@ -8,10 +8,10 @@
 # address for Ollama and Hermes) and must not get the PC's.
 #
 # Then on the Pi: frontend/ is replaced whole (old bundles don't pile up), `python3 install.py` installs any new
-# packages (and on a first deploy makes venv/ and .env with new keys), and the highlight service is restarted.
+# packages (and on a first deploy makes venv/ and .env with new keys), and restarts the highlight service.
 #
 # Where to: set these in deploy.conf next to this script (not in git), or in the environment. Defaults:
-#   DEPLOY_HOST=highlight   DEPLOY_USER=pi   DEPLOY_PATH=/home/pi/highlight   DEPLOY_SERVICE=highlight
+#   DEPLOY_HOST=highlight   DEPLOY_USER=pi   DEPLOY_PATH=/home/pi/highlight
 # Build the app first when the Angular code changed: `npm run deploy` in Angular/highlight-calendar.
 set -euo pipefail
 
@@ -20,7 +20,6 @@ cd "$(dirname "$0")"
 HOST="${DEPLOY_HOST:-highlight}"
 USER_NAME="${DEPLOY_USER:-pi}"
 REMOTE_PATH="${DEPLOY_PATH:-/home/pi/highlight}"
-SERVICE="${DEPLOY_SERVICE:-highlight}"
 TARGET="$USER_NAME@$HOST"
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
@@ -70,13 +69,7 @@ file_list | tar --null -T - -czf - | ssh "$TARGET" "set -e
   rm -rf .deploy-incoming"
 
 echo "Installing on the Pi ..."
+# Without a terminal install.py asks nothing: it restarts the highlight service if there is one, and sets up
+# nothing new. A first deploy: run  python3 install.py  on the Pi once, in a terminal, to add the service and kiosk
 ssh "$TARGET" "cd $Q_PATH && python3 install.py"
-
-Q_SERVICE=$(printf '%q' "$SERVICE")
-ssh "$TARGET" "if systemctl cat $Q_SERVICE.service >/dev/null 2>&1; then
-    sudo -n systemctl restart $Q_SERVICE && echo 'Restarted the $SERVICE service.' \
-      || echo 'Could not restart $SERVICE (sudo wants a password): run  sudo systemctl restart $SERVICE  on the Pi.'
-  else
-    echo 'No $SERVICE service on the Pi yet, so nothing was restarted. Start the app there by hand, or set up the service (docs/SETUP_NOTES.md, section 1).'
-  fi"
 echo "Deployed to $HOST."

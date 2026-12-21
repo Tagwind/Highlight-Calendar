@@ -1,0 +1,45 @@
+#!/bin/bash
+# The wall display: shows the calendar full-screen in Chromium. The Pi's desktop runs this when it logs in
+# (install.py put a line in its autostart; install.py --remove-kiosk takes it out). docs/SETUP_NOTES.md, section 1.
+#
+# It waits for the app to answer first (the service may still be starting), and opens Chromium again if it closes
+# or crashes. To get to the desktop for maintenance: ssh in and run  pkill -f kiosk.sh; pkill chromium
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PORT=$(grep -E '^[[:space:]]*PORT=' "$HERE/.env" 2>/dev/null | tail -n 1 | cut -d= -f2 | tr -d ' "\r')
+URL="http://localhost:${PORT:-5000}/"
+
+# Up to 3 minutes for the app to start
+for _ in $(seq 1 90); do
+  python3 -c "import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=2)" \
+    "${URL}api/settings/setup" 2>/dev/null && break
+  sleep 2
+done
+
+BROWSER=$(command -v chromium || command -v chromium-browser)
+if [ -z "$BROWSER" ]; then
+  echo "kiosk.sh: Chromium isn't installed (sudo apt install chromium)" >&2
+  exit 1
+fi
+
+while true; do
+  # A power cut looks like a crash to Chromium, which then offers to restore the last session: say it closed cleanly
+  PREFS="$HOME/.config/chromium/Default/Preferences"
+  if [ -f "$PREFS" ]; then
+    sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$PREFS"
+  fi
+  # --enable-wayland-ime and --wayland-text-input-version=3 let the on-screen keyboard type into the page
+  "$BROWSER" \
+    --kiosk \
+    --noerrdialogs \
+    --disable-infobars \
+    --no-first-run \
+    --disable-session-crashed-bubble \
+    --disable-features=Translate \
+    --password-store=basic \
+    --check-for-update-interval=31536000 \
+    --enable-wayland-ime \
+    --wayland-text-input-version=3 \
+    "$URL"
+  sleep 3
+done

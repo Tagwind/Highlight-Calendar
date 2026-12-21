@@ -50,3 +50,7 @@
   display: flex;
   gap: 8px;
 }
+
+:host(.wide) .hl-wizard {
+  max-width: 820px;
+}

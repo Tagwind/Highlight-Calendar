@@ -23,13 +23,40 @@ Keep this file up to date when a feature adds a setup step. Steps marked 🧙 co
 
 ---
 
+## Quick start: a Raspberry Pi as the wall display
+
+Needs a Raspberry Pi with **Raspberry Pi OS with desktop** (Bookworm or newer, 64-bit), its screen attached, and the home network. The same Pi runs the app and shows it.
+
+1. On the Pi, in a terminal:
+   ```
+   git clone <this repository> ~/highlight-calendar
+   cd ~/highlight-calendar
+   ./install.sh
+   ```
+   Run it as your normal user, not with `sudo`: it asks for the password itself when it needs it. It installs the Python packages (a few minutes the first time), makes `.env` with new keys, and asks two questions (Enter means yes):
+   - **Start the calendar by itself whenever this computer starts?** Adds the `highlight` systemd service (`/etc/systemd/system/highlight.service`), runs it, and restarts it if it stops.
+   - **Show the calendar full-screen on this computer's screen when it starts?** Adds `kiosk.sh` to the desktop's autostart (labwc on current Raspberry Pi OS; Wayfire and X11 also work), turns screen blanking off, and turns on the on-screen keyboard for a touchscreen. Installs Chromium if it's missing.
+2. `sudo reboot`. The Pi starts the app, then opens it full-screen.
+3. A new calendar opens on a **welcome screen with a QR code**. Scan it with a phone on the same Wi-Fi: the setup wizard opens on the phone, where typing is easier. When it's finished there, the wall display moves on to Home by itself. "Set up on this screen" runs the wizard on the Pi instead (with the on-screen keyboard), and "Skip setup" starts with an empty calendar.
+4. Copy `~/highlight-calendar/VanillaJs/.env` somewhere safe (section 1).
+
+**Updating:** `cd ~/highlight-calendar && git pull && ./install.sh`. It installs new packages and restarts the service, asking nothing it has asked before.
+
+**Getting to the desktop** (the kiosk reopens Chromium if it closes): from another computer, `ssh` in and run `pkill -f kiosk.sh; pkill chromium`. It comes back at the next restart. To turn it off for good: `./install.sh --remove-kiosk`.
+
+**Options:** `./install.sh --service --kiosk` answers yes without asking, `--no-service` / `--no-kiosk` no. Without a terminal (as `deploy.sh` runs it) nothing new is set up, but an existing service is restarted so an update runs.
+
+**Already have a calendar on this Pi?** The service runs the app from the folder `install.sh` is in, with its own `.env` and `calendar.db`. To keep the old data, stop the old app and copy its `calendar.db` and `.env` into `VanillaJs/` before the first `./install.sh` (it then keeps the keys and doesn't show the setup wizard). A hand-made `highlight.service` is replaced only after asking.
+
+---
+
 ## 1. Backend (Flask)
 
 Python app in `VanillaJs/`. Needs Python 3.10 or newer.
 
-1. **Run `python install.py`** in `VanillaJs/` (`python3` on the Pi). It makes the virtual environment (`venv/`) and installs `requirements.txt`, then makes `.env` with a new `FLASK_SECRET_KEY` and `TOKEN_ENCRYPTION_KEY`, with the optional settings listed and commented out. Run it again after every update: it installs new packages and never changes a key that's already set. `deploy.sh` runs it on the Pi by itself.
+1. **Run `python install.py`** in `VanillaJs/` (on the Pi `./install.sh` in the top folder runs it; see the quick start). It makes the virtual environment (`venv/`) and installs `requirements.txt`, then makes `.env` with a new `FLASK_SECRET_KEY` and `TOKEN_ENCRYPTION_KEY`, with the optional settings listed and commented out. On Linux it then offers the service and the kiosk (`system_setup.py`). Run it again after every update: it installs new packages, restarts the service, and never changes a key that's already set. `deploy.sh` runs it on the Pi by itself.
    - It refuses to make a new `TOKEN_ENCRYPTION_KEY` when the database already holds sign-ins encrypted with the old one: restore `.env` from the backup instead.
-   - On the Pi, if making `venv/` fails: `sudo apt install python3-venv`.
+   - On Debian or Ubuntu without `python3-venv` it offers to install it. Raspberry Pi OS already has it.
    - Without it, the app stops at startup with a message saying what's missing (`startup_check.py`), not a traceback.
 2. `VanillaJs/.env` (never commit it; **back it up**). Settings it reads:
 
@@ -51,7 +78,7 @@ The database itself is backed up every night (section 11). `.env` isn't: copy it
 
 3. Run it:
    - Development: `python app.py` (port 5000, or `PORT`).
-   - Pi: `gunicorn -c gunicorn.conf.py app:app`, as a systemd service (`highlight.service`) so it starts on boot. One worker on purpose (see `gunicorn.conf.py`).
+   - Pi: `gunicorn -c gunicorn.conf.py app:app`, as the `highlight` systemd service that `install.py` adds, so it starts on boot. One worker on purpose (see `gunicorn.conf.py`). Its log: `journalctl -u highlight -f`.
 
 **Opening the app by name**
 
@@ -80,9 +107,9 @@ A change made on one screen shows on the others within a second: a task ticked o
 
 **Deploying to the Pi: `./deploy.sh`** (from Git Bash in `VanillaJs/`; `--dry-run` lists what would go)
 - Sends every file in `VanillaJs/` that git knows about, committed or not, plus new files that aren't ignored, over SSH as one archive. `.env`, the database, `venv/` and backups are never sent: the Pi keeps its own `.env`, since its addresses differ from the PC's (`OAUTH_REDIRECT_BASE`, and the PC's address for Ollama and Hermes).
-- On the Pi: replaces `frontend/` whole, so old bundles don't pile up; runs `python3 install.py`; restarts the `highlight` service (`sudo -n`, so it says so instead of hanging if sudo wants a password).
-- A **first deploy to a new Pi** works the same way: `install.py` makes `venv/` and a `.env` with new keys there. Then add the optional settings to the Pi's `.env`.
-- Where it goes: `DEPLOY_HOST` (default `highlight`), `DEPLOY_USER` (`pi`), `DEPLOY_PATH` (`/home/pi/highlight`), `DEPLOY_SERVICE` (`highlight`), set in `VanillaJs/deploy.conf` (not in git) or the environment.
+- On the Pi: replaces `frontend/` whole, so old bundles don't pile up; runs `python3 install.py`, which restarts the `highlight` service (`sudo -n`, so it says so instead of hanging if sudo wants a password).
+- A **first deploy to a new Pi** works the same way: `install.py` makes `venv/` and a `.env` with new keys there. Run `python3 install.py` once on the Pi in a terminal afterwards to add the service and the kiosk (deploy.sh's run can't ask). Cloning the repository on the Pi (the quick start) is the simpler way for a new Pi; `deploy.sh` is for sending changes from the PC that aren't committed yet.
+- Where it goes: `DEPLOY_HOST` (default `highlight`), `DEPLOY_USER` (`pi`), `DEPLOY_PATH` (`/home/pi/highlight`), set in `VanillaJs/deploy.conf` (not in git) or the environment. For a Pi set up from a clone, `DEPLOY_PATH` is its `VanillaJs/` folder, e.g. `/home/pi/highlight-calendar/VanillaJs`.
 - It warns when the Angular code changed after the last build. Build first with `npm run deploy` (section 2).
 - It replaces the old `build.sh`, which wasn't in git, copied the PC's `.env` over the Pi's, and didn't send `frontend/`.
 
@@ -460,27 +487,17 @@ Migrations also copy the database before they change it (`calendar.db.v<N>-<time
 
 ---
 
-## First-run wizard: ideas
+## First-run setup wizard
 
-**What it can and can't do.** The wizard runs inside the app, so everything in sections 1–3 has to be done before it can appear. It can cover section 7 and the slideshow folder (section 6), connect calendars, and test the optional AI connection.
+**How it appears.** Until setup is finished or skipped, the app's start page is the wizard instead of Home (`SetupService`, `app.routes.ts`):
+- On the wall display (a browser on the calendar's own machine, `on_server`): the welcome screen (`/welcome`) with a QR code of `http://<IP>:5000/setup`. The IP, not the `.local` name, because some phones don't understand `.local`. It waits, and goes to Home when setup is finished on the phone (live updates announce the `settings` change). "Set up on this screen" opens the wizard there.
+- Anywhere else (a phone, a laptop): the wizard (`/setup`).
+- Settings → General → Setup → "Run setup again" opens it any time.
+
+**The steps** (`views/setup/`), each one a Settings panel, so a change is saved at once and Next doubles as Skip: the calendar's name, theme, time zone and time format → people (profiles) → connect calendars → weather → AI and email → backups → done (a QR code of the `.local` address for the phones' companion app, and what else is in Settings). "Skip setup" (after asking) and the last step both save `setup_complete`.
+
+**Google from a phone.** Google only allows signing in through `http://localhost` (section 3), so Google is connected on the wall display: the Calendars step says so on a phone. On the wall display it works inside the wizard: the sign-in comes back to `/#connect-wizard=...`, and while the wizard is open (`hl-setup-open` in sessionStorage) that leads back to its Calendars step instead of Settings.
+
+**Not in the wizard:** everything before the app runs (sections 1–3, the quick start), and the Google Cloud client (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `.env`). Reward emails, the Daily Word, Smart Home and the slideshow folder are left to Settings; the last step lists them.
 
 **How to tell it's the first run.** The `setup_complete` setting: `GET /api/settings/setup` → `{"complete": false}` on a new install; the wizard sends `PUT /api/settings/setup` with `{"complete": true}` when it finishes or is skipped. Migration v22 set it for calendars that were already in use (any profiles, events, accounts, tasks or list items), so they don't get the wizard. Don't guess from "no profiles yet", because someone could delete them all.
-
-**A possible order:**
-1. Welcome, and name your calendar.
-2. Time zone (suggest the device's), time format, theme.
-3. Add the people (profiles).
-4. Connect calendars: reuse `connect-calendar-wizard`, or skip.
-5. Assign calendars to people.
-6. Weather: city and units, or skip.
-7. Optional AI: Ollama address and model with "Test Ollama" (the AI & email panel), or skip.
-8. Optional email: Hermes' address and the email secret with "Test Hermes", then who gets reward emails and "Send a test email" (section 5), or skip.
-9. Backups: suggest a folder on a NAS, and "Back up now" (section 11), or keep the default.
-10. Optional Daily Word: turn it on, pick who plays and each player's difficulty, or skip (section 9).
-11. Optional Smart Home: turn it on, enter the Home Assistant address and token, and "Test connection", or skip (section 10).
-12. Done: show the phone address and a QR code for the companion app.
-
-**Build notes**
-- The `Wizard` / `WizardStep` components in `complex/wizards/` already exist.
-- Every step needs Skip, and the wizard needs to be re-runnable from Settings.
-- On the Pi it runs on the wall display (touch, no keyboard?). ❓ Check text entry on the Pi screen; it may be easier to do setup from a phone.
