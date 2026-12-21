@@ -83,7 +83,7 @@ The second command downloads the model, about 6.6 GB.
 
 ### 2. Let the Pi reach it
 
-**Find the PC's address.** In PowerShell, run `ipconfig` and look for **IPv4 Address** under your network adapter, for example `192.168.1.145`. Then give the PC a fixed address in your router; routers call this a "DHCP reservation". Otherwise the address can change, and the calendar loses the AI.
+**Find the PC's address.** In PowerShell, run `ipconfig` and look for **IPv4 Address** under your network adapter, for example `192.168.1.50`. Then give the PC a fixed address in your router; routers call this a "DHCP reservation". Otherwise the address can change, and the calendar loses the AI.
 
 **Open the firewall** for your home network only. In PowerShell, run as administrator:
 
@@ -101,7 +101,7 @@ In the calendar, open **Settings → AI & email**. It's also a step in the setup
 
 | Box | What to put | Example |
 |---|---|---|
-| **Ollama address** | `http://`, then the PC's address from step 2, then `:11434` | `http://192.168.1.145:11434` |
+| **Ollama address** | `http://`, then the PC's address from step 2, then `:11434` | `http://192.168.1.50:11434` |
 | **Model** | Leave it empty for the default, or type the model you pulled | `qwen3.5:9b` |
 
 Press **Test Ollama**. It should say Ollama answers and has the model.
@@ -242,7 +242,7 @@ Back in **Settings → AI & email**:
 
 | Box | What to put | Example |
 |---|---|---|
-| **Hermes address** | `http://`, then the PC's address, then `:8644` | `http://192.168.1.145:8644` |
+| **Hermes address** | `http://`, then the PC's address, then `:8644` | `http://192.168.1.50:8644` |
 | **Email secret** | The first secret from step 8; press **Save secret** | `3f9c…` (64 letters and numbers) |
 | **Plan with AI secret** | The second secret from step 8; press **Save secret** | `a71e…` |
 
