@@ -1,7 +1,10 @@
 import { Component, inject, output, signal, WritableSignal } from '@angular/core';
 import { TextInput } from '../../../base-components';
 import { AiSettings, AiSettingsChanges, ConnectionTest, SettingSource } from '../../../models';
-import { AiSettingsService, LiveUpdatesService } from '../../../services';
+import { AiSettingsService, LiveUpdatesService, SetupService } from '../../../services';
+
+/** The step-by-step guide to setting up Ollama and Hermes. */
+const GUIDE_URL = 'https://github.com/Tagwind/Highlight-Calendar/blob/main/docs/LOCAL_AI.md';
 
 /** How long typing in an address box pauses before it is saved. */
 const SAVE_DELAY_MS = 800;
@@ -27,6 +30,10 @@ const SOURCE_KEYS: Record<AddressKey, keyof AiSettings> = {
 })
 export class AiPanel {
   private readonly ai = inject(AiSettingsService);
+  private readonly setup = inject(SetupService);
+  protected readonly guideUrl = GUIDE_URL;
+  /** The kiosk has no way back from a new window, so the wall display shows the guide's address instead of a link. */
+  protected readonly onWallDisplay = () => this.setup.status()?.on_server ?? false;
 
   /** Something was saved, so whether email works may have changed. */
   readonly changed = output<AiSettings>();

@@ -6,6 +6,11 @@
 <p class="setting-heading__desc">
   Ollama reads photos of flyers and invitations and suggests the events on them. It runs on a computer with a graphics
   card on the home network.
+  @if (onWallDisplay()) {
+    The step-by-step setup guide: docs/LOCAL_AI.md at github.com/Tagwind/Highlight-Calendar.
+  } @else {
+    <a [href]="guideUrl" target="_blank" rel="noopener">Step-by-step setup guide</a>
+  }
 </p>
 <div class="setting-group">
   <div class="setting-row">

@@ -76,11 +76,21 @@ git pull
 ./install.sh
 ```
 
+## Local AI (optional)
+
+With a PC that has a graphics card, the calendar can:
+- read events from a photo of a flyer
+- take flyers by email
+- send reward emails
+- plan meals
+
+It all runs at home, with no cloud AI. **[docs/LOCAL_AI.md](docs/LOCAL_AI.md)** walks through it step by step, and says what goes in each box of Settings → AI & email.
+
 ## More
 
 - [docs/SETUP_NOTES.md](docs/SETUP_NOTES.md) covers everything in detail:
   - Google Calendar
-  - The AI helpers (Ollama and Hermes)
+  - The AI helpers (Ollama and Hermes): how they work, for the step-by-step guide see [docs/LOCAL_AI.md](docs/LOCAL_AI.md)
   - The photo slideshow
   - Backups to a NAS and how to restore one
   - Running it on a Windows PC

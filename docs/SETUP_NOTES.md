@@ -136,6 +136,8 @@ App in `Angular/highlight-calendar/`.
 
 ## 4. AI: Ollama for "Scan event" (optional)
 
+> **Setting it up?** Follow [LOCAL_AI.md](LOCAL_AI.md), a step-by-step guide for Ollama and Hermes together. Sections 4 and 5 here are the reference behind it.
+
 Lets the companion app read a photo of a flyer or calendar and suggest events.
 
 **Needs:** a PC with an NVIDIA GPU (8GB works), Docker Desktop with WSL2 GPU support, and the PC switched on whenever scanning is used.
