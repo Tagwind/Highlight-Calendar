@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { TextInput } from '../../../base-components';
 import { BackupStatus } from '../../../models';
-import { AppSettingsService, BackupService, LiveUpdatesService } from '../../../services';
+import { AppSettingsService, BackupService, ConfirmService, LiveUpdatesService } from '../../../services';
 import { deviceTimeZone, formatWhen, timeFormatter } from '../../../utils/time-utils';
 
 /** How long typing in the folder box pauses before it is saved. */
@@ -21,12 +21,20 @@ const SAVE_DELAY_MS = 800;
 export class BackupPanel {
   private readonly backups = inject(BackupService);
   private readonly appSettings = inject(AppSettingsService);
+  private readonly confirm = inject(ConfirmService);
 
   protected readonly status = signal<BackupStatus | null>(null);
   protected readonly folder = signal('');
   protected readonly folderError = signal<string | null>(null);
   protected readonly running = signal(false);
   protected readonly runError = signal<string | null>(null);
+  /** "Connect a network folder": the form is open, and what's typed in it. */
+  protected readonly connectOpen = signal(false);
+  protected readonly share = signal('');
+  protected readonly username = signal('');
+  protected readonly password = signal('');
+  protected readonly connecting = signal(false);
+  protected readonly connectError = signal<string | null>(null);
   private timer: ReturnType<typeof setTimeout> | undefined;
   private editing = false;
 
@@ -101,6 +109,53 @@ export class BackupPanel {
       void this.load();
     } finally {
       this.running.set(false);
+    }
+  }
+
+  protected openConnect() {
+    this.connectError.set(null);
+    this.connectOpen.set(true);
+  }
+
+  protected cancelConnect() {
+    this.connectOpen.set(false);
+    this.password.set('');
+    this.connectError.set(null);
+  }
+
+  /** Connects the share on the Pi (it tests the login first), makes it the backup folder, and backs up there. */
+  protected async connectFolder() {
+    this.connecting.set(true);
+    this.connectError.set(null);
+    try {
+      this.show(await this.backups.connectNetworkFolder(this.share(), this.username(), this.password()));
+    } catch (err) {
+      this.connectError.set(err instanceof Error ? err.message : "Couldn't connect the folder");
+      return;
+    } finally {
+      this.connecting.set(false);
+    }
+    this.connectOpen.set(false);
+    this.password.set('');
+    this.editing = false;
+    await this.backUpNow();
+  }
+
+  protected async disconnectFolder() {
+    const share = this.status()?.network.share ?? 'the network folder';
+    const sure = await this.confirm.ask({
+      title: 'Disconnect the network folder?',
+      message:
+        `The Pi stops using ${share}, and new backups go next to the calendar again. The backups already on ` +
+        'the network folder stay there.',
+      confirmLabel: 'Disconnect',
+    });
+    if (!sure) return;
+    this.runError.set(null);
+    try {
+      this.show(await this.backups.disconnectNetworkFolder());
+    } catch (err) {
+      this.runError.set(err instanceof Error ? err.message : "Couldn't disconnect the folder");
     }
   }
 }

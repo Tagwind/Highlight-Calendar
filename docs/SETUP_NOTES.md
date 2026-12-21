@@ -465,7 +465,16 @@ Every night at 3:00 (the server's time) the app copies its database into the bac
 
 **Where:** Settings → General → Backups. Empty means `backups/` next to the database, on the same SD card. That protects against mistakes, not a dead card, so the setting warns until a folder on another device is chosen. The app never creates a chosen folder: when the share isn't mounted, the backup fails instead of filling the SD card.
 
-On the Pi, mount a NAS share (once):
+**On the Pi, from the app:** Settings → General → Backups → **Connect a network folder** (also in the setup wizard's Backups step). Give the share (`\192.168.1.5ackups`; a folder inside it can follow), a username and a password on the NAS. The app (`network_folder.py`, through `sudo -n`):
+1. installs `cifs-utils` if it's missing,
+2. writes the login to `/etc/highlight-calendar/backup-share.credentials` (root only; never in the database),
+3. mounts the share at `/mnt/highlight-backups` and checks it can write there. A wrong login, a wrong share name or an unreachable NAS is reported, and nothing that worked before is changed,
+4. adds one line to `/etc/fstab`, with a comment saying it's the app's (`nofail`, so the Pi still starts without the NAS; `x-systemd.automount`, so it mounts when a backup needs it). The old fstab is kept as `/etc/fstab.highlight-bak`,
+5. sets the backup folder to `/mnt/highlight-backups` and makes a backup.
+
+**Disconnect** takes the line and the login away, and the backups go back to the default folder; the ones on the NAS stay. It only works on Linux with systemd and sudo without a password (the Pi's first user). Elsewhere Settings says so, and the folder is mounted by hand:
+
+By hand, mount a NAS share (once):
 ```
 sudo apt install cifs-utils
 sudo mkdir -p /mnt/backups

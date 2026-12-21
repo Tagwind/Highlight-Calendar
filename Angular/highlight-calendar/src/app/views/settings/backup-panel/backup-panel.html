@@ -35,6 +35,76 @@
       </div>
     </div>
   </div>
+  @if (status()?.network; as network) {
+    <div class="setting-row">
+      <div class="setting-row__text">
+        <span class="setting-row__label">Network folder</span>
+        <div class="setting-row__desc">
+          @if (network.share) {
+            Connected to {{ network.share }}. The Pi connects it again by itself after a restart.
+          } @else if (network.problem) {
+            {{ network.problem }}
+          } @else {
+            A NAS, or a folder shared from a computer (the Windows kind, SMB). The Pi connects it, tests it, and keeps
+            the backups there
+          }
+        </div>
+      </div>
+      <div class="setting-row__control">
+        @if (network.share) {
+          <button type="button" class="link-button" (click)="disconnectFolder()">Disconnect</button>
+        } @else if (!network.problem && !connectOpen()) {
+          <button type="button" class="link-button" (click)="openConnect()">Connect a network folder</button>
+        }
+      </div>
+    </div>
+    @if (connectOpen()) {
+      <form class="connect-form" (submit)="$event.preventDefault(); connectFolder()">
+        <label class="setting-row__label" for="share-address">Share address</label>
+        <p class="setting-row__desc">
+          Two backslashes, the NAS's address, a backslash and the shared folder's name. Its IP address works best
+        </p>
+        <hl-text-input
+          inputId="share-address"
+          placeholder="\\192.168.1.5\backups"
+          [maxlength]="300"
+          [value]="share()"
+          (valueChange)="share.set($event)"
+        />
+        <label class="setting-row__label" for="share-user">Username</label>
+        <p class="setting-row__desc">An account on the NAS that can write in that folder</p>
+        <hl-text-input
+          inputId="share-user"
+          [maxlength]="130"
+          [value]="username()"
+          (valueChange)="username.set($event)"
+        />
+        <label class="setting-row__label" for="share-password">Password</label>
+        <p class="setting-row__desc">Kept on the Pi where only its administrator can read it, never shown again</p>
+        <hl-text-input
+          inputId="share-password"
+          type="password"
+          autocomplete="new-password"
+          [maxlength]="256"
+          [value]="password()"
+          (valueChange)="password.set($event)"
+        />
+        @if (connectError(); as error) {
+          <p class="name-input__error" role="alert">{{ error }}</p>
+        }
+        <div class="connect-form__buttons">
+          <button type="button" class="link-button" [disabled]="connecting()" (click)="cancelConnect()">Cancel</button>
+          <button
+            type="submit"
+            class="link-button"
+            [disabled]="connecting() || !share().trim() || !username().trim() || !password()"
+          >
+            {{ connecting() ? 'Connecting… (up to a minute the first time)' : 'Connect' }}
+          </button>
+        </div>
+      </form>
+    }
+  }
   <div class="setting-row">
     <div class="setting-row__text">
       <span class="setting-row__label">Last backup</span>

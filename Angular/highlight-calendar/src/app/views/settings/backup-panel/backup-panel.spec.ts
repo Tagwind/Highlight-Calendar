@@ -32,13 +32,27 @@ describe('BackupPanel', () => {
       last_at: null,
       last_error: null,
       backups: [],
+      network: { problem: null, share: null, mounted: false, mount_point: '/mnt/highlight-backups' },
     };
     calls = [];
     runFails = null;
-    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET';
       const body = init?.body ? JSON.parse(init.body as string) : null;
       calls.push({ method, body });
+      if (url.endsWith('/network')) {
+        if (method === 'POST' && body.password === 'wrong') {
+          return Response.json({ error: 'The NAS refused that username and password.' }, { status: 400 });
+        }
+        const connected = method === 'POST';
+        status = {
+          ...status,
+          folder: connected ? '/mnt/highlight-backups' : '',
+          on_this_machine: !connected,
+          network: { ...status.network, share: connected ? body.share : null, mounted: connected },
+        };
+        return Response.json(status);
+      }
       if (method === 'PATCH') {
         if (body.folder === '/mnt/missing') {
           return Response.json({ error: "There's no folder /mnt/missing on the calendar's server" }, { status: 400 });
@@ -94,5 +108,49 @@ describe('BackupPanel', () => {
     backUpNow().click();
     await settle();
     expect(el().querySelector('[role="alert"]')!.textContent).toContain("Couldn't write to the backup folder");
+  });
+
+  const button = (text: string) =>
+    Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim().startsWith(text));
+  const type = (id: string, value: string) => {
+    const box = el().querySelector<HTMLInputElement>(`#${id}`)!;
+    box.value = value;
+    box.dispatchEvent(new Event('input'));
+  };
+
+  // What's typed in the form's share box
+  const SHARE = String.raw`\\192.168.1.5\backups`;
+
+  it('connects a network folder, then backs up there', async () => {
+    button('Connect a network folder')!.click();
+    await settle();
+    type('share-address', SHARE);
+    type('share-user', 'anna');
+    type('share-password', 'wrong');
+    fixture.detectChanges();
+    button('Connect')!.click();
+    await settle();
+    expect(el().querySelector('[role="alert"]')!.textContent).toContain('refused that username');
+
+    type('share-password', 'secret');
+    fixture.detectChanges();
+    button('Connect')!.click();
+    await settle();
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      { share: SHARE, username: 'anna', password: 'wrong' },
+      { share: SHARE, username: 'anna', password: 'secret' },
+      null, // and backs up straight away
+    ]);
+    expect(el().textContent).toContain(`Connected to ${SHARE}`);
+    expect(el().querySelector('#share-password')).toBeNull();
+    expect(el().textContent).not.toContain('on the same disk');
+  });
+
+  it("says why a folder can't be connected from here, without the button", async () => {
+    status.network.problem = 'Connecting a folder from here works on the Raspberry Pi.';
+    fixture = TestBed.createComponent(BackupPanel);
+    await settle();
+    expect(el().textContent).toContain('works on the Raspberry Pi');
+    expect(button('Connect a network folder')).toBeUndefined();
   });
 });

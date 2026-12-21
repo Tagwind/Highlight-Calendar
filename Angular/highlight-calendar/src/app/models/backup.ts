@@ -25,4 +25,17 @@ export interface BackupStatus {
   last_error: string | null;
   /** Newest first. */
   backups: BackupFile[];
+  network: NetworkFolderStatus;
+}
+
+/** A NAS share the app connected itself for the backups (VanillaJs/network_folder.py). */
+export interface NetworkFolderStatus {
+  /** Why folders can't be connected from the app here (not a Pi, no sudo), or null. */
+  problem: string | null;
+  /** The connected share, such as \\nas\backups; null when none is. */
+  share: string | null;
+  /** Mounted right now (it mounts by itself when a backup needs it). */
+  mounted: boolean;
+  /** Where it's mounted on the Pi, and so the backup folder: /mnt/highlight-backups. */
+  mount_point: string;
 }

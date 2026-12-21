@@ -8,6 +8,8 @@ broken database but not a dead SD card, so pick a folder on another machine (the
     GET   /api/settings/backup       the folder, the last backup and its problem if it failed, the backups kept
     PATCH /api/settings/backup       {folder}: "" goes back to the default; a folder must exist and be writable
     POST  /api/settings/backup/run   backs up now
+    POST  /api/settings/backup/network   {share, username, password}: connects a NAS share and backs up there
+    DELETE /api/settings/backup/network  disconnects it (network_folder.py), and the backups go back to the default
 
 A copy is taken with SQLite's backup API (consistent while the app keeps writing), checked with quick_check, and only
 then given its real name, so a half-written file never counts as a backup. A chosen folder is never created: an
@@ -27,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, jsonify
 
+import network_folder
 from api_utils import json_object
 from blueprints.notifications import remove_notification, send_notification
 from changes import publish
@@ -125,6 +128,8 @@ def _status():
         "last_at": last_at or None,
         "last_error": last_error or None,
         "backups": [{"name": n, "size": size, "at": at.isoformat()} for n, size, at in kept],
+        # The network folder the app connected itself (Settings' "Connect a network folder"), and whether it can
+        "network": network_folder.status(),
     }
 
 
@@ -264,4 +269,40 @@ def backup_now():
         run_backup()
     except BackupError as exc:
         return jsonify({"error": str(exc)}), 409 if "already" in str(exc) else 400
+    return jsonify(_status())
+
+
+@backups_bp.route("/api/settings/backup/network", methods=["POST"])
+def connect_network_folder():
+    data = json_object()
+    fields = [data.get(k) for k in ("share", "username", "password")]
+    if not all(isinstance(v, str) for v in fields):
+        return jsonify({"error": "share, username and password are needed"}), 400
+    try:
+        share = network_folder.connect(*fields)
+    except network_folder.NetworkFolderError as exc:
+        return jsonify({"error": str(exc)}), 400
+    logger.info("Connected the network folder %s at %s for backups", share, network_folder.MOUNT_POINT)
+    db = get_db()
+    try:
+        _set(db, FOLDER_KEY, network_folder.MOUNT_POINT)
+        db.commit()
+    finally:
+        db.close()
+    return jsonify(_status())
+
+
+@backups_bp.route("/api/settings/backup/network", methods=["DELETE"])
+def disconnect_network_folder():
+    try:
+        network_folder.disconnect()
+    except network_folder.NetworkFolderError as exc:
+        return jsonify({"error": str(exc)}), 400
+    db = get_db()
+    try:
+        if _get(db, FOLDER_KEY) == network_folder.MOUNT_POINT:
+            _set(db, FOLDER_KEY, "")  # back to the default, rather than a folder that's now empty
+            db.commit()
+    finally:
+        db.close()
     return jsonify(_status())
