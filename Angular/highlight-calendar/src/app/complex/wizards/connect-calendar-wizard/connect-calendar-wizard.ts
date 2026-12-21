@@ -58,7 +58,9 @@ export class ConnectCalendarWizard implements AfterViewInit {
 
   private async loadProviders() {
     try {
-      this.providers.set(await this.api.get<CalendarProviderInfo[]>('/api/calendar-accounts/providers'));
+      // Ones that can't sign in from this browser aren't offered (the panel says where to connect them)
+      const all = await this.api.get<CalendarProviderInfo[]>('/api/calendar-accounts/providers');
+      this.providers.set(all.filter((p) => p.connects_here !== false));
     } catch (err) {
       this.reporter.report("Couldn't load the calendar services to connect", err);
       return;

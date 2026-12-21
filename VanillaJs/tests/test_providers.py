@@ -131,7 +131,17 @@ assert providers["google"]["auth_type"] == "oauth" and providers["google"]["supp
 assert providers["google"]["label"] == "Google Calendar" and providers["google"]["fields"] == []
 assert providers["dav"]["auth_type"] == "form" and [f["name"] for f in providers["dav"]["fields"]] == \
     ["server", "username", "password"]
-print("4 ok: providers endpoint describes each configured provider")
+assert providers["google"]["connects_here"] and providers["dav"]["connects_here"], providers
+# Google returning to localhost: from another device (a phone) it can't come back, so it says so; a form still can
+saved_base = os.environ["OAUTH_REDIRECT_BASE"]
+os.environ["OAUTH_REDIRECT_BASE"] = "http://localhost:5000"
+phone = {p["key"]: p for p in ok(c.get("/api/calendar-accounts/providers",
+                                       environ_base={"REMOTE_ADDR": "203.0.113.9"}))}
+assert not phone["google"]["connects_here"] and phone["dav"]["connects_here"], phone
+here = {p["key"]: p for p in ok(c.get("/api/calendar-accounts/providers"))}  # 127.0.0.1: the wall display
+assert here["google"]["connects_here"], here
+os.environ["OAUTH_REDIRECT_BASE"] = saved_base
+print("4 ok: providers endpoint describes each configured provider, and where it can connect")
 
 # --- OAuth redirect address comes from OAUTH_REDIRECT_BASE; wrong kinds of provider are 404 -----------------
 r = c.get("/auth/google/login?sync_direction=pull")

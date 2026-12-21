@@ -8,7 +8,7 @@ import { LiveUpdatesService } from '../../../services/live-updates.service';
 import { ConfirmService } from '../../../services/confirm.service';
 import { ErrorReporter } from '../../../services/error-reporter.service';
 import { AppSettingsService } from '../../../services/app-settings.service';
-import { CalendarAccount as Account, SyncedCalendar } from '../../../models';
+import { CalendarAccount as Account, CalendarProviderInfo, SyncedCalendar } from '../../../models';
 import { timeFormatter } from '../../../utils/time-utils';
 
 @Component({
@@ -54,6 +54,34 @@ export class CalendarAccountsPanel {
   protected accounts = resource({
     loader: ({ abortSignal }) => this.api.get<Account[]>('/api/calendar-accounts', { signal: abortSignal }),
   });
+
+  /** The calendar services this server offers, and whether each can sign in from this browser. */
+  protected providers = resource({
+    loader: ({ abortSignal }) =>
+      this.api.get<CalendarProviderInfo[]>('/api/calendar-accounts/providers', { signal: abortSignal }),
+  });
+
+  /** The services that can be connected from this browser: the "Connect a calendar" button opens these. */
+  protected readonly connectable = computed(() =>
+    this.providers.hasValue() ? this.providers.value().filter((p) => p.connects_here !== false) : [],
+  );
+
+  /** "Google Calendar": the services that have to be connected on the wall display instead; '' for none. */
+  protected readonly onWallDisplayOnly = computed(() =>
+    this.providers.hasValue()
+      ? this.providers
+          .value()
+          .filter((p) => p.connects_here === false)
+          .map((p) => p.label)
+          .join(' and ')
+      : '',
+  );
+
+  /** False when an account's sign-in can't be redone from this browser (see connects_here). */
+  protected canReconnectHere(account: Account): boolean {
+    if (!this.providers.hasValue()) return true;
+    return this.providers.value().find((p) => p.key === account.provider)?.connects_here !== false;
+  }
 
   protected onWizardFinished() {
     this.wizardOpen.set(false);

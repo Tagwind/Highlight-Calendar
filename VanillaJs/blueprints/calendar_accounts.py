@@ -378,8 +378,12 @@ def list_accounts():
 @calendar_bp.route("/api/calendar-accounts/providers")
 def list_providers():
     """The providers that can be connected here, one 'Connect' button each:
-    [{"key", "label", "icon", "auth_type": "oauth" | "form", "supports_write", "fields": [form fields]}]."""
-    return jsonify(available_providers())
+    [{"key", "label", "icon", "auth_type": "oauth" | "form", "supports_write", "fields": [form fields],
+      "connects_here"}]. connects_here is False for a sign-in that can't come back to this browser (Google, from a
+    phone: see _signs_in_elsewhere), so the screen can say where to connect it instead of offering a dead end."""
+    elsewhere = _signs_in_elsewhere()
+    return jsonify([{**p, "connects_here": not (elsewhere and p["auth_type"] == "oauth")}
+                    for p in available_providers()])
 
 
 def _remove_imported_events(db, account_id, remote_calendar_id):

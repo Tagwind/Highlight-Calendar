@@ -40,9 +40,6 @@ export class Setup implements AfterViewInit {
   private readonly toast = inject(ToastService);
   private readonly wizard = viewChild.required(Wizard);
 
-  /** On the wall display, Google's sign-in works; elsewhere it has to be done there (calendar_accounts.py). */
-  protected readonly onWallDisplay = () => this.setup.status()?.on_server ?? true;
-
   constructor() {
     // Google's sign-in leaves the app and comes back to "/#connect-wizard=...": this sends it back here
     sessionStorage.setItem(SETUP_OPEN_KEY, '1');

@@ -8,13 +8,22 @@ function answer(status: number, body: unknown): Response {
 }
 
 const PROVIDERS: CalendarProviderInfo[] = [
-  { key: 'google', label: 'Google Calendar', icon: 'google', auth_type: 'oauth', supports_write: true, fields: [] },
+  {
+    key: 'google',
+    label: 'Google Calendar',
+    icon: 'google',
+    auth_type: 'oauth',
+    supports_write: true,
+    fields: [],
+    connects_here: true,
+  },
   {
     key: 'dav',
     label: 'Test DAV',
     icon: '',
     auth_type: 'form',
     supports_write: false,
+    connects_here: true,
     fields: [
       { name: 'username', label: 'Username', type: 'text' },
       { name: 'password', label: 'App password', type: 'password' },

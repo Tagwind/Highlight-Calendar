@@ -42,6 +42,10 @@ describe('Setup', () => {
       if (url === '/api/settings/setup') {
         return Response.json({ complete: false, on_server: false, addresses: ['http://cal.local:5000'] });
       }
+      if (url === '/api/calendar-accounts/providers') {
+        // From a phone, Google's sign-in can't come back (calendar_accounts.py)
+        return Response.json([{ key: 'google', label: 'Google Calendar', auth_type: 'oauth', connects_here: false }]);
+      }
       return Response.json(url.startsWith('/api/settings/') ? {} : []);
     });
     await TestBed.configureTestingModule({
@@ -65,6 +69,11 @@ describe('Setup', () => {
       button('Next').click();
       await settle();
       headings.push(heading());
+      if (heading() === 'Connect calendars') {
+        // On a phone, Google is connected on the wall display: said so, without a button that can't work
+        expect(el().textContent).toContain('Connect Google Calendar on the wall display');
+        expect(el().textContent).not.toContain('Connect a calendar');
+      }
     }
     expect(headings).toEqual([
       'Welcome to Highlight Calendar',
@@ -75,8 +84,6 @@ describe('Setup', () => {
       'Backups',
       'All set',
     ]);
-    // On a phone, Google is connected on the wall display afterwards
-    expect(el().textContent).toContain("Google's sign-in only works on the wall display");
     expect(el().textContent).toContain('http://cal.local:5000');
 
     button('Start using the calendar').click();

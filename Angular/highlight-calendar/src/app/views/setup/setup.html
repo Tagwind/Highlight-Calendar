@@ -18,12 +18,6 @@
 
     <hl-wizard-step stepId="calendars" heading="Connect calendars">
       <p class="intro">Bring in events from calendars you already use, and pick whose each one is.</p>
-      @if (!onWallDisplay()) {
-        <p class="note">
-          Google's sign-in only works on the wall display itself: connect Google there afterwards, in Settings ›
-          Calendars. Other calendars can be connected here.
-        </p>
-      }
       <hl-calendar-accounts-panel />
     </hl-wizard-step>
 

@@ -36,7 +36,11 @@
           @case ('needs_reconnect') {
             <div class="account-status account-status--error" role="alert">
               <span>{{ providerLabel(account) }} stopped accepting this account's sign-in, so it isn't syncing.</span>
-              <hl-button label="Reconnect" (click)="reconnect(account)" />
+              @if (canReconnectHere(account)) {
+                <hl-button label="Reconnect" (click)="reconnect(account)" />
+              } @else {
+                <span>Reconnect it on the wall display.</span>
+              }
             </div>
           }
           @case ('error') {
@@ -103,8 +107,25 @@
   />
 }
 
+@if (providers.hasValue()) {
+  @if (providers.value().length === 0) {
+    <p class="calendar-empty-state calendar-setup-note">
+      No calendar service is set up on this calendar's server yet. Google Calendar needs a client ID and secret from
+      Google Cloud in the server's .env file: see docs/SETUP_NOTES.md, section 3. Restart the calendar after adding
+      them.
+    </p>
+  } @else if (onWallDisplayOnly(); as labels) {
+    <p class="calendar-empty-state calendar-setup-note">
+      Connect {{ labels }} on the wall display, the screen this calendar runs on: its sign-in can only come back to that
+      screen. Accounts connected there can be managed from here.
+    </p>
+  }
+}
+
 <div class="calendar-actions">
-  <hl-button label="Connect a calendar" (click)="openWizard()" />
+  @if (connectable().length) {
+    <hl-button label="Connect a calendar" (click)="openWizard()" />
+  }
   <hl-button [label]="syncing() === 'all' ? 'Syncing…' : 'Sync all'" [disabled]="syncing() !== null" (click)="sync()" />
 </div>
 

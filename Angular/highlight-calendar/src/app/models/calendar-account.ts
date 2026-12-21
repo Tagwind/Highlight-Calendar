@@ -47,6 +47,11 @@ export interface CalendarProviderInfo {
   /** False for read-only providers: only one-way sync is offered. */
   supports_write: boolean;
   fields: ProviderField[];
+  /**
+   * False when its sign-in can't come back to this browser: Google returns to localhost, so from a phone it has to be
+   * connected on the wall display.
+   */
+  connects_here: boolean;
 }
 
 export interface CalendarAccount {
