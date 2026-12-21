@@ -112,6 +112,19 @@ Press **Test Ollama**. It should say Ollama answers and has the model.
 
 ## Part 2: Hermes (email a flyer, reward emails, Plan with AI)
 
+> **The quick way.** Do step 4 (Hermes' Gmail account and app password) and step 5 (add Hermes next to Ollama). Then, on the PC, from the calendar's folder, run:
+>
+> ```
+> python integrations/hermes-setup/setup_hermes.py
+> ```
+>
+> It does steps 6 to 9 for you, asking for the Gmail address, the app password and who may email flyers:
+> - It finds the calendar on the network and sets up Hermes' email, config and both connections with their secrets.
+> - It fills in **Settings → AI & email** on the calendar (Ollama's and Hermes' addresses, and both secrets), so there's nothing to copy.
+> - It checks from the calendar that both can be reached, offers to add the firewall rule if not, and sends a test email.
+>
+> It keeps anything already set up, copies each file before changing it, and can be run again any time, for example after the Pi or the PC gets a new address. The steps below are what it does, for doing it by hand.
+
 ### 4. Make Hermes its Gmail account
 
 1. Create a new Gmail account, for example `ourfamily.calendar@gmail.com`.

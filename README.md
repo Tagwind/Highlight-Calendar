@@ -85,7 +85,7 @@ With a PC that has a graphics card, the calendar can:
 - send reward emails
 - plan meals
 
-It all runs at home, with no cloud AI. **[docs/LOCAL_AI.md](docs/LOCAL_AI.md)** walks through it step by step, and says what goes in each box of Settings → AI & email.
+It all runs at home, with no cloud AI. **[docs/LOCAL_AI.md](docs/LOCAL_AI.md)** walks through it step by step, and says what goes in each box of Settings → AI & email. Once Docker, Ollama and Hermes are installed, a setup script on the PC (`integrations/hermes-setup/setup_hermes.py`) does the rest and fills in the calendar's settings itself.
 
 ## More
 
