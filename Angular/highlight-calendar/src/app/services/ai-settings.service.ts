@@ -24,4 +24,9 @@ export class AiSettingsService {
   testHermes(url = ''): Promise<ConnectionTest> {
     return this.api.send<ConnectionTest>('POST', '/api/settings/ai/test-hermes', { url });
   }
+
+  /** Has Hermes email a test to `to` with the saved secret: the one check that the secret is right. */
+  testEmail(to: string): Promise<ConnectionTest> {
+    return this.api.send<ConnectionTest>('POST', '/api/settings/ai/test-email', { to });
+  }
 }

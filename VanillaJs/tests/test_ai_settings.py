@@ -101,10 +101,14 @@ class Fake(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self):  # Hermes: an unknown route is a 404
+    def do_POST(self):  # Hermes: an unknown route is a 404; the email route takes a signed request
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        self.send_response(404)
+        signed = self.headers.get("X-Webhook-Signature-V2")
+        self.send_response(200 if self.path == "/webhooks/highlight-email" and signed and accept_email[0] else 404)
         self.end_headers()
+
+
+accept_email = [True]
 
 
 server = HTTPServer(("127.0.0.1", 0), Fake)
@@ -129,8 +133,16 @@ assert not r["ok"] and "Couldn't reach Hermes" in r["message"], r
 # Nothing given: the address in use
 c.patch("/api/settings/ai", json={"hermes_url": fake})
 assert c.post("/api/settings/ai/test-hermes").get_json()["ok"]
+# The test email: an address is needed; Hermes taking it, or refusing it (a wrong secret looks like a 404)
+r = c.post("/api/settings/ai/test-email", json={"to": "not an address"}).get_json()
+assert not r["ok"] and "Enter the email address" in r["message"], r
+r = c.post("/api/settings/ai/test-email", json={"to": "grownup@example.com"}).get_json()
+assert r["ok"] and "grownup@example.com" in r["message"], r
+accept_email[0] = False
+r = c.post("/api/settings/ai/test-email", json={"to": "grownup@example.com"}).get_json()
+assert not r["ok"] and "refused" in r["message"], r
 server.shutdown()
-print("4 ok: the tests find Ollama and its model, and Hermes' listener, or say why not")
+print("4 ok: the tests find Ollama and its model, and Hermes' listener, or say why not; the test email")
 
 # --- first-run setup ---------------------------------------------------------------------------------------------
 setup = c.get("/api/settings/setup").get_json()

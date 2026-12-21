@@ -5,6 +5,7 @@
                                          hermes_meal_plan_secret?}; "" clears one (back to .env, or the default)
     POST  /api/settings/ai/test-ollama  {url?, model?}: is Ollama there, and does it have the model?
     POST  /api/settings/ai/test-hermes  {url?}: is Hermes' webhook listener there?
+    POST  /api/settings/ai/test-email   {to}: has Hermes email a test to that address, with the saved secret
 The tests check the address given (not saved yet, as the setup wizard does before saving), or the one in use.
 They answer 200 with {ok, message}: a failed check is an answer, not an error.
 """
@@ -14,7 +15,9 @@ import requests
 from flask import Blueprint, jsonify
 
 import ai_services
+import mailer
 from api_utils import json_object
+from blueprints.rewards import EMAIL
 
 logger = logging.getLogger(__name__)
 ai_settings_bp = Blueprint("ai_settings", __name__)
@@ -101,3 +104,23 @@ def test_hermes():
                                                "email\" to check the email secret."})
     return jsonify({"ok": False, "message": f"Something answered at {url} ({answer.status_code}), but it doesn't "
                                             "look like Hermes' webhook listener."})
+
+
+@ai_settings_bp.route("/api/settings/ai/test-email", methods=["POST"])
+def test_email():
+    """Checks the whole email setup: the address, the secret, and Hermes' own Gmail login. Hermes answers a wrong
+    secret like a missing route, so the only way to check a secret is to send something."""
+    to = json_object().get("to")
+    to = to.strip() if isinstance(to, str) else ""
+    if len(to) > 254 or not EMAIL.match(to):
+        return jsonify({"ok": False, "message": "Enter the email address to send the test to"})
+    try:
+        mailer.send_email(
+            [to],
+            "✅ Highlight Calendar test email\n\n"
+            "This is a test from your Highlight Calendar, sent by Hermes. Email from the calendar is set up.",
+        )
+    except mailer.MailError as exc:
+        return jsonify({"ok": False, "message": str(exc)})
+    return jsonify({"ok": True, "message": f"Hermes took the email for {to}. It should arrive within a minute: "
+                                           "if it doesn't, check the spam folder, then docker logs hermes."})
