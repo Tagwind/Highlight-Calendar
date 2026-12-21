@@ -15,6 +15,7 @@ import { AutoSleepService } from './services/auto-sleep.service';
 import { MealService } from './services/meal.service';
 import { NotificationService } from './services/notification.service';
 import { ThemeService } from './services/theme.service';
+import { OPEN_UPDATES_ACTION, UpdateService } from './services/update.service';
 import { SmartHomeService } from './services/smart-home.service';
 import { WordGameService } from './services/word-game.service';
 import { ConfirmDialog } from './base-components';
@@ -113,6 +114,12 @@ export class App {
       await this.router.navigate(['/meals']);
       meals.reviewRequest.set({ pendingId: typeof pendingId === 'number' ? pendingId : null });
     });
+    // The server's update check sends this (blueprints/updates.py ACTION): Settings › General › Updates
+    this.notifications.registerAction(OPEN_UPDATES_ACTION, () =>
+      this.router.navigate([this.companion() ? '/companion/settings' : '/settings'], { fragment: 'updates' }),
+    );
+    // Reloads every screen when the server runs a new build (an installed update)
+    inject(UpdateService);
     // Goes to the sleep screen by itself once left untouched as long as Settings says
     inject(AutoSleepService).start();
   }

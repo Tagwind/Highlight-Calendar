@@ -40,7 +40,7 @@ Needs a Raspberry Pi with **Raspberry Pi OS with desktop** (Bookworm or newer, 6
 3. A new calendar opens on a **welcome screen with a QR code**. Scan it with a phone on the same Wi-Fi: the setup wizard opens on the phone, where typing is easier. When it's finished there, the wall display moves on to Home by itself. "Set up on this screen" runs the wizard on the Pi instead (with the on-screen keyboard), and "Skip setup" starts with an empty calendar.
 4. Copy `~/highlight-calendar/VanillaJs/.env` somewhere safe (section 1).
 
-**Updating:** `cd ~/highlight-calendar && git pull && ./install.sh`. It installs new packages and restarts the service, asking nothing it has asked before.
+**Updating:** from the app. It checks GitHub twice a day and offers the update in its notifications and Settings → General → Updates (section 12). By hand: `cd ~/highlight-calendar && git pull && ./install.sh`. It installs new packages and restarts the service, asking nothing it has asked before.
 
 **Getting to the desktop** (the kiosk reopens Chromium if it closes): from another computer, `ssh` in and run `pkill -f kiosk.sh; pkill chromium`. It comes back at the next restart. To turn it off for good: `./install.sh --remove-kiosk`.
 
@@ -484,6 +484,33 @@ Then set the folder to `/mnt/backups` and click **Back up now**.
 It needs the same `.env` (its `TOKEN_ENCRYPTION_KEY`) as when the backup was made; see section 1.
 
 Migrations also copy the database before they change it (`calendar.db.v<N>-<time>.bak` next to it, the newest 5 kept).
+
+---
+
+## 12. Updates and versions
+
+**The version** is `VanillaJs/VERSION` (e.g. `1.0.0`), plus the git commit when the copy was installed with `git clone`. Settings → General → Updates shows both (`GET /api/system/version`).
+
+**Checking** (`blueprints/updates.py`): a clone runs `git fetch` 3 minutes after starting and then every 12 hours, and compares its branch with GitHub's (`HEAD..@{u}`). When GitHub is ahead, an "Update available" notification appears, once per new commit: dismissing it keeps it away until there's a newer one. Settings shows the new version and the newest 15 commit messages. **Check for updates** checks now. A check that can't reach GitHub says so in Settings. A private repository can't be checked without a login, so the repository needs to be public, or the Pi needs its own read access.
+
+**Installing** (the notification, or **Install update**), in the background:
+1. `git pull --ff-only`. The built app comes with it, because `VanillaJs/frontend/` is in git.
+2. `install.py --no-restart`: new packages, new `.env` keys, the service unit brought up to date. If it fails, the pull is undone (`git reset --keep`), so the version that worked is still the one that runs. A notification says what happened. The full output is in `VanillaJs/update.log`.
+3. The server stops itself and systemd starts the new version. The unit has `Restart=always` for this; an older unit (`Restart=on-failure`) is restarted with `sudo -n systemctl restart highlight` instead.
+4. Every open screen notices the new build when it reconnects (`build` in `/api/system/version`, a hash of `frontend/index.html`) and reloads itself (`services/update.service.ts`). This also happens after a `deploy.sh` or a manual update.
+
+**When it can't install from the app** (Settings says why and shows the commands to run by hand):
+- The copy wasn't made with `git clone`. Copies sent by `deploy.sh` aren't git checkouts, so they don't check at all; `deploy.sh` updates them.
+- The app isn't running as the `highlight` service, so nothing would start it again. This includes `gunicorn` or `python app.py` started by hand.
+- A tracked file was changed on the Pi. New untracked files don't matter.
+- The Pi's copy has commits of its own.
+
+**Making a release** (on the PC):
+1. Raise `VanillaJs/VERSION`.
+2. `npm run deploy` in `Angular/highlight-calendar`, so `VanillaJs/frontend/` has the new build. The Pi doesn't build the app: what's committed there is what it runs.
+3. Commit and push to `main`.
+
+The Pis see it at their next check, or straight away with **Check for updates**. Commits pushed without a new `VERSION` are still offered, as "An update is available".
 
 ---
 

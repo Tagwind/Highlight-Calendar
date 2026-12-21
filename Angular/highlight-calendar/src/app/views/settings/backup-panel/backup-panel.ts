@@ -2,11 +2,10 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { TextInput } from '../../../base-components';
 import { BackupStatus } from '../../../models';
 import { AppSettingsService, BackupService, LiveUpdatesService } from '../../../services';
-import { deviceTimeZone, timeFormatter } from '../../../utils/time-utils';
+import { deviceTimeZone, formatWhen, timeFormatter } from '../../../utils/time-utils';
 
 /** How long typing in the folder box pauses before it is saved. */
 const SAVE_DELAY_MS = 800;
-const DAY_MS = 86_400_000;
 
 /**
  * Settings › General › Backups: every night the server copies the calendar's database into a folder and keeps the
@@ -45,7 +44,7 @@ export class BackupPanel {
     if (!status) return '';
     if (!status.last_at) return 'No backup has been made yet';
     const kept = status.backups?.length ?? 0;
-    return `Last backup ${this.when(new Date(status.last_at))} · ${kept} kept`;
+    return `Last backup ${formatWhen(new Date(status.last_at), this.appSettings.timeFormat())} · ${kept} kept`;
   });
 
   constructor() {
@@ -103,15 +102,5 @@ export class BackupPanel {
     } finally {
       this.running.set(false);
     }
-  }
-
-  /** "today at 3:00 AM", "yesterday at 3:00 AM" or "on Dec 14 at 3:00 AM". */
-  private when(at: Date): string {
-    const time = timeFormatter(deviceTimeZone(), this.appSettings.timeFormat()).format(at);
-    const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const days = Math.round((startOf(new Date()) - startOf(at)) / DAY_MS);
-    if (days === 0) return `today at ${time}`;
-    if (days === 1) return `yesterday at ${time}`;
-    return `on ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${time}`;
   }
 }

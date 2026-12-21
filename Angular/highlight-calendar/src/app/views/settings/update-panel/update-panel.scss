@@ -1,0 +1,44 @@
+@use '../setting-rows';
+
+:host {
+  display: block;
+  scroll-margin-top: 16px;
+}
+
+p {
+  margin: 4px 0 0;
+}
+
+.warning {
+  color: var(--warning, #b45309);
+}
+
+.failed {
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
+.changes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-secondary, #666);
+}
+
+.changes__more {
+  list-style: none;
+  margin-left: -18px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+
+  // Level with the row's text rather than under a field
+  > .link-button {
+    margin-top: 0;
+  }
+}

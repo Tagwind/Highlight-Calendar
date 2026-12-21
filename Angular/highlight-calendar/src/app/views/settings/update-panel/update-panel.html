@@ -1,0 +1,67 @@
+<h3 class="setting-heading" id="updates">Updates</h3>
+<div class="setting-group">
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <span class="setting-row__label">Version</span>
+      <div class="setting-row__desc">{{ version() || '…' }}</div>
+    </div>
+  </div>
+  @if (status(); as s) {
+    <div class="setting-row">
+      <div class="setting-row__text">
+        @if (s.state === 'installing') {
+          <span class="setting-row__label">Installing the update…</span>
+          <div class="setting-row__desc" role="status">
+            The calendar restarts when it's done, and this page reloads by itself.
+          </div>
+        } @else if (s.state === 'restarting') {
+          <span class="setting-row__label">Restarting…</span>
+          <div class="setting-row__desc" role="status">This page reloads by itself when the calendar is back.</div>
+        } @else if (s.available; as update) {
+          <span class="setting-row__label">{{ availableTitle() }}</span>
+          <ul class="changes">
+            @for (change of update.changes; track $index) {
+              <li>{{ change }}</li>
+            }
+            @if (moreChanges() > 0) {
+              <li class="changes__more">and {{ moreChanges() }} more</li>
+            }
+          </ul>
+          @if (s.install_problem; as problem) {
+            <div class="setting-row__desc warning">{{ problem }}</div>
+          }
+        } @else if (s.check_problem; as problem) {
+          <span class="setting-row__label">Updates</span>
+          <div class="setting-row__desc">{{ problem }}</div>
+        } @else {
+          <span class="setting-row__label">{{ s.checked_at ? 'Up to date' : 'Not checked yet' }}</span>
+          <div class="setting-row__desc">
+            {{ lastChecked() }}. The calendar checks by itself twice a day, and says so in the notifications when
+            there's an update.
+          </div>
+        }
+        @if (s.state === 'failed' && s.error) {
+          <p class="failed" role="alert">{{ s.error }}</p>
+        }
+        @if (s.check_error && !busy()) {
+          <p class="failed">The last check failed: {{ s.check_error }}</p>
+        }
+        @if (actionError(); as error) {
+          <p class="failed" role="alert">{{ error }}</p>
+        }
+      </div>
+      <div class="setting-row__control buttons">
+        @if (s.available && !busy()) {
+          <button type="button" class="link-button" [disabled]="!!s.install_problem" (click)="install()">
+            Install update
+          </button>
+        }
+        @if (!s.check_problem && !busy()) {
+          <button type="button" class="link-button" [disabled]="checking()" (click)="checkNow()">
+            {{ checking() ? 'Checking…' : 'Check for updates' }}
+          </button>
+        }
+      </div>
+    </div>
+  }
+</div>

@@ -24,7 +24,8 @@ export type ChangeTopic =
   | 'word_game'
   | 'smart_home'
   | 'ai_settings'
-  | 'backups';
+  | 'backups'
+  | 'updates';
 
 /**
  * How often screens still load their data again by themselves. Live updates normally bring changes within a

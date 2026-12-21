@@ -14,3 +14,4 @@ export * from './timer';
 export * from './ai-settings';
 export * from './backup';
 export * from './setup';
+export * from './update';

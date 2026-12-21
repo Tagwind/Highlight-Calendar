@@ -18,6 +18,7 @@ Options:
   --service / --no-service   set up the service, or leave it out, without asking
   --kiosk / --no-kiosk       set up the kiosk, or leave it out, without asking
   --remove-kiosk             take the kiosk out of the desktop's autostart, and stop
+  --no-restart               don't restart the service (the app's own updater restarts it itself)
 Questions are asked only in a terminal: run by deploy.sh nothing new is set up, but an existing service is restarted.
 """
 import base64
@@ -241,7 +242,7 @@ def main(args):
     keys_new = ensure_env()
     check_frontend()
     interactive = sys.stdin.isatty()
-    system_setup.setup_service(interactive, choice(args, "service"))
+    system_setup.setup_service(interactive, choice(args, "service"), restart="--no-restart" not in args)
     system_setup.setup_kiosk(interactive, choice(args, "kiosk"))
 
     say("\nDone. Next:")
@@ -252,7 +253,8 @@ def main(args):
         say(f"  - Start it (from {HERE}):  {run}")
     say("  - Open http://highlight-calendar.local:5000 (http://localhost:5000 on this machine). The first time, a")
     say("    setup wizard walks through the rest: people, calendars, weather, AI and email, backups.")
-    say("  - To update later: git pull, then run this again.")
+    say("  - Updates: the calendar checks GitHub itself and offers them in its notifications and Settings. By")
+    say("    hand: git pull, then run this again.")
     if keys_new:
         say("  - Back up .env somewhere safe (not in git). TOKEN_ENCRYPTION_KEY can't be recovered if it's lost.")
     say("")

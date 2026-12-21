@@ -49,6 +49,7 @@ from blueprints.word_game import word_game_bp
 from blueprints.smart_home import smart_home_bp
 from blueprints.ai_settings import ai_settings_bp
 from blueprints.backups import backups_bp, scheduled_backup, backup_overdue, BACKUP_HOUR
+from blueprints.updates import updates_bp, scheduled_check as scheduled_update_check, CHECK_HOURS
 
 # No /static route: every page and file is the Angular app's, served by spa() below from frontend/
 app = Flask(__name__, static_folder=None)
@@ -73,6 +74,7 @@ app.register_blueprint(word_game_bp)
 app.register_blueprint(smart_home_bp)
 app.register_blueprint(ai_settings_bp)
 app.register_blueprint(backups_bp)
+app.register_blueprint(updates_bp)
 app.register_blueprint(changes_bp)
 # Every change made through the API is announced to the open screens, so they show it right away (changes.py)
 app.after_request(announce_request_change)
@@ -177,6 +179,9 @@ scheduler.add_job(scheduled_backup, "cron", hour=BACKUP_HOUR, minute=0, id="nigh
 if backup_overdue():
     scheduler.add_job(scheduled_backup, "date", run_date=datetime.now() + timedelta(minutes=10),
                       id="catch_up_backup")
+# Checks GitHub for a newer version (blueprints/updates.py), and a few minutes after starting, after the first sync
+scheduler.add_job(scheduled_update_check, "interval", hours=CHECK_HOURS, id="update_check",
+                  next_run_time=datetime.now() + timedelta(minutes=3), misfire_grace_time=3600, coalesce=True)
 # Apply the saved auto-sync toggle immediately, so a Pi reboot respects
 # whatever the user last set in Settings rather than always defaulting to on.
 if not _auto_sync_on():

@@ -57,3 +57,13 @@ export function todayIn(timeZone: string): string {
     new Date(),
   );
 }
+
+/** "today at 3:00 PM", "yesterday at 3:00 PM" or "on Dec 14 at 3:00 PM", in this device's time zone. */
+export function formatWhen(at: Date, format: TimeFormat): string {
+  const time = timeFormatter(deviceTimeZone(), format).format(at);
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOf(new Date()) - startOf(at)) / 86_400_000);
+  if (days === 0) return `today at ${time}`;
+  if (days === 1) return `yesterday at ${time}`;
+  return `on ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${time}`;
+}

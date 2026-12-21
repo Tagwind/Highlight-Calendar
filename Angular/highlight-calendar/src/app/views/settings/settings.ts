@@ -7,6 +7,7 @@ import { BackupPanel } from './backup-panel/backup-panel';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { MajorEventsPanel } from './major-events-panel/major-events-panel';
 import { Profiles } from './profiles/profiles';
+import { UpdatePanel } from './update-panel/update-panel';
 import { WeatherPanel } from './weather-panel/weather-panel';
 import {
   AvatarComponent,
@@ -81,6 +82,7 @@ const DAY_OPTIONS: DropDownOption[][] = MONTH_DAYS.map((days) =>
     TextInput,
     Toggle,
     WeatherPanel,
+    UpdatePanel,
   ],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
@@ -275,6 +277,7 @@ export class Settings {
   // ... and so does a link to #calendar-accounts while Settings is already open (from the notification center)
   private readonly followFragment = this.route.fragment.pipe(takeUntilDestroyed()).subscribe((f) => {
     if (f === 'calendar-accounts') this.section.set('calendar');
+    if (f === 'updates') this.section.set('general');
     if (f?.startsWith('smart-home')) this.section.set('smarthome');
   });
 

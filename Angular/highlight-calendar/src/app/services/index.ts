@@ -31,3 +31,4 @@ export * from './timer.service';
 export * from './ai-settings.service';
 export * from './backup.service';
 export * from './setup.service';
+export * from './update.service';

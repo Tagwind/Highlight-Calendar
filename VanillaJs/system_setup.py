@@ -62,8 +62,9 @@ Wants=network-online.target
 User={user}
 WorkingDirectory={HERE}
 ExecStart={HERE}/venv/bin/gunicorn -c gunicorn.conf.py app:app
-Restart=on-failure
-RestartSec=5
+# always, not on-failure: an update installed from the app (blueprints/updates.py) stops the server to restart it
+Restart=always
+RestartSec=3
 # Ports below 1024 (PORT=80 in .env) are kept for root; this lets the app use one anyway
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 
@@ -72,8 +73,9 @@ WantedBy=multi-user.target
 """
 
 
-def setup_service(interactive, wanted=None):
-    """Installs, updates or restarts the service. wanted: True/False from --service/--no-service, None to ask."""
+def setup_service(interactive, wanted=None, restart=True):
+    """Installs, updates or restarts the service. wanted: True/False from --service/--no-service, None to ask.
+    restart=False (--no-restart) leaves the restart to the caller: the app's own updater, which runs in it."""
     if not has_systemd():
         return
     current = None
@@ -107,6 +109,8 @@ def setup_service(interactive, wanted=None):
         sudo(["systemctl", "daemon-reload"], interactive)
         sudo(["systemctl", "enable", SERVICE], interactive)
         say(f"  [ok] The {SERVICE} service starts the calendar on boot ({UNIT_PATH})")
+    if not restart:
+        return
     if sudo(["systemctl", "restart", SERVICE], interactive):
         say(f"  [ok] Restarted the {SERVICE} service, so it runs this version")
     else:
