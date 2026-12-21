@@ -256,7 +256,7 @@ Reward redeemed in the app
 
 These happen outside the app, so they need instructions (or a setup script), not the wizard:
 
-1. **Turn on Hermes' webhook listener.** In `C:\Users\tagwi\.hermes\.env` add `WEBHOOK_ENABLED=true` and `WEBHOOK_PORT=8644`, and in `config.yaml` add `platforms: {webhook: {enabled: true, extra: {port: 8644}}}`. The gateway reads either, but `hermes webhook subscribe` only reads `config.yaml` and otherwise refuses with "Webhook platform is not enabled".
+1. **Turn on Hermes' webhook listener.** In `C:\Users\<you>\.hermes\.env` add `WEBHOOK_ENABLED=true` and `WEBHOOK_PORT=8644`, and in `config.yaml` add `platforms: {webhook: {enabled: true, extra: {port: 8644}}}`. The gateway reads either, but `hermes webhook subscribe` only reads `config.yaml` and otherwise refuses with "Webhook platform is not enabled".
 2. **Publish the port** in `hermes-stack/docker-compose.yml`, under the `hermes` service: `ports: ["8644:8644"]`. Then `docker compose up -d hermes`. Check: `curl -X POST http://localhost:8644/webhooks/x` answers 404 (the listener is up).
 3. **Make the route** (pick a long random secret, e.g. `python -c "import secrets; print(secrets.token_hex(32))"`):
    ```
