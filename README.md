@@ -8,11 +8,11 @@ It runs on a Raspberry Pi on your home network. There are no accounts and no clo
 - Calendar events, including from Google Calendar (optional)
 - Chores with stars and rewards for the kids
 - A weekly meal plan and a recipe box
-- Shared lists, such as groceries
+- Shared lists, such as groceries. A recipe's ingredients go on the grocery list with one tap, combined with what's already there (1 cup milk onto 2 cups milk makes 3 cups milk)
 - Countdowns to birthdays and holidays
 - Weather
 - A photo slideshow when the screen sleeps
-- Optional extras: a daily word game, Home Assistant controls, and AI that reads photos of flyers into events
+- Optional extras: a daily word game, Home Assistant controls, and AI that reads photos of flyers into events and answers questions by email
 - Nightly backups, to a NAS you connect from Settings with its address and login
 - Updates from GitHub with one tap: the calendar checks by itself and says so in its notifications
 
@@ -82,6 +82,7 @@ git pull
 With a PC that has a graphics card, the calendar can:
 - read events from a photo of a flyer
 - take flyers by email
+- answer questions by email ("what's on Saturday?", "send me the grocery list")
 - send reward emails
 - plan meals
 

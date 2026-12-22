@@ -23,7 +23,7 @@ import os
 import re
 import sqlite3
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal, Required, TypedDict
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -66,20 +66,35 @@ _REPLY_PREFIXES = re.compile(r"^(?:(?:re|fwd?)\s*:\s*)+", re.IGNORECASE)
 server = MCPServer(
     name="highlight-calendar",
     instructions=(
-        "Tools for the household's Highlight calendar. When someone sends a photo, flyer, screenshot or "
-        "invitation for an event, call read_events_from_image with the image's path (from '[User sent an image: "
-        "...]'). When they describe an event in words, call add_event_for_review once per event (use "
+        "Tools for the household's Highlight calendar. A message is either an event to add, or a question or "
+        "request. Decide which first.\n"
+        "EVENTS. When someone sends a photo, flyer, screenshot or invitation for an event, call "
+        "read_events_from_image with the image's path (from '[User sent an image: ...]'). When they tell you about "
+        "an event in words to add it ('dinner at Joe's Friday at 7'), call add_event_for_review once per event (use "
         "calendar_today to work out dates like 'next Friday'). These tools never put anything on the calendar: "
         "events wait in the Highlight app under 'To review' until a person checks them there. Don't make up "
         "details the message doesn't give.\n"
-        "Your reply: a short summary of what was added to the review list (each event's title, date, time, place "
-        "and who it is for, as the tool reported them), then one line saying they are waiting in the Highlight app "
-        "under 'To review'. That is the whole reply. You cannot approve events or put them on the calendar, so "
-        "never ask the sender to confirm or approve them, and don't offer to. If the sender asks you to approve, "
-        "add or change events on the calendar, say that is done in the Highlight app.\n"
+        "Your reply to an event: a short summary of what was added to the review list (each event's title, date, "
+        "time, place and who it is for, as the tool reported them), then one line saying they are waiting in the "
+        "Highlight app under 'To review'. You cannot approve events or put them on the calendar, so never ask the "
+        "sender to confirm or approve them, and don't offer to. If the sender asks you to approve, add or change "
+        "events on the calendar, say that is done in the Highlight app.\n"
         "Who the events are for comes from the email's subject, which the tools read from the email themselves: "
         "don't ask about it and don't guess it. If the tool's answer says names were taken as typos or weren't "
         "recognised, or that the subject names no profile, say so in the summary.\n"
+        "QUESTIONS. Answer questions about the household from these tools, never from memory or guesses: "
+        "calendar_events (what's on, when something is), planned_meals (what's for dinner), find_recipe "
+        "(ingredients and steps), get_list (the grocery list, to-dos and other lists), chores (who has done "
+        "what, stars) and weather_forecast. Call calendar_today first whenever the question says 'today', "
+        "'tomorrow', 'this weekend', 'next week' or a weekday. A question never adds an event: don't call "
+        "add_event_for_review for it. If the tools don't have the answer, say so plainly, and don't offer to look "
+        "anywhere else (the web, files): you can only use these tools. A general question that isn't about the "
+        "household (how long to boil an egg) you may answer yourself, briefly.\n"
+        "When someone asks for the grocery list (or any list), call get_list and reply with every item it gives, "
+        "one per line, exactly as written, nothing left out or added. Your reply is emailed to them, so that sends "
+        "them the list.\n"
+        "Your reply to a question: the answer first, short and plain, as a person would write it in an email. No "
+        "headings or tables; a list only for several items.\n"
         "A 'Plan meals' request from the Highlight app names a request number: call get_meal_plan_request with it, "
         "then suggest_meals once with a pick for every empty meal it lists (or report_meal_plan_problem if you "
         "can't). The picks only become suggestions the household keeps or removes in the app."
@@ -430,15 +445,271 @@ def report_meal_plan_problem(plan_id: int, message: str) -> str:
     return "Reported. The request is closed."
 
 
+def _zone():
+    """(the calendar's time zone, its name). Settings > Time zone may be left empty, meaning each screen's own zone;
+    Hermes has no screen, so then the weather location's zone is used (where the household is). The zone is None
+    (this container's, usually UTC) when neither is set."""
+    names = [(_call("GET", "/api/settings/time") or {}).get("time_zone")]
+    try:
+        names.append(((_call("GET", "/api/settings/weather") or {}).get("location") or {}).get("timezone"))
+    except CalendarError:
+        pass
+    for zone_name in filter(None, names):
+        try:
+            return ZoneInfo(zone_name), zone_name
+        except (ZoneInfoNotFoundError, ValueError):
+            continue
+    return None, ""
+
+
 @server.tool()
 def calendar_today() -> str:
     """Today's date and weekday where the calendar is, for working out dates like "next Friday"."""
-    zone_name = (_call("GET", "/api/settings/time") or {}).get("time_zone") or ""
-    try:
-        now = datetime.now(ZoneInfo(zone_name)) if zone_name else datetime.now()
-    except (ZoneInfoNotFoundError, ValueError):
-        now = datetime.now()
+    zone, zone_name = _zone()
+    now = datetime.now(zone)
     return f"Today is {now:%A}, {now:%Y-%m-%d}" + (f" ({zone_name})" if zone_name else "")
+
+
+# --- Answering questions (read only) -------------------------------------------------------------------------------
+# Everything below only reads. Email reaches Hermes only from the allowed senders (EMAIL_ALLOWED_USERS), the
+# household, so the answers stay in the household.
+
+# The longest span one question may ask about, in days
+MAX_SPAN_DAYS = 62
+# A description longer than this is cut, so a month of events fits the model's context
+MAX_DESCRIPTION = 160
+
+
+def _days(start_date, end_date):
+    """(first day, last day) as dates; the last is the first when end_date is left out."""
+    try:
+        first = date.fromisoformat(start_date)
+        last = date.fromisoformat(end_date) if end_date else first
+    except (TypeError, ValueError):
+        raise CalendarError("Dates must be YYYY-MM-DD. Use calendar_today to work out 'tomorrow' or 'next week'.")
+    if last < first:
+        first, last = last, first
+    if (last - first).days >= MAX_SPAN_DAYS:
+        raise CalendarError(f"Ask about at most {MAX_SPAN_DAYS} days at a time.")
+    return first, last
+
+
+def _span(first, last):
+    return f"{first:%A} {first}" + (f" to {last:%A} {last}" if last > first else "")
+
+
+def _local(stamp, zone):
+    """A stored time ('2026-12-06T15:00:00Z', with an offset, or none) as a time in the calendar's zone."""
+    moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    if moment.tzinfo is None:
+        return moment  # stored as wall time already
+    return moment.astimezone(zone) if zone else moment.astimezone()
+
+
+def _on_days(event, first, last, zone):
+    """Whether the event is on any day from first to last, in the calendar's zone."""
+    if event["all_day"]:
+        return date.fromisoformat(event["start"][:10]) <= last and date.fromisoformat(event["end"][:10]) > first
+    start, end = _local(event["start"], zone), _local(event["end"], zone)
+    return start.date() <= last and (end.date() > first or (end.date() == first and end.time() > datetime.min.time()))
+
+
+def _event_line(event, zone, names):
+    """'- Fri 2026-12-25 10:00-11:30: Brunch (for Emma)'; all-day events by day."""
+    if event["all_day"]:
+        first = date.fromisoformat(event["start"][:10])
+        last = date.fromisoformat(event["end"][:10]) - timedelta(days=1)  # stored with an exclusive end
+        when = f"{first:%a} {first}" + (f" to {last:%a} {last}" if last > first else "") + " (all day)"
+    else:
+        start, end = _local(event["start"], zone), _local(event["end"], zone)
+        when = f"{start:%a} {start:%Y-%m-%d %H:%M}-" + (
+            f"{end:%H:%M}" if end.date() == start.date() else f"{end:%a} {end:%Y-%m-%d %H:%M}")
+    line = f"- {when}: {event['title']}"
+    who = [names[i] for i in (event.get("profile_ids") or [event.get("profile_id")]) if i in names]
+    if who:
+        line += f" (for {', '.join(who)})"
+    if event.get("description"):
+        text = " ".join(event["description"].split())
+        line += f". Notes: {text[:MAX_DESCRIPTION]}{'...' if len(text) > MAX_DESCRIPTION else ''}"
+    return line
+
+
+@server.tool()
+def calendar_events(start_date: str, end_date: str | None = None) -> str:
+    """What is on the Highlight calendar from one day to another (both included), in the calendar's time zone, for
+    questions like "what's on Saturday?" or "when is Emma's dentist appointment?". Use calendar_today first for
+    "today", "this weekend", "next week". At most 62 days at a time.
+
+    Args:
+        start_date: The first day, YYYY-MM-DD.
+        end_date: The last day, YYYY-MM-DD. Leave out for one day.
+    """
+    first, last = _days(start_date, end_date)
+    zone, _ = _zone()
+    utc = ZoneInfo("UTC")
+    start = datetime.combine(first, datetime.min.time(), zone or datetime.now().astimezone().tzinfo)
+    end = datetime.combine(last + timedelta(days=1), datetime.min.time(), start.tzinfo)
+    events = _call("GET", "/api/events", params={
+        "start": start.astimezone(utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "end": end.astimezone(utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    })
+    # The API takes all-day events as UTC days, so near midnight it gives one from the day before or after
+    events = [e for e in events if _on_days(e, first, last, zone)]
+    if not events:
+        return f"Nothing is on the calendar for {_span(first, last)}."
+    names = _profile_names()
+    return f"On the calendar for {_span(first, last)}:\n" + "\n".join(_event_line(e, zone, names) for e in events)
+
+
+@server.tool()
+def planned_meals(start_date: str, end_date: str | None = None) -> str:
+    """The meals planned from one day to another (both included): "what's for dinner tonight?", "what are we eating
+    this week?". Use calendar_today first for "today", "this week". At most 62 days at a time.
+
+    Args:
+        start_date: The first day, YYYY-MM-DD.
+        end_date: The last day, YYYY-MM-DD. Leave out for one day.
+    """
+    first, last = _days(start_date, end_date)
+    meals = _call("GET", "/api/meals", params={"start": first.isoformat(), "end": last.isoformat()})
+    if not meals:
+        return f"No meals are planned for {_span(first, last)}."
+    lines = []
+    for m in meals:
+        day = date.fromisoformat(m["date"])
+        line = f"- {day:%a} {day} {m['slot']}: {m['title']}"
+        if m.get("notes"):
+            line += f" ({m['notes']})"
+        if m.get("suggested"):
+            line += " [suggested, not kept yet]"
+        lines.append(line)
+    return f"Meals planned for {_span(first, last)}:\n" + "\n".join(lines)
+
+
+@server.tool()
+def find_recipe(name: str) -> str:
+    """A recipe from the household's recipe box, with its ingredients and steps: "what do I need for lasagna?", "how
+    do I make the cinnamon rolls?". Finds recipes whose title contains the name.
+
+    Args:
+        name: Part of the recipe's title, e.g. "lasagna".
+    """
+    wanted = " ".join(name.lower().split())
+    recipes = _call("GET", "/api/recipes")
+    found = [r for r in recipes if wanted and wanted in r["title"].lower()]
+    if not found:
+        words = set(wanted.split())
+        found = [r for r in recipes if words & set(r["title"].lower().split())]
+    if not found:
+        return f"No recipe in the box is called anything like '{name}'."
+    if len(found) > 1:
+        exact = [r for r in found if r["title"].lower() == wanted]
+        if not exact:
+            return "Several recipes match. Which one?\n" + "\n".join(f"- {r['title']}" for r in found[:20])
+        found = exact
+    r = found[0]
+    lines = [r["title"]]
+    if r.get("servings"):
+        lines.append(f"Serves: {r['servings']}")
+    times = [f"{label} {r[key]} min" for label, key in (("prep", "prep_minutes"), ("cook", "cook_minutes"))
+             if r.get(key)]
+    if times:
+        lines.append("Time: " + ", ".join(times))
+    lines += ["", "Ingredients:"] + [f"- {i}" for i in r["ingredients"]]
+    if r["steps"]:
+        lines += ["", "Steps:"] + [f"{n}. {s}" for n, s in enumerate(r["steps"], 1)]
+    if r.get("notes"):
+        lines += ["", f"Notes: {r['notes']}"]
+    return "\n".join(lines)
+
+
+# What people call the two lists that always exist
+_LIST_WORDS = {"grocery": "groceries", "shopping": "groceries", "todo": "to-dos", "todos": "to-dos",
+               "to-do": "to-dos", "to do": "to-dos", "to dos": "to-dos"}
+
+
+@server.tool()
+def get_list(name: str = "Groceries") -> str:
+    """Everything still to get or do on one of the household's lists: the grocery list (the default), the to-do list,
+    or another list by its name. Items already ticked off are left out. Use it when someone asks for the grocery list.
+
+    Args:
+        name: The list's name, e.g. "Groceries", "To-Dos", "Halloween". Leave out for the grocery list.
+    """
+    lists = _call("GET", "/api/lists")
+    wanted = " ".join(name.lower().split()).removeprefix("the ").removesuffix(" list")
+    wanted = _LIST_WORDS.get(wanted, wanted)
+    found = next((l for l in lists if l["name"].lower() == wanted), None) or next(
+        (l for l in lists if wanted and wanted in l["name"].lower()), None)
+    if found is None:
+        return f"There's no list called '{name}'. The lists are: " + ", ".join(l["name"] for l in lists) + "."
+    items = [i["text"] for i in found["items"] if not i["done"]]
+    if not items:
+        return f"{found['name']} is empty: nothing left on it."
+    count = f"{len(items)} item{'s' if len(items) != 1 else ''}"
+    return f"{found['name']} ({count}):\n" + "\n".join(f"- {t}" for t in items)
+
+
+@server.tool()
+def chores(day: str | None = None) -> str:
+    """Each person's chores for a day, done or not, with their star balance, then the "up for grabs" and "honey do"
+    chores: "what chores does Jack have today?", "has Emma done her chores?".
+
+    Args:
+        day: YYYY-MM-DD. Leave out for today.
+    """
+    zone, _ = _zone()
+    on = _days(day, None)[0] if day else datetime.now(zone).date()
+    boards = _call("GET", "/api/tasks/today", params={"day": on.isoformat()})
+    names = _profile_names()
+    lines = [f"Chores for {on:%A} {on}:"]
+    for board in boards:
+        if not board["tasks"]:
+            continue
+        if board["list"] == "profile":
+            heading = f"{names.get(board['profile_id'], 'Someone')} ({board['stars']} stars)"
+        else:
+            heading = "Up for grabs" if board["list"] == "grabs" else "Honey do"
+        lines.append(f"{heading}: {board['completed']} of {board['total']} done")
+        for t in board["tasks"]:
+            line = f"  - [{'x' if t['done'] else ' '}] {t['title']}"
+            if t["done"] and t.get("done_by") in names:
+                line += f" (done by {names[t['done_by']]})"
+            lines.append(line)
+    return "\n".join(lines) if len(lines) > 1 else f"No chores for {on:%A} {on}."
+
+
+# Open-Meteo's weather codes, in words
+_WEATHER = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "freezing fog",
+            51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 56: "freezing drizzle", 57: "freezing drizzle",
+            61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain", 67: "freezing rain",
+            71: "light snow", 73: "snow", 75: "heavy snow", 77: "snow grains", 80: "rain showers",
+            81: "rain showers", 82: "heavy rain showers", 85: "snow showers", 86: "heavy snow showers",
+            95: "thunderstorms", 96: "thunderstorms with hail", 99: "thunderstorms with hail"}
+
+
+@server.tool()
+def weather_forecast() -> str:
+    """The weather now and for the next days where the household is, as the calendar shows it: "will it rain
+    tomorrow?", "how cold is it?"."""
+    settings = _call("GET", "/api/settings/weather")
+    place = settings.get("location")
+    if not place:
+        return "No weather location is set in the Highlight app (Settings > Weather)."
+    forecast = _call("GET", "/api/weather", params={
+        "latitude": place["latitude"], "longitude": place["longitude"], "units": settings.get("units", "imperial"),
+        "timezone": place.get("timezone") or "",
+    })
+    degrees = "°F" if forecast["units"] == "imperial" else "°C"
+    now = forecast["current"]
+    lines = [f"Weather in {place['name']}:",
+             f"Now: {now['temperature']}{degrees} (feels like {now['apparent_temperature']}{degrees}), "
+             f"{_WEATHER.get(now['weather_code'], 'unknown')}"]
+    for d in forecast["daily"]:
+        day = date.fromisoformat(d["date"])
+        lines.append(f"- {day:%a} {day}: {_WEATHER.get(d['weather_code'], 'unknown')}, high {d['high']}{degrees}, "
+                     f"low {d['low']}{degrees}, {d['precipitation_chance'] or 0}% chance of rain or snow")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,12 @@ export interface ItemList {
   items: ListItem[];
 }
 
+/** What POST /api/lists/:id/items/combine did: items made, and items that went into one already on the list. */
+export interface CombineResult {
+  added: number;
+  combined: number;
+}
+
 /** Body for POST /api/lists. */
 export interface NewListInput {
   name: string;

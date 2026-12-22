@@ -1,5 +1,5 @@
 import { inject, Injectable, resource } from '@angular/core';
-import { ItemList, ListItem, NewListInput } from '../models';
+import { CombineResult, ItemList, ListItem, NewListInput } from '../models';
 import { ApiClient } from './api-client';
 import { LiveUpdatesService } from './live-updates.service';
 
@@ -47,6 +47,20 @@ export class ListService {
   async addItem(list: ItemList, text: string): Promise<void> {
     const item = await this.api.send<ListItem>('POST', `/api/lists/${list.id}/items`, { text });
     this.patchList(list.id, (items) => [item, ...items]);
+  }
+
+  /**
+   * Adds several items (a recipe's ingredients), each combined with an open item that is the same thing: "1 cup milk"
+   * onto "2 cups milk" makes "3 cups milk". Says how many were added as new items and how many were combined.
+   */
+  async addCombined(list: ItemList, texts: string[]): Promise<CombineResult> {
+    const result = await this.api.send<CombineResult & { list: ItemList }>(
+      'POST',
+      `/api/lists/${list.id}/items/combine`,
+      { items: texts },
+    );
+    this.lists.set(this.lists.value().map((l) => (l.id === list.id ? result.list : l)));
+    return { added: result.added, combined: result.combined };
   }
 
   /**

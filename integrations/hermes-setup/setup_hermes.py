@@ -476,6 +476,7 @@ def main():
 Done. Next:
   - Email a flyer photo to Hermes from {allowed[0] if allowed else 'an allowed address'}: the events show up under
     To review in the calendar's phone app. Put names in the subject (Emma, Jack) to say who they're for.
+  - Email Hermes a question: "what's on Saturday?", "send me the grocery list".
   - Try Meals > + > Plan with AI.
   - Give this PC ({pc_ip}) and the Pi ({calendar_ip}) fixed addresses in your router (a "DHCP reservation"): if
     either changes, run this again.

@@ -219,6 +219,8 @@ Goal: email (or Telegram) a flyer from anywhere, and the events land in the app'
   - The app password can be pasted with or without its spaces.
   - After changing `EMAIL_PASSWORD`, `docker restart hermes`. An `AUTHENTICATIONFAILED` in the logs usually means Hermes still has the old password.
 - Hermes adds its `mobile_device` tools to every platform, even one with an allowlist. Turned off with `agent: disabled_toolsets: [mobile_device]` in config.yaml.
+- **Questions by email (built 2026-12-21):** the same address answers questions from the allowed senders, using read-only tools: `calendar_events`, `planned_meals`, `find_recipe`, `get_list`, `chores`, `weather_forecast`. "Send me the grocery list" is a question too: Hermes' reply email is the list. Nothing is changed by a question. When the calendar's empty Settings > Time zone means "each screen's own", the tools use the weather location's zone.
+  - After a calendar update that changes the tools, `docker restart hermes`: Hermes keeps its copy of the tools server running, so new tools aren't seen until then. (`hermes tools` can't be run through `docker exec` without a terminal; `docker exec hermes hermes chat -Q -t highlight-calendar -q "send me the grocery list"` is a quick check.)
 - **Profiles from the subject:** "Emma, Jack" as the subject puts the events under those profiles (names are matched to profiles; unknown names are reported back in the reply). See the MCP README.
 - **Inbox cleanup:** Hermes only marks mail as read and never deletes it. Optional tidy-up in the Hermes Gmail account: script.google.com → new project, paste the code below, then Triggers → add a daily time-driven trigger for `cleanInbox`.
   ```js

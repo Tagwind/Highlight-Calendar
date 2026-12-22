@@ -1,8 +1,8 @@
 # Highlight calendar tools for Hermes (MCP server)
 
-Lets Hermes Agent hand events it finds to the Highlight calendar. Email a flyer photo, or write "dinner at Joe's Friday at 7", to Hermes, and the event appears in the app under **To review**.
+Lets Hermes Agent hand events it finds to the Highlight calendar, and answer questions about the household. Email a flyer photo, or write "dinner at Joe's Friday at 7", to Hermes, and the event appears in the app under **To review**. Email "what's on Saturday?" or "send me the grocery list", and Hermes emails back the answer.
 
-**Nothing goes on the calendar without a person checking it.** Every tool here only adds to the review list. A misread photo, or a hostile email that gets past the sender allowlist, can at worst leave something there to dismiss.
+**Nothing goes on the calendar without a person checking it.** Every tool here only adds to the review list, or only reads. A misread photo, or a hostile email that gets past the sender allowlist, can at worst leave something there to dismiss.
 
 ## Tools
 
@@ -13,6 +13,12 @@ Lets Hermes Agent hand events it finds to the Highlight calendar. Email a flyer 
 | `list_events_for_review` | What's waiting on the review list. |
 | `list_profiles` | The household's profiles, so Hermes can tell the sender which names exist. |
 | `calendar_today` | Today's date in the calendar's time zone, for "next Friday" and the like. |
+| `calendar_events` | What's on the calendar from one day to another, in the calendar's time zone. |
+| `planned_meals` | The meals planned from one day to another. |
+| `find_recipe` | A recipe from the recipe box, with its ingredients and steps. |
+| `get_list` | What's still on a list (Groceries by default, To-Dos, or one by name), without ticked-off items. Used for "send me the grocery list". |
+| `chores` | Each person's chores for a day, done or not, and their stars. |
+| `weather_forecast` | The weather now and for the coming days, at the weather location set in the app. |
 | `get_meal_plan_request` | A "Plan with AI" request from the meals screen: the empty meals to fill, its rules, the recipe box and recent meals. |
 | `suggest_meals` | Answers it: puts the picks on the meal plan as suggestions to keep or remove. The app checks each against the rules. |
 | `report_meal_plan_problem` | Answers it when nothing can be planned, with why. |
@@ -27,6 +33,7 @@ Hermes starts the server itself (over stdio) inside its container, using the Pyt
 - `POST /api/events/from-image`, which reads a photo with Ollama and saves what it finds as pending events.
 - `POST` and `GET /api/pending-events`.
 - `GET /api/settings/time`.
+- For questions, only reads: `GET /api/events`, `/api/meals`, `/api/recipes`, `/api/lists`, `/api/tasks/today`, `/api/settings/weather` and `/api/weather`.
 
 ## Setup
 
@@ -72,6 +79,14 @@ Hermes starts the server itself (over stdio) inside its container, using the Pyt
 
 Email the Hermes address from an allowed sender, with a flyer photo attached. Within a minute (more if the model has to load), Hermes should reply with what it found, and the companion app's **To review** tile should count it. Each event shows "Emailed by ...". On a large screen, the notification center says "N events ready for review" (within a minute); clicking it opens the list.
 
+### Asking questions
+
+Email a question instead: "what's on this weekend?", "what's for dinner tonight?", "what do I need for the lasagna?", "has Jack done his chores?", "will it snow tomorrow?". For **"send me the grocery list"**, Hermes' reply is the list, one item per line. The subject doesn't matter for questions. Only the allowed senders get answers, as with flyers.
+
+If Settings > Time zone is left empty in the app (each screen uses its own), the tools take the weather location's time zone for "today" and event times.
+
+### Replies to flyers
+
 Hermes' reply only summarises what went on the review list. It can't approve events, so it won't ask you to; approving is done in the app.
 
 ### Who the events are for
@@ -87,6 +102,7 @@ Put profile names in the subject, separated by commas, for example **`Emma, Jack
 
 - **The PC has to be on:** Ollama and Hermes run there.
 - **Moving Flask to the Pi:** set `HIGHLIGHT_URL` to the Pi's address, and make sure the Pi is reachable from the PC.
+- **After updating these tools**, `docker restart hermes`. Hermes keeps the server running, so it only sees new tools after a restart.
 - **Model swapping:** Hermes and the photo reading share the `qwen3.5:9b` model, but at different context sizes (64k and 8k). Ollama reloads the model when switching between them, which takes a few seconds.
 - **One conversation per sender.** Hermes keeps every email from a sender in one ongoing conversation, so it can pick up old habits from earlier replies. Email `/new` (empty subject, `/new` as the whole body) to start fresh, e.g. after changing these instructions.
 - **The inbox isn't cleaned up.** Hermes marks mail it has read as read, but never deletes it. Gmail's 15GB takes years to fill with flyer photos. To keep it tidy anyway, use a Google Apps Script in the Hermes Gmail account with a daily trigger that trashes read mail older than 30 days (see `docs/SETUP_NOTES.md`, section 5).

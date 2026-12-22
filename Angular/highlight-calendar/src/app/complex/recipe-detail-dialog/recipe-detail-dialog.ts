@@ -88,7 +88,10 @@ export class RecipeDetailDialog {
     this.edit.emit(r);
   }
 
-  /** Adds each ingredient to the Groceries list, as its own item. */
+  /**
+   * Adds the ingredients to the Groceries list. One that is already on it (not ticked off) is combined with it and the
+   * amounts added up, so "1 cup milk" onto "2 cups milk" makes "3 cups milk" rather than a second line.
+   */
   protected async toGroceries() {
     const r = this.recipe();
     if (!r?.ingredients.length || this.busy()) return;
@@ -101,16 +104,20 @@ export class RecipeDetailDialog {
       return;
     }
     this.busy.set(true);
-    let added = 0;
     try {
-      for (const item of r.ingredients) {
-        await this.lists.addItem(groceries, item);
-        added++;
-      }
-      this.toast.show({ title: `Added ${added} item${added === 1 ? '' : 's'} to ${groceries.name}`, kind: 'success' });
+      const { added, combined } = await this.lists.addCombined(groceries, r.ingredients);
+      this.toast.show({
+        title: added
+          ? `Added ${added} item${added === 1 ? '' : 's'} to ${groceries.name}`
+          : `Updated ${groceries.name}`,
+        description: combined
+          ? `${combined} combined with what was already there, amounts added up.`
+          : undefined,
+        kind: 'success',
+      });
     } catch (err) {
       this.toast.show({
-        title: added ? `Only ${added} of ${r.ingredients.length} were added` : 'Could not add them',
+        title: 'Could not add them',
         description: err instanceof Error ? err.message : undefined,
         kind: 'error',
       });

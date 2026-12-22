@@ -8,6 +8,7 @@ This guide sets up the calendar's optional AI features on a computer in your hom
 |---|---|---|
 | **Scan event** | On a phone, take a photo of a flyer or school calendar. The events in it go on the **To review** list. | Ollama |
 | **Email a flyer** | Email a photo, or a line like "dinner at Joe's Friday at 7", to the calendar's own email address. The events go on **To review**. | Ollama, Hermes, a Gmail account |
+| **Ask by email** | Email a question to the same address: "what's on Saturday?", "what's for dinner?", "send me the grocery list". Hermes answers by email from the calendar, meals, recipes, lists, chores and weather. | Ollama, Hermes, a Gmail account |
 | **Reward emails** | When a kid redeems a reward, the grown-ups get an email. | Hermes, a Gmail account |
 | **Plan with AI** | On the Meals screen, the AI fills empty meals from your recipe box or new ideas. | Ollama, Hermes |
 
@@ -110,7 +111,7 @@ Press **Test Ollama**. It should say Ollama answers and has the model.
 
 ---
 
-## Part 2: Hermes (email a flyer, reward emails, Plan with AI)
+## Part 2: Hermes (email a flyer, ask by email, reward emails, Plan with AI)
 
 > **The quick way.** Do step 4 (Hermes' Gmail account and app password) and step 5 (add Hermes next to Ollama). Then, on the PC, from the calendar's folder, run:
 >
@@ -266,6 +267,7 @@ Then:
 | "Hermes refused the request" | The secret in Settings doesn't match the one in step 8, or the connection's name isn't exactly `highlight-email` / `highlight-meal-plan`. `docker logs hermes` says `Invalid signature` for a wrong secret. |
 | An emailed flyer gets no answer | The sender must be in `EMAIL_ALLOWED_USERS`. `docker logs hermes` shows `AUTHENTICATIONFAILED` when the app password is wrong; fix it in `.hermes/.env`, then `docker restart hermes`. |
 | Hermes answers, but "can't reach the Highlight calendar" | `HIGHLIGHT_URL` in step 7 must be the Pi's IP address with `:5000`, and the Pi must be on. |
+| Hermes says it can't look something up that the calendar has (the grocery list, the weather) | Hermes still has the old calendar tools: after the calendar is updated, `docker restart hermes` on the PC. |
 | Plan with AI says "Hermes didn't answer in time" | The `webhook: [highlight-calendar]` line in step 7 is missing, or Hermes wasn't restarted after adding it. |
 
 More detail, including how each piece works and measured speeds, is in [SETUP_NOTES.md](SETUP_NOTES.md), sections 4 and 5, and in [integrations/hermes-mcp/README.md](../integrations/hermes-mcp/README.md).
