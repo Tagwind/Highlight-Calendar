@@ -41,7 +41,8 @@ both = sh.compose_text({"ollama", "hermes"}, True, "C:\\Users\\a b\\highlight-ai
 assert "driver: nvidia" in both and '"C:/Users/a b/highlight-ai/hermes:/opt/data"' in both, both
 assert '"/x/tools:/opt/highlight-mcp:ro"' in both and '"8644:8644"' in both and '"11434:11434"' in both
 assert "host.docker.internal:host-gateway" in both and "HERMES_UID" not in both
-assert "\nvolumes:\n  ollama:\n    name: ollama" in both
+assert "\nvolumes:\n  ollama:\n    name: ollama" in both and "external" not in both
+assert "    external: true" in sh.compose_text({"ollama"}, True, old_volume=True)  # the models from before
 cpu = sh.compose_text({"ollama"}, False)
 assert "nvidia" not in cpu and "hermes" not in cpu, cpu
 linux = sh.compose_text({"hermes"}, False, "/home/pi/highlight-ai/hermes", "/home/pi/highlight-ai/tools",

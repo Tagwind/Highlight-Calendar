@@ -223,10 +223,11 @@ def owner_ids():
     return uid, gid
 
 
-def compose_text(services, gpu, data_dir="", tools_dir="", ids=None):
+def compose_text(services, gpu, data_dir="", tools_dir="", ids=None, old_volume=False):
     """The docker-compose.yml for the containers this script runs: `services` is a set of 'ollama' and 'hermes'.
     Hermes reaches Ollama through this computer's published port (host.docker.internal), so either can be in another
-    compose file. `ids`: (uid, gid) for Hermes' user, on Linux."""
+    compose file. `ids`: (uid, gid) for Hermes' user, on Linux. `old_volume`: the models' volume is there already,
+    from an Ollama set up before, so its models are used (marked external, which Docker otherwise warns about)."""
     q = json.dumps  # a JSON string is a YAML string, and copes with spaces in paths
     lines = ["# Made by Highlight Calendar's AI setup (setup_ai.py). Run that again rather than changing this file.",
              "services:"]
@@ -274,6 +275,8 @@ def compose_text(services, gpu, data_dir="", tools_dir="", ids=None):
             lines += ["    environment:", f"      - HERMES_UID={ids[0]}", f"      - HERMES_GID={ids[1]}"]
     if "ollama" in services:
         lines += ["", "volumes:", f"  {OLLAMA_VOLUME}:", f"    name: {OLLAMA_VOLUME}"]
+        if old_volume:
+            lines.append("    external: true   # made before this file: the models already downloaded")
     return "\n".join(lines) + "\n"
 
 
@@ -355,11 +358,13 @@ def ollama_models():
 
 
 def wait_for_ollama(seconds=90):
-    for _ in range(seconds // 3):
+    deadline = time.monotonic() + seconds
+    while True:
         if ollama_models() is not None:
             return True
+        if time.monotonic() > deadline:
+            return False
         time.sleep(3)
-    return False
 
 
 def pull_model(model):
@@ -395,7 +400,9 @@ def pull_model(model):
 # --- The steps ----------------------------------------------------------------------------------------------------
 
 def inspect(name):
-    code, out = run("docker", "inspect", name)
+    """The container of that name, or None. Only containers: plain `docker inspect ollama` also finds the volume
+    called ollama (where the models are), which would pass for an Ollama that isn't there."""
+    code, out = run("docker", "container", "inspect", name)
     if code != 0:
         return None
     try:
@@ -458,6 +465,19 @@ def choose_speed():
     return False
 
 
+def old_models_volume():
+    """True when Ollama's volume is there and wasn't made by this script's compose file (an Ollama set up before):
+    it is then used as it is, models and all."""
+    code, out = run("docker", "volume", "inspect", OLLAMA_VOLUME)
+    if code != 0:
+        return False
+    try:
+        labels = json.loads(out)[0].get("Labels") or {}
+    except (ValueError, IndexError, AttributeError):
+        return False
+    return labels.get("com.docker.compose.project") != os.path.basename(STACK_DIR).lower()
+
+
 def our_compose():
     return os.path.join(STACK_DIR, "docker-compose.yml")
 
@@ -515,6 +535,9 @@ def make_stack(compose, want_hermes, gpu, model, base):
     if not services:
         return gpu, None
     missing = sorted(name for name in services if not inspect(name))
+    old_volume = "ollama" in services and old_models_volume()
+    if old_volume and "ollama" in missing:
+        say(f"  [ok] Models downloaded before are in the '{OLLAMA_VOLUME}' volume: the new Ollama uses them")
     if missing and not ask(f"Make {' and '.join(missing)} in Docker, in {STACK_DIR}?"):
         fail("Stopped. Or set them up by hand: docs/LOCAL_AI.md")
     if "hermes" in services:
@@ -522,7 +545,8 @@ def make_stack(compose, want_hermes, gpu, model, base):
         if not os.path.isfile(os.path.join(data_dir, "config.yaml")):
             write(os.path.join(data_dir, "config.yaml"), first_config(model))
     while True:
-        write(our_compose(), compose_text(services, gpu and "ollama" in services, data_dir, tools_dir, owner_ids()))
+        write(our_compose(), compose_text(services, gpu and "ollama" in services, data_dir, tools_dir, owner_ids(),
+                                          old_volume))
         say("  [..] starting the containers (the first time downloads them: a few minutes)")
         code, out = run(*compose, "-f", our_compose(), "up", "-d", timeout=1800, cwd=STACK_DIR)
         if code == 0:
@@ -541,8 +565,17 @@ def make_stack(compose, want_hermes, gpu, model, base):
 
 def check_ollama(model):
     """True when Ollama answers here and has the model (downloaded if it hasn't)."""
+    container = inspect(OLLAMA)
+    if ollama_models() is None:
+        if not container:
+            say(f"  [!!] There's no Ollama here: no '{OLLAMA}' container, and nothing answers on port {OLLAMA_PORT}. "
+                "Run this again and let it make one.")
+            return False
+        if not container.get("State", {}).get("Running"):
+            say(f"  [..] starting the {OLLAMA} container")
+            run("docker", "start", OLLAMA, timeout=120)
+        say("  [..] waiting for Ollama to answer (up to a minute and a half)")
     if not wait_for_ollama():
-        container = inspect(OLLAMA)
         if container and not (container.get("NetworkSettings", {}).get("Ports") or {}).get("11434/tcp"):
             say(f'  [!!] Ollama\'s port isn\'t published: add  ports: ["{OLLAMA_PORT}:11434"]  to its service in '
                 f"{compose_hint(container)}, then `docker compose up -d`")
