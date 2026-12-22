@@ -19,7 +19,7 @@ export interface AvailableUpdate {
   changes: string[];
 }
 
-export type UpdateState = 'idle' | 'checking' | 'installing' | 'restarting' | 'failed';
+export type UpdateState = 'idle' | 'checking' | 'installing' | 'restarting' | 'rebooting' | 'failed';
 
 /** Settings › General › Updates, as /api/system/update gives it. */
 export interface UpdateStatus extends VersionInfo {

@@ -10,13 +10,16 @@ It is safe to run again, and should be after every update, since new features ca
      calendar account,
   4. checks the built app (frontend/index.html) is there,
   5. on Linux (the Pi), offers to start the app on boot (a systemd service) and to show it full-screen on the
-     Pi's screen (the kiosk), and restarts the service so an update takes effect (system_setup.py).
+     Pi's screen (the kiosk), and to let an update restart the Pi when it needs to; restarts the service so an
+     update takes effect (system_setup.py).
 
 Only the standard library is used, because it runs before anything is installed.
 Options:
   --skip-packages            don't create the virtual environment or install packages (only .env and checks)
   --service / --no-service   set up the service, or leave it out, without asking
   --kiosk / --no-kiosk       set up the kiosk, or leave it out, without asking
+  --auto-restart / --no-auto-restart
+                             let an update restart the Pi when it needs to (a polkit rule), or don't, without asking
   --remove-kiosk             take the kiosk out of the desktop's autostart, and stop
   --no-restart               don't restart the service (the app's own updater restarts it itself)
 Questions are asked only in a terminal: run by deploy.sh nothing new is set up, but an existing service is restarted.
@@ -244,6 +247,7 @@ def main(args):
     interactive = sys.stdin.isatty()
     system_setup.setup_service(interactive, choice(args, "service"), restart="--no-restart" not in args)
     system_setup.setup_kiosk(interactive, choice(args, "kiosk"))
+    system_setup.setup_reboot(interactive, choice(args, "auto-restart"))
 
     say("\nDone. Next:")
     if os.path.isfile(system_setup.UNIT_PATH):

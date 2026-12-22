@@ -9,7 +9,9 @@ Settings > General > Updates shows what's new. Installing it:
   2. install.py: new packages, new .env keys, the service brought up to date. If that fails the pull is undone,
      so the app that restarts is the one that worked,
   3. a restart of the highlight service. The open screens notice the new build when they reconnect
-     (GET /api/system/version) and reload themselves.
+     (GET /api/system/version) and reload themselves. When part of the update applies only from the next boot (a
+     new kiosk.sh, or something install.py noted: system_setup.restart_needed), the Pi is restarted instead, if
+     install.py's polkit rule lets this user; if not, the notifications ask for a restart.
 
 Only a copy that runs as the highlight service (install.py) can install updates from the app, because something has
 to start it again, and only when no tracked file was changed by hand, which a pull could clash with. Otherwise the
@@ -38,6 +40,7 @@ from flask import Blueprint, jsonify
 from blueprints.notifications import remove_notification, send_notification, upsert_notification
 from changes import publish
 from db import get_db
+import system_setup
 from system_setup import SERVICE, UNIT_PATH
 
 logger = logging.getLogger(__name__)
@@ -52,6 +55,7 @@ MAX_CHANGES = 15
 # The notification center: one for "there's an update" (per new commit), one for an update that failed
 NOTIFICATION_KEY = "update-available"
 FAILED_KEY = "update-failed"
+RESTART_KEY = "update-restart"  # installed, but part of it waits for the Pi to restart (and it couldn't itself)
 ACTION = "open-updates"  # the frontend opens Settings > General > Updates (app.ts)
 # Settings keys
 CHECK_KEY = "update_last_check"  # JSON {at, error}
@@ -279,6 +283,7 @@ def check_now():
 
 def scheduled_check():
     """The background job (app.py). Quiet when this copy can't be checked or the user is already on it."""
+    restart_done()
     if check_problem() is None:
         try:
             check_now()
@@ -330,11 +335,28 @@ def _install():
                 log.write(f"\ninstall.py failed; went back to {old}: {'ok' if undo.returncode == 0 else undo.stderr}\n")
                 raise UpdateError("Installing the new version failed, so the calendar stays on the version it was "
                                   "on. The details are in update.log.")
+            # The desktop runs kiosk.sh once, at login: a new one runs from the next boot
+            if old and _out("diff", "--name-only", old, "HEAD", "--", "kiosk.sh") and system_setup.kiosk_installed():
+                system_setup.restart_needed("the kiosk")
+            waiting = system_setup.pending_restart()
+            reboot = bool(waiting) and system_setup.can_reboot()
+            if waiting:
+                log.write(f"\nApplies once the Pi restarts: {', '.join(waiting)}. "
+                          f"{'Restarting it now.' if reboot else 'It can not restart itself (install.py, in a terminal, can let it).'}\n")
         # The new files onto the SD card now. Linux writes them out up to a minute later; the power going off
         # before then left updated files empty (0 bytes), and an empty kiosk.sh means no calendar on the screen
         if hasattr(os, "sync"):
             os.sync()
         _notify(None)
+        if reboot:
+            _set_state("rebooting")
+            time.sleep(1)  # lets the screens hear it before the Pi goes
+            if _reboot():
+                return
+        if waiting:
+            send_notification("Restart the Pi to finish the update",
+                              "The update is installed. Part of it starts working once the Pi restarts.",
+                              drop_off_minutes=0, action_type=ACTION, key=RESTART_KEY)
         _set_state("restarting")
         time.sleep(1)  # lets the screens hear it before the server goes
         _restart()
@@ -355,6 +377,33 @@ def _failed(message):
                           key=FAILED_KEY)
     except ValueError:
         pass
+
+
+def _reboot():
+    """Restarts the Pi (systemd-logind; install.py's polkit rule lets this user). False when it was refused."""
+    logger.info("Update installed: restarting the Pi, which part of it needs")
+    system_setup.clear_restart()
+    try:
+        result = subprocess.run(["systemctl", "reboot"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logger.warning("Couldn't restart the Pi: %s", exc)
+        return False
+    if result.returncode != 0:
+        logger.warning("Couldn't restart the Pi: %s", _last_line(result.stderr))
+        system_setup.restart_needed("the update")
+        return False
+    return True
+
+
+def restart_done():
+    """At start-up: once the Pi has restarted, "Restart the Pi" is taken out of the notifications."""
+    if system_setup.pending_restart() is None:
+        db = get_db()
+        try:
+            remove_notification(db, RESTART_KEY)
+            db.commit()
+        finally:
+            db.close()
 
 
 def _restart():

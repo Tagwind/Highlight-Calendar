@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVICE = "highlight"
@@ -117,6 +118,101 @@ def setup_service(interactive, wanted=None, restart=True):
         say(f"  [ok] Restarted the {SERVICE} service, so it runs this version")
     else:
         say(f"  [!!] Couldn't restart the service: run  sudo systemctl restart {SERVICE}")
+
+
+# --- Restarting the Pi after an update ----------------------------------------------------------------------------
+# Some changes apply only from the next boot (kiosk.sh, which the desktop runs at login; labwc's touch setting; a new
+# font). install.py notes them in RESTART_FLAG, with the boot they were made in, and the app's updater
+# (blueprints/updates.py) restarts the Pi when it finds one. A flag from an earlier boot is already done.
+# Restarting needs root, or this polkit rule: install.py adds it when asked in a terminal.
+
+RESTART_FLAG = os.path.join(HERE, ".restart-needed")
+POLKIT_RULE = "/etc/polkit-1/rules.d/50-highlight-calendar.rules"
+
+
+def _boot_id():
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def restart_needed(reason):
+    """Notes that something applies only once the Pi has restarted (reason: a few words, for update.log)."""
+    boot = _boot_id()
+    if not boot:
+        return
+    reasons = pending_restart() or []
+    if reason not in reasons:
+        reasons.append(reason)
+    with open(RESTART_FLAG, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join([boot] + reasons) + "\n")
+
+
+def pending_restart():
+    """What waits for a restart (a list of reasons), or None. A flag from an earlier boot is taken away."""
+    lines = _read(RESTART_FLAG)
+    if not lines:
+        return None
+    if lines[0].strip() != _boot_id():
+        clear_restart()
+        return None
+    return [line for line in lines[1:] if line.strip()] or ["a change"]
+
+
+def clear_restart():
+    try:
+        os.remove(RESTART_FLAG)
+    except OSError:
+        pass
+
+
+def can_reboot():
+    """Whether this user may restart the Pi without a password (systemd-logind says "yes", not "challenge")."""
+    if not has_systemd() or not shutil.which("busctl"):
+        return False
+    result = subprocess.run(["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1",
+                             "org.freedesktop.login1.Manager", "CanReboot"], capture_output=True, text=True)
+    return result.returncode == 0 and '"yes"' in result.stdout
+
+
+def reboot_rule_text():
+    user = getpass.getuser()
+    return f"""// {MARKER}: made by install.py in {HERE}. Lets the calendar's service (user {user}) restart this
+// computer when an update needs it (blueprints/updates.py). Delete this file to take that away.
+polkit.addRule(function (action, subject) {{
+    if ((action.id == "org.freedesktop.login1.reboot" ||
+         action.id == "org.freedesktop.login1.reboot-multiple-sessions") &&
+        subject.user == "{user}") {{
+        return polkit.Result.YES;
+    }}
+}});
+"""
+
+
+def setup_reboot(interactive, wanted=None):
+    """Lets the app restart the Pi after an update. wanted: True/False from --auto-restart/--no-auto-restart, None
+    to ask. Only for the service (it is what installs updates); without a terminal it can only say how."""
+    if wanted is False or not has_systemd() or not os.path.isfile(UNIT_PATH):
+        return
+    if can_reboot():
+        say("  [ok] When an update needs it, the calendar restarts this computer by itself")
+        return
+    if not os.path.isdir(os.path.dirname(os.path.dirname(POLKIT_RULE))):
+        return  # no polkit: restart by hand
+    if not interactive:
+        say("  [--] An update that needs a restart asks for one in the notifications. To let the calendar restart "
+            "by itself, run ./install.sh in a terminal")
+        return
+    if wanted is None and not ask("When an update needs this computer restarted, restart it by itself?"):
+        say("  [--] Updates that need a restart will ask for one. Run install.py --auto-restart to change that.")
+        return
+    if sudo(["tee", POLKIT_RULE], interactive, text=reboot_rule_text()):
+        time.sleep(1)  # polkit notices the new rule by itself, in a moment
+        say(f"  [ok] When an update needs it, the calendar restarts this computer by itself ({POLKIT_RULE})")
+    else:
+        say(f"  [!!] Couldn't write {POLKIT_RULE} (sudo refused). Run install.py --auto-restart again later.")
 
 
 # --- The kiosk ---------------------------------------------------------------------------------------------------
@@ -320,6 +416,7 @@ def emoji_font(interactive):
     if has_emoji_font():
         return
     if sudo(["apt-get", "install", "-y", EMOJI_FONT], interactive):
+        restart_needed("the emoji font")
         say("  [ok] Installed the emoji font, so the calendar's emoji icons show (restart the Pi to see them)")
     else:
         say(f"  [!!] The calendar's emoji icons need a font: sudo apt install {EMOJI_FONT}, then restart the Pi")
@@ -329,6 +426,7 @@ def _touch(kind):
     if kind != "labwc":
         return
     if touch_scrolls():
+        restart_needed("the touchscreen setting")
         say("  [ok] The touchscreen scrolls by dragging (it no longer acts as a mouse); restart the Pi to apply")
     if kiosk_window():
         reload_labwc()

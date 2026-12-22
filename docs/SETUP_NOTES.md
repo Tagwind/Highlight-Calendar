@@ -33,9 +33,10 @@ Needs a Raspberry Pi with **Raspberry Pi OS with desktop** (Bookworm or newer, 6
    cd ~/highlight-calendar
    ./install.sh
    ```
-   Run it as your normal user, not with `sudo`: it asks for the password itself when it needs it. It installs the Python packages (a few minutes the first time), makes `.env` with new keys, and asks two questions (Enter means yes):
+   Run it as your normal user, not with `sudo`: it asks for the password itself when it needs it. It installs the Python packages (a few minutes the first time), makes `.env` with new keys, and asks three questions (Enter means yes):
    - **Start the calendar by itself whenever this computer starts?** Adds the `highlight` systemd service (`/etc/systemd/system/highlight.service`), runs it, and restarts it if it stops.
    - **Show the calendar full-screen on this computer's screen when it starts?** Adds `kiosk.sh` to the desktop's autostart (labwc on current Raspberry Pi OS; Wayfire and X11 also work), turns screen blanking off, and turns on the on-screen keyboard for a touchscreen. Installs Chromium if it's missing, and the emoji font (`fonts-noto-color-emoji`: Raspberry Pi OS trixie has none, so emoji icons show as boxes). An update can't install the font when `sudo` asks for a password; it says so in update.log, and `sudo apt install fonts-noto-color-emoji` then a restart does it.
+   - **When an update needs this computer restarted, restart it by itself?** Adds a polkit rule (`/etc/polkit-1/rules.d/50-highlight-calendar.rules`) that lets your user restart the Pi without a password, so the app's updater can (section 12). Only asked when the service is set up.
 2. `sudo reboot`. The Pi starts the app, then opens it full-screen.
 3. A new calendar opens on a **welcome screen with a QR code**. Scan it with a phone on the same Wi-Fi: the setup wizard opens on the phone, where typing is easier. When it's finished there, the wall display moves on to Home by itself. "Set up on this screen" runs the wizard on the Pi instead (with the on-screen keyboard), and "Skip setup" starts with an empty calendar.
 4. Copy `~/highlight-calendar/VanillaJs/.env` somewhere safe (section 1).
@@ -50,7 +51,7 @@ Needs a Raspberry Pi with **Raspberry Pi OS with desktop** (Bookworm or newer, 6
 
 **Updates and power cuts:** after an update the app saves the new files to the SD card at once (`os.sync`). Before 2026-12-21 a power cut within a minute or so of an update could leave updated files empty (0 bytes); an empty `kiosk.sh` means the calendar doesn't open at boot. To check: `git status` in the app folder lists them as changed; `git checkout -- <file>` brings them back.
 
-**Options:** `./install.sh --service --kiosk` answers yes without asking, `--no-service` / `--no-kiosk` no. Without a terminal (as `deploy.sh` runs it) nothing new is set up, but an existing service is restarted so an update runs.
+**Options:** `./install.sh --service --kiosk --auto-restart` answers yes without asking, `--no-service` / `--no-kiosk` / `--no-auto-restart` no. Without a terminal (as `deploy.sh` runs it) nothing new is set up, but an existing service is restarted so an update runs.
 
 **Already have a calendar on this Pi?** The service runs the app from the folder `install.sh` is in, with its own `.env` and `calendar.db`. To keep the old data, stop the old app and copy its `calendar.db` and `.env` into `VanillaJs/` before the first `./install.sh` (it then keeps the keys and doesn't show the setup wizard). A hand-made `highlight.service` is replaced only after asking.
 
@@ -516,6 +517,7 @@ Migrations also copy the database before they change it (`calendar.db.v<N>-<time
 1. `git pull --ff-only`. The built app comes with it, because `VanillaJs/frontend/` is in git.
 2. `install.py --no-restart`: new packages, new `.env` keys, the service unit brought up to date. If it fails, the pull is undone (`git reset --keep`), so the version that worked is still the one that runs. A notification says what happened. The full output is in `VanillaJs/update.log`.
 3. The server stops itself and systemd starts the new version. The unit has `Restart=always` for this; an older unit (`Restart=on-failure`) is restarted with `sudo -n systemctl restart highlight` instead.
+   **Or the whole Pi restarts**, when part of the update applies only from the next boot: the update changed `kiosk.sh` (the desktop runs it once, at login), or `install.py` changed something that needs it (labwc's touch setting, a new font). `install.py` notes those in `VanillaJs/.restart-needed` with the boot's id (`/proc/sys/kernel/random/boot_id`), so a note from an earlier boot counts as done. The updater runs `systemctl reboot`, which the polkit rule from `install.py` allows (`busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanReboot` says `"yes"`). Without the rule, it's `"challenge"`: the service restarts as usual, and a "Restart the Pi to finish the update" notification stays until the Pi has restarted. To add the rule later: `python3 install.py --auto-restart` in a terminal. To take it away: `sudo rm /etc/polkit-1/rules.d/50-highlight-calendar.rules`.
 4. Every open screen notices the new build when it reconnects (`build` in `/api/system/version`, a hash of `frontend/index.html`) and reloads itself (`services/update.service.ts`). This also happens after a `deploy.sh` or a manual update.
 
 **When it can't install from the app** (Settings says why and shows the commands to run by hand):

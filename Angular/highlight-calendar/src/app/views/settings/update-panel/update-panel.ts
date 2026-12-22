@@ -32,7 +32,9 @@ export class UpdatePanel {
   });
 
   /** Installing or restarting: the buttons wait. */
-  protected readonly busy = computed(() => ['installing', 'restarting'].includes(this.status()?.state ?? ''));
+  protected readonly busy = computed(() =>
+    ['installing', 'restarting', 'rebooting'].includes(this.status()?.state ?? ''),
+  );
 
   /** "Version 1.1.0 is available" or "An update is available". */
   protected readonly availableTitle = computed(() => {

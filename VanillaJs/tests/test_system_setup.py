@@ -156,4 +156,18 @@ assert "chrome-localhost" not in text and ss.MARKER not in text and 'identifier=
 assert ss.remove_kiosk_window() is False
 print("6 ok: the kiosk's labwc window rule is added once, beside the user's own rules, and removed again")
 
+# --- what waits for a restart of the Pi ---------------------------------------------------------------------------
+boot = ["boot-1"]
+ss._boot_id = lambda: boot[0]
+ss.RESTART_FLAG = os.path.join(home, ".restart-needed")
+assert ss.pending_restart() is None
+ss.restart_needed("the emoji font")
+ss.restart_needed("the kiosk")
+ss.restart_needed("the kiosk")
+assert ss.pending_restart() == ["the emoji font", "the kiosk"], ss.pending_restart()
+boot[0] = "boot-2"  # the Pi restarted: done
+assert ss.pending_restart() is None and not os.path.exists(ss.RESTART_FLAG)
+assert 'subject.user == "' in ss.reboot_rule_text() and "login1.reboot" in ss.reboot_rule_text()
+print("7 ok: a restart is noted once per reason, and is done once the Pi has restarted")
+
 print("ALL PASSED")

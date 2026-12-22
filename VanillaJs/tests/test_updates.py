@@ -168,4 +168,56 @@ assert updates.FAILED_KEY in notifications()
 assert c.get("/api/system/update").get_json()["available"]["version"] == "1.2.0"  # still offered
 print("6 ok: a failed install.py undoes the pull and says so")
 
+# --- an update that needs the Pi restarted (a new kiosk.sh) ---------------------------------------------------------
+import system_setup  # noqa: E402
+
+boot = ["boot-1"]
+system_setup._boot_id = lambda: boot[0]
+system_setup.RESTART_FLAG = os.path.join(tmp, ".restart-needed")
+system_setup.kiosk_installed = lambda: True
+reboots = []
+updates._reboot = lambda: reboots.append(True) or True
+
+
+def release_kiosk(version, text):
+    write(dev, "kiosk.sh", text)
+    git(dev, "add", "kiosk.sh")
+    release(version)
+    c.post("/api/system/update/check")
+
+
+# allowed to: the Pi is restarted instead of only the service
+system_setup.can_reboot = lambda: True
+release_kiosk("1.3.0", "echo kiosk 1\n")
+restarts.clear()
+install_and_wait()
+assert reboots and not restarts and updates._state["state"] == "rebooting", updates._state
+with open(os.path.join(pi, "update.log")) as f:
+    assert "once the Pi restarts: the kiosk" in f.read()
+
+# not allowed: the service restarts, and the notifications ask for a restart until the Pi has had one
+system_setup.clear_restart()
+system_setup.can_reboot = lambda: False
+release_kiosk("1.4.0", "echo kiosk 2\n")
+reboots.clear()
+restarts.clear()
+install_and_wait()
+assert restarts and not reboots and updates._state["state"] == "restarting", updates._state
+assert updates.RESTART_KEY in notifications()
+updates.restart_done()
+assert updates.RESTART_KEY in notifications()  # same boot: still waiting
+boot[0] = "boot-2"
+updates.restart_done()
+assert updates.RESTART_KEY not in notifications() and system_setup.pending_restart() is None
+
+# an update that doesn't change kiosk.sh just restarts the service
+system_setup.can_reboot = lambda: True
+release("1.5.0")
+c.post("/api/system/update/check")
+reboots.clear()
+restarts.clear()
+install_and_wait()
+assert restarts and not reboots, (restarts, reboots)
+print("7 ok: an update with a new kiosk.sh restarts the Pi when it may, and asks for a restart when it may not")
+
 print("\nALL PASSED")

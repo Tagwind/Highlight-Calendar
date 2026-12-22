@@ -39,3 +39,6 @@ build.sh
 
 # Where deploy.sh sends the app (host, user, path), per machine
 deploy.conf
+
+# Something an install did that applies once the Pi restarts (system_setup.py)
+.restart-needed
