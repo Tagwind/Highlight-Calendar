@@ -1,11 +1,16 @@
 """Google provider: request building and error mapping, with requests faked (no network)."""
 import os
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # VanillaJs
 sys.path.insert(0, ROOT)
 os.environ.pop("GOOGLE_CLIENT_ID", None)
 os.environ.pop("GOOGLE_CLIENT_SECRET", None)
+# The client can be saved in Settings too (blueprints/google_setup.py): an empty database has none
+os.environ["CALENDAR_DB_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
+import db as dbmod  # noqa: E402
+dbmod.init_db()
 
 from calendar_providers import google_calendar as g  # noqa: E402  (imports without the env vars now)
 from calendar_providers.base import FullSyncRequiredError, NotFoundError, ProviderError  # noqa: E402
@@ -16,7 +21,7 @@ try:
     p.get_auth_url("http://x", "s")
     raise AssertionError
 except ProviderError as exc:
-    assert "GOOGLE_CLIENT_ID" in str(exc)
+    assert "Settings > Calendars" in str(exc)
 os.environ["GOOGLE_CLIENT_ID"], os.environ["GOOGLE_CLIENT_SECRET"] = "id", "secret"
 assert p.is_configured()
 

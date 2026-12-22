@@ -130,10 +130,16 @@ App in `Angular/highlight-calendar/`.
 
 ## 3. Google Calendar (optional)
 
-1. In Google Cloud Console, create a project and enable the **Google Calendar API**.
-2. Set up the OAuth consent screen. While it's in testing, add each Google account that will connect as a test user.
-3. Create an **OAuth client ID** (web application). Add the redirect URI **exactly** as `<OAUTH_REDIRECT_BASE>/auth/google/callback`, e.g. `http://localhost:5000/auth/google/callback`. The port is part of the URI: changing `PORT` means registering the new one too.
-4. Put the client ID and secret in `.env`.
+**From the app (the way to do it):** Settings → Calendars → **Set up Google Calendar** (also on the setup wizard's Calendars step). Google requires every app to have its own OAuth client made in Google Cloud, and offers no way for an app to make one for someone, so the wizard (`complex/wizards/google-setup-wizard`) walks through it screen by screen, opening each Google Cloud page in a new tab:
+1. Make a project (`console.cloud.google.com/projectcreate`).
+2. Turn on the **Google Calendar API**.
+3. Set up the sign-in screen (Google Auth Platform → Get started: app name, support email, Audience **External**, contact email), then **Publish app** under Audience so it says **In production**.
+4. Make the OAuth client: **Web application**, with the redirect URI the wizard shows (with a Copy button), e.g. `http://localhost:5000/auth/google/callback`. Download its JSON file: Google shows the secret only then.
+5. Give the file to the wizard, or type in the client ID and secret.
+
+The server checks the client with Google before saving it (`blueprints/google_setup.py`): it sends a made-up sign-in code, and Google answers `invalid_client` for a wrong ID or secret but `invalid_grant` for a right one. A file whose redirect URIs don't include this calendar's, or a Desktop-type client, is explained instead of saved. It's saved in `app_settings` (`google_client_id`, and `google_client_secret` encrypted with `TOKEN_ENCRYPTION_KEY`) and works at once: no `.env` edit, no restart. The secret never goes back to the browser. "Set it up again" in Settings → Calendars replaces it. The Google Cloud part is easiest on a computer, at `http://highlight-calendar.local:5000`, and the wizard says so on the wall display; connecting accounts still happens on the wall display (below).
+
+**By hand instead:** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then a restart. They're used only when nothing is saved in Settings. The port is part of the redirect URI: changing `PORT` means registering the new one too.
 
 **Gotchas**
 - Google allows plain `http` only for `localhost`, so with the default `OAUTH_REDIRECT_BASE` **accounts are connected on the machine running the app** (the wall display). That works whether its browser is at `http://localhost:5000` or `http://highlight-calendar.local:5000`: the sign-in's details travel in Google's signed `state`, not a cookie, and the browser is sent back to the address it started on. From another device (a phone, a laptop) the app refuses before going to Google and says to use the wall display, because Google would send that device to its own `localhost`. Once connected, the account can be managed from any screen. Using another device needs an https address set up as `OAUTH_REDIRECT_BASE`.
@@ -545,8 +551,8 @@ The Pis see it at their next check, or straight away with **Check for updates**.
 
 **The steps** (`views/setup/`), each one a Settings panel, so a change is saved at once and Next doubles as Skip: the calendar's name, theme, time zone and time format → people (profiles) → connect calendars → weather → AI and email → backups → done (a QR code of the `.local` address for the phones' companion app, and what else is in Settings). "Skip setup" (after asking) and the last step both save `setup_complete`.
 
-**Google from a phone.** Google only allows signing in through `http://localhost` (section 3), so Google is connected on the wall display. On a phone the Calendars panel (in the wizard and in Settings) says so instead of offering a Connect button, from `connects_here` in `GET /api/calendar-accounts/providers`. Before `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are in `.env`, it says no calendar service is set up yet and points here. On the wall display it works inside the wizard: the sign-in comes back to `/#connect-wizard=...`, and while the wizard is open (`hl-setup-open` in sessionStorage) that leads back to its Calendars step instead of Settings.
+**Google from a phone.** Google only allows signing in through `http://localhost` (section 3), so Google is connected on the wall display. On a phone the Calendars panel (in the wizard and in Settings) says so instead of offering a Connect button, from `connects_here` in `GET /api/calendar-accounts/providers`. Before Google has its key, the panel offers **Set up Google Calendar** instead (section 3), which works from a phone or computer too. On the wall display it works inside the wizard: the sign-in comes back to `/#connect-wizard=...`, and while the wizard is open (`hl-setup-open` in sessionStorage) that leads back to its Calendars step instead of Settings.
 
-**Not in the wizard:** everything before the app runs (sections 1–3, the quick start), and the Google Cloud client (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `.env`). Reward emails, the Daily Word, Smart Home and the slideshow folder are left to Settings; the last step lists them.
+**Not in the wizard:** everything before the app runs (sections 1–2, the quick start). The Google Cloud client is set up from the Calendars step (section 3). Reward emails, the Daily Word, Smart Home and the slideshow folder are left to Settings; the last step lists them.
 
 **How to tell it's the first run.** The `setup_complete` setting: `GET /api/settings/setup` → `{"complete": false}` on a new install; the wizard sends `PUT /api/settings/setup` with `{"complete": true}` when it finishes or is skipped. Migration v22 set it for calendars that were already in use (any profiles, events, accounts, tasks or list items), so they don't get the wizard. Don't guess from "no profiles yet", because someone could delete them all.

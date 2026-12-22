@@ -10,13 +10,43 @@ from .base import (
 )
 
 
+# app_settings keys: the Google Cloud OAuth client, saved by the Google setup wizard (blueprints/google_setup.py)
+CLIENT_ID_KEY = "google_client_id"
+CLIENT_SECRET_KEY = "google_client_secret"  # encrypted with token_crypto, like the sign-ins
+
+
+def client_settings():
+    """(client id, client secret, source) of the Google Cloud OAuth client this server uses: what the setup wizard
+    saved (source 'settings'), else GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in .env ('env'), else ('', '', None).
+    Read each time, so a change needs no restart."""
+    from db import get_db
+    db = get_db()
+    try:
+        rows = db.execute("SELECT key, value FROM app_settings WHERE key IN (?, ?)",
+                          (CLIENT_ID_KEY, CLIENT_SECRET_KEY)).fetchall()
+    finally:
+        db.close()
+    saved = {row["key"]: row["value"] for row in rows if row["value"]}
+    if saved.get(CLIENT_ID_KEY) and saved.get(CLIENT_SECRET_KEY):
+        from cryptography.fernet import InvalidToken
+        from token_crypto import decrypt_token
+        try:
+            return saved[CLIENT_ID_KEY], decrypt_token(saved[CLIENT_SECRET_KEY]), "settings"
+        except InvalidToken:
+            pass  # TOKEN_ENCRYPTION_KEY changed: set up again, or .env's is used
+    client_id = (os.environ.get("GOOGLE_CLIENT_ID") or "").strip()
+    secret = (os.environ.get("GOOGLE_CLIENT_SECRET") or "").strip()
+    if client_id and secret:
+        return client_id, secret, "env"
+    return "", "", None
+
+
 def _client():
-    """(client id, client secret) from .env, read when needed so the app still starts without them (Google is
-    then just not offered)."""
-    client_id, secret = os.environ.get("GOOGLE_CLIENT_ID"), os.environ.get("GOOGLE_CLIENT_SECRET")
+    """(client id, client secret), read when needed so the app still starts without them (Google is then offered
+    as something to set up, in Settings > Calendars)."""
+    client_id, secret, _ = client_settings()
     if not (client_id and secret):
-        raise ProviderError("Google Calendar isn't set up on this server: GOOGLE_CLIENT_ID and "
-                            "GOOGLE_CLIENT_SECRET are missing from .env")
+        raise ProviderError("Google Calendar isn't set up on this calendar yet: set it up in Settings > Calendars")
     return client_id, secret
 
 
@@ -141,7 +171,7 @@ class GoogleCalendarProvider(CalendarProvider):
     auth_type = "oauth"
 
     def is_configured(self) -> bool:
-        return bool(os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET"))
+        return client_settings()[2] is not None
 
     def get_auth_url(self, redirect_uri: str, state: str) -> str:
         client_id, _ = _client()

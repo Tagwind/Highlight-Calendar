@@ -44,7 +44,8 @@ VENV_PYTHON = os.path.join(VENV, "Scripts", "python.exe") if WINDOWS else os.pat
 ENV_TEMPLATE_OPTIONAL = """
 # --- Optional: remove the # and fill in to turn a feature on (docs/SETUP_NOTES.md, section 1) ---
 
-# Google Calendar sync (section 3)
+# Google Calendar sync (section 3). Easier: Settings > Calendars > Set up Google Calendar, which saves these
+# for you and needs no restart. Set here, they're used when nothing is saved there.
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
 # OAUTH_REDIRECT_BASE=http://localhost:5000

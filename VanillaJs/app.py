@@ -48,6 +48,7 @@ from blueprints.weather import weather_bp
 from blueprints.word_game import word_game_bp
 from blueprints.smart_home import smart_home_bp
 from blueprints.ai_settings import ai_settings_bp
+from blueprints.google_setup import google_setup_bp
 from blueprints.backups import backups_bp, scheduled_backup, backup_overdue, BACKUP_HOUR
 from blueprints.updates import updates_bp, scheduled_check as scheduled_update_check, CHECK_HOURS
 
@@ -73,6 +74,7 @@ app.register_blueprint(weather_bp)
 app.register_blueprint(word_game_bp)
 app.register_blueprint(smart_home_bp)
 app.register_blueprint(ai_settings_bp)
+app.register_blueprint(google_setup_bp)
 app.register_blueprint(backups_bp)
 app.register_blueprint(updates_bp)
 app.register_blueprint(changes_bp)

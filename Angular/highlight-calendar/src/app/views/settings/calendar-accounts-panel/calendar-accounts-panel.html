@@ -107,14 +107,22 @@
   />
 }
 
-@if (providers.hasValue()) {
-  @if (providers.value().length === 0) {
-    <p class="calendar-empty-state calendar-setup-note">
-      No calendar service is set up on this calendar's server yet. Google Calendar needs a client ID and secret from
-      Google Cloud in the server's .env file: see docs/SETUP_NOTES.md, section 3. Restart the calendar after adding
-      them.
+@if (googleSetupOpen()) {
+  <hl-google-setup-wizard (closed)="googleSetupOpen.set(false)" (finished)="onGoogleSetUp($event)" />
+}
+
+@if (googleSetup.hasValue() && !googleSetup.value().configured) {
+  <div class="calendar-setup-card">
+    <p class="calendar-setup-card__text">
+      <strong>Google Calendar isn't set up yet.</strong> Google needs this calendar to have a key of its own, made in
+      Google Cloud. A guide walks you through it in about 10 minutes, and the calendar does the rest.
     </p>
-  } @else if (onWallDisplayOnly(); as labels) {
+    <hl-button label="Set up Google Calendar" (click)="googleSetupOpen.set(true)" />
+  </div>
+}
+
+@if (providers.hasValue()) {
+  @if (onWallDisplayOnly(); as labels) {
     <p class="calendar-empty-state calendar-setup-note">
       Connect {{ labels }} on the wall display, the screen this calendar runs on: its sign-in can only come back to that
       screen. Accounts connected there can be managed from here.
@@ -128,6 +136,14 @@
   }
   <hl-button [label]="syncing() === 'all' ? 'Syncing…' : 'Sync all'" [disabled]="syncing() !== null" (click)="sync()" />
 </div>
+
+@if (googleSetup.hasValue() && googleSetup.value().configured) {
+  <p class="calendar-setup-line">
+    Google Calendar's key
+    {{ googleSetup.value().source === 'env' ? "is in the server's .env file" : 'is set up' }}.
+    <button class="calendar-setup-line__link" type="button" (click)="googleSetupOpen.set(true)">Set it up again</button>
+  </p>
+}
 
 @if (syncResult(); as msg) {
   <p class="calendar-empty-state" role="status">{{ msg }}</p>

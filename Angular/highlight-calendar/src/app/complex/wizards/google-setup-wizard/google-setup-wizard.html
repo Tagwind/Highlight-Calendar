@@ -1,0 +1,184 @@
+<hl-dialog [open]="true" (closed)="closed.emit()">
+  <hl-wizard (cancelled)="closed.emit()" (completed)="finish()">
+    <hl-wizard-step stepId="intro" heading="Set up Google Calendar">
+      <div class="guide">
+        <p>
+          Google lets an app see a calendar only through a <strong>key of its own</strong>, made in Google Cloud. It's
+          free and takes about 10 minutes. Google won't let the calendar make it for you, so this walks you through each
+          screen, and the calendar does the rest.
+        </p>
+        <ul class="guide__facts">
+          <li>
+            Use the Google account you want to own the key. It doesn't have to be the one whose calendar you connect.
+          </li>
+          <li>Each step opens the right Google Cloud page in a new tab. Come back here after each one.</li>
+          <li>Nothing here costs anything, and Google doesn't ask for a credit card for this.</li>
+        </ul>
+        @if (onServer() && computerAddress(); as address) {
+          <p class="guide__tip">
+            <strong>Easier on a computer:</strong> Google Cloud's pages are big. On a computer on the same Wi-Fi, open
+            <strong>{{ address }}</strong>, then Settings → Calendars → Set up Google Calendar. When the key is in, come
+            back here to connect the account.
+          </p>
+        }
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="project" heading="1. Make a project">
+      <div class="guide">
+        <p>A project is the folder in Google Cloud the key lives in.</p>
+        <a class="guide__open" [href]="links.createProject" target="_blank" rel="noopener">Open “New project” ↗</a>
+        <ol class="guide__steps">
+          <li>Sign in with your Google account if it asks. The first time, agree to the terms of service.</li>
+          <li>Project name: <strong>Highlight Calendar</strong>. Leave Location as it is.</li>
+          <li>Click <strong>Create</strong>, and wait a few seconds until it says the project was made.</li>
+          <li>
+            Check the new project is the one picked: its name shows at the top left of the page, next to the Google
+            Cloud logo. If it isn't, click there and pick <strong>Highlight Calendar</strong>.
+          </li>
+        </ol>
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="api" heading="2. Turn on the Google Calendar API">
+      <div class="guide">
+        <p>This lets the project read and change calendars.</p>
+        <a class="guide__open" [href]="links.calendarApi" target="_blank" rel="noopener"
+          >Open “Google Calendar API” ↗</a
+        >
+        <ol class="guide__steps">
+          <li>Check <strong>Highlight Calendar</strong> is the project shown at the top.</li>
+          <li>Click <strong>Enable</strong>. (If it says <strong>Manage</strong> instead, it's already on.)</li>
+        </ol>
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="consent" heading="3. Set up the sign-in screen">
+      <div class="guide">
+        <p>This is the page Google shows when someone connects their calendar.</p>
+        <a class="guide__open" [href]="links.authOverview" target="_blank" rel="noopener"
+          >Open “Google Auth Platform” ↗</a
+        >
+        <ol class="guide__steps">
+          <li>Click <strong>Get started</strong>. (No button? It's set up already: skip to the last two points.)</li>
+          <li>
+            <strong>App information:</strong> App name <strong>Highlight Calendar</strong>, and your email as the user
+            support email. <strong>Next</strong>.
+          </li>
+          <li><strong>Audience:</strong> pick <strong>External</strong>. <strong>Next</strong>.</li>
+          <li><strong>Contact information:</strong> your email again. <strong>Next</strong>.</li>
+          <li>
+            Tick that you agree to the user data policy, then <strong>Continue</strong> and <strong>Create</strong>.
+          </li>
+          <li>
+            Now publish it, or every sign-in stops working after 7 days:
+            <a [href]="links.audience" target="_blank" rel="noopener">open “Audience” ↗</a>, click
+            <strong>Publish app</strong> under Publishing status, and <strong>Confirm</strong>. It should say
+            <strong>In production</strong>.
+          </li>
+          <li>
+            Google doesn't need to review it for a household. When you connect a calendar later, Google says it
+            <em>hasn't verified this app</em>: that's expected for your own key. Click <strong>Advanced</strong>, then
+            <strong>Go to Highlight Calendar</strong>.
+          </li>
+        </ol>
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="client" heading="4. Make the key">
+      <div class="guide">
+        <p>Google calls the key an <strong>OAuth client</strong>.</p>
+        <a class="guide__open" [href]="links.createClient" target="_blank" rel="noopener"
+          >Open “Create OAuth client” ↗</a
+        >
+        <ol class="guide__steps">
+          <li>Application type: <strong>Web application</strong>.</li>
+          <li>Name: <strong>Highlight Calendar</strong>.</li>
+          <li>
+            Under <strong>Authorized redirect URIs</strong>, click <strong>Add URI</strong> and paste this, exactly as
+            it is:
+            <hl-copy-field class="guide__copy" ariaLabel="Redirect URI" [value]="redirectUri()" />
+          </li>
+          <li>Leave <strong>Authorized JavaScript origins</strong> empty, and click <strong>Create</strong>.</li>
+          <li>
+            A box shows the new client. Click <strong>Download JSON</strong> and keep the file (its name starts with
+            <code>client_secret_</code>). <strong>Do it now:</strong> Google shows the secret only this once.
+          </li>
+        </ol>
+        <p class="guide__note">
+          Missed the download? Open the client in the Clients list, use <strong>Add secret</strong>, and copy the new
+          secret along with the client ID for the next step.
+        </p>
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="key" heading="5. Give the key to the calendar" [beforeAdvance]="saveClient">
+      <div class="guide">
+        <div class="mode-switch" role="radiogroup" aria-label="How to give the key">
+          <hl-button label="The downloaded file" [selected]="mode() === 'file'" (click)="mode.set('file')" />
+          <hl-button label="Type it in" [selected]="mode() === 'paste'" (click)="mode.set('paste')" />
+        </div>
+
+        @if (mode() === 'file') {
+          <p>Choose the file you downloaded. It's usually in your Downloads folder.</p>
+          <label class="file-pick">
+            <input type="file" accept=".json,application/json" (change)="pickFile($event)" />
+            <span class="file-pick__button">Choose file</span>
+            <span class="file-pick__name">{{ fileName() ?? 'No file chosen' }}</span>
+          </label>
+        } @else {
+          <p>Copy both from the client's page in Google Cloud (Clients, then the client's name).</p>
+          <label class="field" for="google-client-id">
+            <span class="field__label">Client ID</span>
+            <hl-text-input
+              inputId="google-client-id"
+              placeholder="…apps.googleusercontent.com"
+              [value]="clientId()"
+              (valueChange)="clientId.set($event)"
+            />
+          </label>
+          <label class="field" for="google-client-secret">
+            <span class="field__label">Client secret</span>
+            <hl-text-input
+              inputId="google-client-secret"
+              type="password"
+              placeholder="GOCSPX-…"
+              [value]="clientSecret()"
+              (valueChange)="clientSecret.set($event)"
+            />
+          </label>
+        }
+
+        <p class="guide__note">The calendar checks the key with Google, then keeps the secret encrypted.</p>
+        @if (saving()) {
+          <p class="guide__status" role="status">Checking with Google…</p>
+        }
+        @if (error(); as message) {
+          <p class="guide__error" role="alert">{{ message }}</p>
+        }
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step
+      stepId="done"
+      heading="Google Calendar is set up"
+      [finalLabel]="status()?.connects_here ? 'Connect a Google calendar' : 'Done'"
+    >
+      <div class="guide">
+        <p>The key works. Anyone in the house can now connect their Google calendar.</p>
+        @if (warning(); as message) {
+          <p class="guide__note">{{ message }} If connecting doesn't work, run this setup again.</p>
+        }
+        @if (status()?.connects_here) {
+          <p>Next, sign in with the Google account whose calendar you want here, and pick its calendars.</p>
+        } @else {
+          <p>
+            <strong>Connect the accounts on the wall display</strong> (the calendar's own screen): Settings → Calendars
+            → Connect a calendar. Google only sends the sign-in back to that screen. After that, the accounts can be
+            managed from anywhere.
+          </p>
+        }
+      </div>
+    </hl-wizard-step>
+  </hl-wizard>
+</hl-dialog>

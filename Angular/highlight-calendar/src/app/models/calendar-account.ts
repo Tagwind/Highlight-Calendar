@@ -76,3 +76,17 @@ export interface CalendarAccount {
   /** Changes made here that haven't reached the provider yet (lost if the account is disconnected). */
   pending_changes?: number;
 }
+
+/** Google Calendar's setup on this server (GET /api/calendar-accounts/google/setup): the Google Cloud client. */
+export interface GoogleSetupStatus {
+  configured: boolean;
+  /** Where the client comes from: saved by the setup wizard, or .env; null before it's set up. */
+  source: 'settings' | 'env' | null;
+  client_id: string | null;
+  /** What the client in Google Cloud must have as its redirect URI, exactly. */
+  redirect_uri: string;
+  /** Whether a Google account can be connected from this browser (only on the wall display). */
+  connects_here: boolean;
+  /** After saving: Google couldn't be reached to check it. */
+  warning?: string | null;
+}

@@ -1,0 +1,13 @@
+<div class="hl-copy">
+  <input
+    #field
+    class="hl-copy__value"
+    type="text"
+    readonly
+    [value]="value()"
+    [attr.aria-label]="ariaLabel()"
+    (focus)="select()"
+    (click)="select()"
+  />
+  <hl-button [label]="copied() ? 'Copied' : 'Copy'" (click)="copy()" />
+</div>

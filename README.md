@@ -49,7 +49,7 @@ The screen shows a welcome page with a QR code. Scan it with a phone on the same
 
 1. The calendar's name, theme and time zone
 2. The people in your household
-3. Connecting calendars
+3. Connecting calendars. The first time, **Set up Google Calendar** walks you through making the free key Google requires (about 10 minutes in Google Cloud, easiest on a computer); the calendar checks and saves it itself
 4. Weather
 5. AI and email (optional)
 6. Backups

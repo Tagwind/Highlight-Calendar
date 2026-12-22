@@ -102,3 +102,36 @@
 .calendar-note--error {
   color: var(--danger);
 }
+
+.calendar-setup-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius-md);
+}
+
+.calendar-setup-card__text {
+  margin: 0;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.calendar-setup-line {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.calendar-setup-line__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -6,6 +6,7 @@ export * from './chip/chip';
 export * from './color-picker/color-picker';
 export * from './confetti/confetti';
 export * from './confirm-dialog/confirm-dialog';
+export * from './copy-field/copy-field';
 export * from './date-picker/date-picker';
 export * from './dialog/dialog';
 export * from './drawer/drawer';

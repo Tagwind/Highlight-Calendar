@@ -3,17 +3,18 @@ import { ActivatedRoute } from '@angular/router';
 import { Button, Checkbox } from '../../../base-components';
 import { Icon } from '../../../icon';
 import { ConnectCalendarWizard } from '../../../complex/wizards/connect-calendar-wizard/connect-calendar-wizard';
+import { GoogleSetupWizard } from '../../../complex/wizards/google-setup-wizard/google-setup-wizard';
 import { ApiClient } from '../../../services/api-client';
 import { LiveUpdatesService } from '../../../services/live-updates.service';
 import { ConfirmService } from '../../../services/confirm.service';
 import { ErrorReporter } from '../../../services/error-reporter.service';
 import { AppSettingsService } from '../../../services/app-settings.service';
-import { CalendarAccount as Account, CalendarProviderInfo, SyncedCalendar } from '../../../models';
+import { CalendarAccount as Account, CalendarProviderInfo, GoogleSetupStatus, SyncedCalendar } from '../../../models';
 import { timeFormatter } from '../../../utils/time-utils';
 
 @Component({
   selector: 'hl-calendar-accounts-panel',
-  imports: [Button, Icon, ConnectCalendarWizard, Checkbox],
+  imports: [Button, Icon, ConnectCalendarWizard, GoogleSetupWizard, Checkbox],
   templateUrl: './calendar-accounts-panel.html',
   styleUrl: './calendar-accounts-panel.scss',
 })
@@ -60,6 +61,22 @@ export class CalendarAccountsPanel {
     loader: ({ abortSignal }) =>
       this.api.get<CalendarProviderInfo[]>('/api/calendar-accounts/providers', { signal: abortSignal }),
   });
+
+  /** Whether Google Calendar has its Google Cloud key here; before it does, the panel offers to set it up. */
+  protected googleSetup = resource({
+    loader: ({ abortSignal }) =>
+      this.api.get<GoogleSetupStatus>('/api/calendar-accounts/google/setup', { signal: abortSignal }),
+  });
+
+  protected googleSetupOpen = signal(false);
+
+  /** The key is in: Google is offered now. On the wall display, the account can be connected straight away. */
+  protected onGoogleSetUp(connectNow: boolean) {
+    this.googleSetupOpen.set(false);
+    this.googleSetup.reload();
+    this.providers.reload();
+    if (connectNow) this.openWizard();
+  }
 
   /** The services that can be connected from this browser: the "Connect a calendar" button opens these. */
   protected readonly connectable = computed(() =>
