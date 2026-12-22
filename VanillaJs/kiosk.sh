@@ -22,6 +22,14 @@ if [ -z "$BROWSER" ]; then
   exit 1
 fi
 
+# Touch: on a Wayland desktop (labwc, wayfire) Chromium must run on Wayland itself. Run through XWayland, it gets the
+# touchscreen as a mouse, so dragging selects text instead of scrolling. --touch-events=enabled makes the page get
+# touches on any desktop.
+PLATFORM=()
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  PLATFORM=(--ozone-platform=wayland)
+fi
+
 while true; do
   # A power cut looks like a crash to Chromium, which then offers to restore the last session: say it closed cleanly
   PREFS="$HOME/.config/chromium/Default/Preferences"
@@ -38,6 +46,8 @@ while true; do
     --disable-features=Translate \
     --password-store=basic \
     --check-for-update-interval=31536000 \
+    "${PLATFORM[@]}" \
+    --touch-events=enabled \
     --enable-wayland-ime \
     --wayland-text-input-version=3 \
     "$URL"

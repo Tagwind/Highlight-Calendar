@@ -44,6 +44,8 @@ Needs a Raspberry Pi with **Raspberry Pi OS with desktop** (Bookworm or newer, 6
 
 **Getting to the desktop** (the kiosk reopens Chromium if it closes): from another computer, `ssh` in and run `pkill -f kiosk.sh; pkill chromium`. It comes back at the next restart. To turn it off for good: `./install.sh --remove-kiosk`.
 
+**Touch scrolling:** dragging should scroll lists and Settings. If it selects text instead, Chromium is getting the touchscreen as a mouse. `kiosk.sh` runs Chromium on Wayland itself (`--ozone-platform=wayland`) whenever the desktop is Wayland, and turns touch events on; a change to `kiosk.sh` takes effect after a restart of the Pi. If it still happens, check that labwc doesn't turn touch into a mouse: in `~/.config/labwc/rc.xml` (or `/etc/xdg/labwc/rc.xml`), a `<touch ... mouseEmulation="yes"/>` line must say `"no"`.
+
 **Options:** `./install.sh --service --kiosk` answers yes without asking, `--no-service` / `--no-kiosk` no. Without a terminal (as `deploy.sh` runs it) nothing new is set up, but an existing service is restarted so an update runs.
 
 **Already have a calendar on this Pi?** The service runs the app from the folder `install.sh` is in, with its own `.env` and `calendar.db`. To keep the old data, stop the old app and copy its `calendar.db` and `.env` into `VanillaJs/` before the first `./install.sh` (it then keeps the keys and doesn't show the setup wizard). A hand-made `highlight.service` is replaced only after asking.
