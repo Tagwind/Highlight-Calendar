@@ -66,8 +66,19 @@ describe('GoogleSetupWizard', () => {
   it('suggests a computer for the Google Cloud part, and shows the redirect URI to paste', async () => {
     expect(text()).toContain('http://highlight-calendar.local:5000');
     await next(4);
-    const copy = el().querySelector('hl-copy-field input') as HTMLInputElement;
+    const copy = el().querySelector('hl-copy-field[ariaLabel="Redirect URI"] input') as HTMLInputElement;
     expect(copy.value).toBe('http://localhost:5000/auth/google/callback');
+  });
+
+  it("gives the Branding page's home page, privacy policy and domain to paste, so the app can be published", async () => {
+    await next(3);
+    const value = (label: string) =>
+      (el().querySelector(`hl-copy-field[ariaLabel="${label}"] input`) as HTMLInputElement).value;
+    expect(['Application home page', 'Application privacy policy link', 'Authorized domain'].map(value)).toEqual([
+      'https://github.com/Tagwind/Highlight-Calendar',
+      'https://github.com/Tagwind/Highlight-Calendar/blob/main/PRIVACY.md',
+      'github.com',
+    ]);
   });
 
   it('keeps the wizard on the key step until the server accepts the key, then offers to connect', async () => {

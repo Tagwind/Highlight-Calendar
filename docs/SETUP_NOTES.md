@@ -133,7 +133,7 @@ App in `Angular/highlight-calendar/`.
 **From the app (the way to do it):** Settings → Calendars → **Set up Google Calendar** (also on the setup wizard's Calendars step). Google requires every app to have its own OAuth client made in Google Cloud, and offers no way for an app to make one for someone, so the wizard (`complex/wizards/google-setup-wizard`) walks through it screen by screen, opening each Google Cloud page in a new tab:
 1. Make a project (`console.cloud.google.com/projectcreate`).
 2. Turn on the **Google Calendar API**.
-3. Set up the sign-in screen (Google Auth Platform → Get started: app name, support email, Audience **External**, contact email), then **Publish app** under Audience so it says **In production**.
+3. Set up the sign-in screen (Google Auth Platform → Get started: app name, support email, Audience **External**, contact email). Then **Branding**: Application home page `https://github.com/Tagwind/Highlight-Calendar`, privacy policy `https://github.com/Tagwind/Highlight-Calendar/blob/main/PRIVACY.md`, authorized domain `github.com`; no logo (a logo makes Google want to review it). Since late 2026 Google keeps **Publish app** greyed out ("complete your configuration on the Branding page") until those are filled in. Then **Publish app** under Audience so it says **In production**.
 4. Make the OAuth client: **Web application**, with the redirect URI the wizard shows (with a Copy button), e.g. `http://localhost:5000/auth/google/callback`. Download its JSON file: Google shows the secret only then.
 5. Give the file to the wizard, or type in the client ID and secret.
 

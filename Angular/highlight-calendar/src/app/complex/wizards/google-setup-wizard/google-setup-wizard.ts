@@ -10,8 +10,17 @@ export const GOOGLE_CLOUD_LINKS = {
   createProject: 'https://console.cloud.google.com/projectcreate',
   calendarApi: 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com',
   authOverview: 'https://console.cloud.google.com/auth/overview',
+  branding: 'https://console.cloud.google.com/auth/branding',
   audience: 'https://console.cloud.google.com/auth/audience',
   createClient: 'https://console.cloud.google.com/auth/clients/create',
+};
+
+/** What Google's Branding page needs before it lets an app be published: the project's own pages, the same for
+ * every household (PRIVACY.md in the repository). */
+export const GOOGLE_BRANDING = {
+  homePage: 'https://github.com/Tagwind/Highlight-Calendar',
+  privacyPolicy: 'https://github.com/Tagwind/Highlight-Calendar/blob/main/PRIVACY.md',
+  domain: 'github.com',
 };
 
 /**
@@ -36,6 +45,7 @@ export class GoogleSetupWizard {
   finished = output<boolean>();
 
   protected readonly links = GOOGLE_CLOUD_LINKS;
+  protected readonly branding = GOOGLE_BRANDING;
   protected status = signal<GoogleSetupStatus | null>(null);
   /** This calendar's address for a computer, for doing the Google Cloud part there. */
   protected computerAddress = signal<string | null>(null);

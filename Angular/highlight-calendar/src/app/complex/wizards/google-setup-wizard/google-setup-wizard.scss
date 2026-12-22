@@ -123,3 +123,11 @@
 .field__label {
   font-weight: 600;
 }
+
+.guide__label {
+  display: block;
+  margin-top: 8px;
+  margin-bottom: 2px;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}

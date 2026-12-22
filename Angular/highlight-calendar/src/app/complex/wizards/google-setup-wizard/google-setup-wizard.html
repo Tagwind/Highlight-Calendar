@@ -60,7 +60,7 @@
           >Open “Google Auth Platform” ↗</a
         >
         <ol class="guide__steps">
-          <li>Click <strong>Get started</strong>. (No button? It's set up already: skip to the last two points.)</li>
+          <li>Click <strong>Get started</strong>. (No button? It's set up already: skip to the last three points.)</li>
           <li>
             <strong>App information:</strong> App name <strong>Highlight Calendar</strong>, and your email as the user
             support email. <strong>Next</strong>.
@@ -69,6 +69,18 @@
           <li><strong>Contact information:</strong> your email again. <strong>Next</strong>.</li>
           <li>
             Tick that you agree to the user data policy, then <strong>Continue</strong> and <strong>Create</strong>.
+          </li>
+          <li>
+            Google only lets it be published once it has a home page and a privacy policy. Highlight Calendar's own are
+            the same for everyone:
+            <a [href]="links.branding" target="_blank" rel="noopener">open “Branding” ↗</a> and paste these three. Leave
+            the logo and the terms of service empty (a logo makes Google want to review it). <strong>Save</strong>.
+            <span class="guide__label">Application home page</span>
+            <hl-copy-field ariaLabel="Application home page" [value]="branding.homePage" />
+            <span class="guide__label">Application privacy policy link</span>
+            <hl-copy-field ariaLabel="Application privacy policy link" [value]="branding.privacyPolicy" />
+            <span class="guide__label">Authorized domains: <strong>Add domain</strong></span>
+            <hl-copy-field ariaLabel="Authorized domain" [value]="branding.domain" />
           </li>
           <li>
             Now publish it, or every sign-in stops working after 7 days:
