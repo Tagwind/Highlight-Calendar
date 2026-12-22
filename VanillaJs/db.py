@@ -846,6 +846,13 @@ def _v22_setup_complete(db):
         db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('setup_complete', '1')")
 
 
+def _v23_retired_profile_icons(db):
+    """The DiceBear profile icons (bots1-7, clay1-5, skyline1-5, sprout1-5) were replaced by new ones. A profile
+    still set to one of them shows the first letter of its name instead, as if no icon was chosen."""
+    old = [f"bots{i}" for i in range(1, 8)] + [f"{s}{i}" for s in ("clay", "skyline", "sprout") for i in range(1, 6)]
+    db.execute(f"UPDATE profiles SET icon = NULL WHERE icon IN ({', '.join('?' * len(old))})", old)
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -880,6 +887,7 @@ MIGRATIONS = (
     (_v20_word_game_difficulty, False),
     (_v21_meal_plans, False),
     (_v22_setup_complete, False),
+    (_v23_retired_profile_icons, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

@@ -191,6 +191,19 @@ assert not glob.glob(fresh + ".*.bak")
 conn.close()
 print("ok: new database created at the latest version, no backup")
 
+# --- profiles still on a retired icon show their first letter; the new icons stay ----------------------------
+conn = sqlite3.connect(fresh)
+conn.execute("INSERT INTO profiles (name, color, icon) VALUES ('Old', '#000000', 'skyline3')")
+conn.execute("INSERT INTO profiles (name, color, icon) VALUES ('New', '#000000', 'fun-fox')")
+conn.execute(f"PRAGMA user_version = {len(newdb.MIGRATIONS) - 1}")
+conn.commit()
+conn.close()
+migrate_with_new(fresh)
+conn = sqlite3.connect(fresh)
+assert dict(conn.execute("SELECT name, icon FROM profiles")) == {"Old": None, "New": "fun-fox"}
+conn.close()
+print("ok: retired profile icons are cleared, new ones kept")
+
 # --- older SQLite that can't DROP COLUMN: the JSON columns stay, unused ------------------------------------
 old = load_old("c62f98c")
 path = os.path.join(TMP, "old_sqlite.db")
