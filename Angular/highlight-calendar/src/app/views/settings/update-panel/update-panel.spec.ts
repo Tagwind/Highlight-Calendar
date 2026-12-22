@@ -38,6 +38,9 @@ describe('UpdatePanel', () => {
       available: null,
       state: 'idle',
       error: null,
+      auto_restart: true,
+      auto_restart_fix: 'cd ~/highlight-calendar && ./install.sh',
+      ssh_login: 'pi@highlight.local',
     };
     calls = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -108,5 +111,26 @@ describe('UpdatePanel', () => {
     status.error = 'Installing the new version failed, so the calendar stays on the version it was on.';
     await start();
     expect(el().querySelector('[role="alert"]')!.textContent).toContain('stays on the version');
+  });
+
+  it('says the Pi restarts by itself after an update that needs it', async () => {
+    await start();
+    expect(el().textContent).toContain('it restarts by itself');
+    expect(el().querySelector('hl-copy-field')).toBeNull();
+  });
+
+  it("gives the command to run when the Pi can't restart itself yet", async () => {
+    status = { ...status, auto_restart: false };
+    await start();
+    expect(el().textContent).toContain('ssh pi@highlight.local');
+    expect((el().querySelector('hl-copy-field input') as HTMLInputElement).value).toBe(
+      'cd ~/highlight-calendar && ./install.sh',
+    );
+  });
+
+  it("says nothing about restarting where the calendar doesn't install its own updates", async () => {
+    status = { ...status, auto_restart: null };
+    await start();
+    expect(el().textContent).not.toContain('Restarting after an update');
   });
 });

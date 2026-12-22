@@ -34,4 +34,13 @@ export interface UpdateStatus extends VersionInfo {
   state: UpdateState;
   /** Why the last install failed, while state is 'failed'. */
   error: string | null;
+  /**
+   * Whether an update that needs the Pi restarted restarts it by itself (install.py's permission); null where this
+   * copy doesn't install its own updates.
+   */
+  auto_restart: boolean | null;
+  /** The command that turns it on, run in a terminal on the Pi. */
+  auto_restart_fix: string;
+  /** How to reach the Pi over ssh, e.g. pi@highlight.local. */
+  ssh_login: string;
 }

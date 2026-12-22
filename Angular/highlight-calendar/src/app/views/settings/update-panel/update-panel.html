@@ -20,8 +20,8 @@
         } @else if (s.state === 'rebooting') {
           <span class="setting-row__label">Restarting the Pi…</span>
           <div class="setting-row__desc" role="status">
-            Part of the update starts working once the Pi has restarted. This page reloads by itself when it's back,
-            in a minute or two.
+            Part of the update starts working once the Pi has restarted. This page reloads by itself when it's back, in
+            a minute or two.
           </div>
         } @else if (s.available; as update) {
           <span class="setting-row__label">{{ availableTitle() }}</span>
@@ -69,5 +69,29 @@
         }
       </div>
     </div>
+    @if (s.auto_restart !== null && s.auto_restart !== undefined) {
+      <div class="setting-row">
+        <div class="setting-row__text">
+          <span class="setting-row__label">Restarting after an update</span>
+          @if (s.auto_restart) {
+            <div class="setting-row__desc">
+              When an update needs the Pi restarted, it restarts by itself, and the calendar comes back in a minute or
+              two.
+            </div>
+          } @else {
+            <div class="setting-row__desc">
+              When an update needs the Pi restarted, a notification asks you to restart it. To let it restart by itself,
+              the Pi needs your password once. On a computer on the same Wi-Fi, open a terminal (PowerShell on Windows,
+              Terminal on a Mac), connect with <code>ssh {{ s.ssh_login }}</code
+              >, and run this. (Or run it in a terminal on the Pi itself.)
+            </div>
+            <hl-copy-field class="fix" ariaLabel="Command to run on the Pi" [value]="s.auto_restart_fix" />
+            <div class="setting-row__desc">
+              It asks for the Pi's password, then this page says it restarts by itself. Nothing else changes.
+            </div>
+          }
+        </div>
+      </div>
+    }
   }
 </div>

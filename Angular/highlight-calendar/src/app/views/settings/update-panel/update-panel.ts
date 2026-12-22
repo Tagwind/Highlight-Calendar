@@ -2,6 +2,7 @@ import { Component, computed, DestroyRef, ElementRef, inject, signal } from '@an
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AppSettingsService, ConfirmService, UpdateService } from '../../../services';
+import { CopyField } from '../../../base-components';
 import { formatWhen } from '../../../utils/time-utils';
 
 /**
@@ -11,6 +12,7 @@ import { formatWhen } from '../../../utils/time-utils';
  */
 @Component({
   selector: 'hl-update-panel',
+  imports: [CopyField],
   templateUrl: './update-panel.html',
   styleUrl: './update-panel.scss',
 })

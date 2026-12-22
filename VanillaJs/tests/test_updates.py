@@ -218,4 +218,15 @@ install_and_wait()
 assert restarts and not reboots, (restarts, reboots)
 print("7 ok: an update that needs a restart restarts the Pi when it may, and asks for one when it may not")
 
+# --- Settings says whether the Pi restarts itself, and how to let it -----------------------------------------------
+system_setup.can_reboot = lambda: False
+s = c.get("/api/system/update").get_json()
+assert s["auto_restart"] is False and s["auto_restart_fix"].endswith("./install.sh"), s
+assert "@" in s["ssh_login"] and s["ssh_login"].endswith(".local"), s
+system_setup.can_reboot = lambda: True
+assert c.get("/api/system/update").get_json()["auto_restart"] is True
+updates.under_service = lambda: False
+assert c.get("/api/system/update").get_json()["auto_restart"] is None
+print("8 ok: the status says whether the Pi restarts itself, with the command and ssh login to turn it on")
+
 print("\nALL PASSED")

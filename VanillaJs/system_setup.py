@@ -192,8 +192,10 @@ polkit.addRule(function (action, subject) {{
 
 
 def setup_reboot(interactive, wanted=None):
-    """Lets the app restart the Pi after an update. wanted: True/False from --auto-restart/--no-auto-restart, None
-    to ask. Only for the service (it is what installs updates); without a terminal it can only say how."""
+    """Lets the app restart the Pi after an update, without asking: it comes with the service (which installs the
+    updates), and its sudo is the same one the service setup just used. wanted=False (--no-auto-restart) leaves it
+    out. Without a terminal sudo can't ask for the password, so it says how instead; Settings > General > Updates
+    says so too (blueprints/updates.py, auto_restart)."""
     if wanted is False or not has_systemd() or not os.path.isfile(UNIT_PATH):
         return
     if can_reboot():
@@ -205,14 +207,12 @@ def setup_reboot(interactive, wanted=None):
         say("  [--] An update that needs a restart asks for one in the notifications. To let the calendar restart "
             "by itself, run ./install.sh in a terminal")
         return
-    if wanted is None and not ask("When an update needs this computer restarted, restart it by itself?"):
-        say("  [--] Updates that need a restart will ask for one. Run install.py --auto-restart to change that.")
-        return
     if sudo(["tee", POLKIT_RULE], interactive, text=reboot_rule_text()):
         time.sleep(1)  # polkit notices the new rule by itself, in a moment
-        say(f"  [ok] When an update needs it, the calendar restarts this computer by itself ({POLKIT_RULE})")
+        say(f"  [ok] When an update needs it, the calendar restarts this computer by itself ({POLKIT_RULE}; "
+            "install.py --no-auto-restart leaves it out)")
     else:
-        say(f"  [!!] Couldn't write {POLKIT_RULE} (sudo refused). Run install.py --auto-restart again later.")
+        say(f"  [!!] Couldn't write {POLKIT_RULE} (sudo refused). Run ./install.sh again later.")
 
 
 # --- The kiosk ---------------------------------------------------------------------------------------------------

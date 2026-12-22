@@ -170,4 +170,24 @@ assert ss.pending_restart() is None and not os.path.exists(ss.RESTART_FLAG)
 assert 'subject.user == "' in ss.reboot_rule_text() and "login1.reboot" in ss.reboot_rule_text()
 print("7 ok: a restart is noted once per reason, and is done once the Pi has restarted")
 
+# --- the restart permission comes with the service, without a question ------------------------------------------------
+ss.POLKIT_RULE = os.path.join(etc, "polkit-1", "rules.d", "50-highlight-calendar.rules")
+os.makedirs(os.path.dirname(ss.POLKIT_RULE), exist_ok=True)
+with open(ss.UNIT_PATH, "w", encoding="utf-8") as f:
+    f.write("# Highlight Calendar" + chr(10))
+ss.can_reboot = lambda: False
+calls = []
+ss.sudo = lambda args, interactive, text=None: calls.append(args) or True
+ss.ask = lambda question, default=True: (_ for _ in ()).throw(AssertionError("asked: " + question))
+ss.setup_reboot(interactive=True)
+assert calls == [["tee", ss.POLKIT_RULE]], calls  # no question
+calls.clear()
+ss.setup_reboot(interactive=True, wanted=False)  # --no-auto-restart
+ss.setup_reboot(interactive=False)  # an update: no terminal for the password, so it only says how
+assert calls == [], calls
+ss.can_reboot = lambda: True
+ss.setup_reboot(interactive=True)  # already allowed
+assert calls == [], calls
+print("8 ok: the restart permission is added with the service without asking, unless --no-auto-restart")
+
 print("ALL PASSED")

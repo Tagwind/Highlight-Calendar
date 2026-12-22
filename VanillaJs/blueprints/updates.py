@@ -209,6 +209,29 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def auto_restart_fix():
+    """The command that turns automatic restarts on, for Settings to show when they're off: install.py adds the
+    polkit rule, which needs the password once, so it's run in a terminal. In this copy's own folder."""
+    folder = os.path.dirname(APP_DIR)  # the clone: install.sh is next to VanillaJs/
+    home = os.path.expanduser("~")
+    if folder == home or folder.startswith(home + os.sep):
+        folder = "~" + folder[len(home):]
+    return f"cd {folder} && ./install.sh"
+
+
+def ssh_login():
+    """How to reach this machine over ssh, e.g. pi@highlight.local: this user, at the machine's own name, which the
+    Pi's avahi announces as <hostname>.local."""
+    import getpass
+    import socket
+    try:
+        user = getpass.getuser()
+    except (KeyError, OSError):
+        user = "pi"
+    host = socket.gethostname().split(".")[0] or "raspberrypi"
+    return f"{user}@{host}.local"
+
+
 def status():
     problem = check_problem()
     last = _last_check()
@@ -222,6 +245,11 @@ def status():
         "available": None if problem else available(),
         "state": _state["state"],
         "error": _state["error"],
+        # Whether an update that needs the Pi restarted can do it itself (install.py's polkit rule); None where the
+        # app isn't the service that installs updates, so there's nothing to say
+        "auto_restart": system_setup.can_reboot() if under_service() else None,
+        "auto_restart_fix": auto_restart_fix(),
+        "ssh_login": ssh_login(),
     }
 
 
