@@ -48,6 +48,11 @@ export class UpdateService {
   }
 
   /** Starts installing; the server restarts when it is done, and this page reloads then. Rejects with why not. */
+  /** The Settings switch: whether an update that needs the Pi restarted restarts it by itself. */
+  async setAutoRestart(on: boolean): Promise<void> {
+    this.status.set(await this.api.send<UpdateStatus>('PUT', '/api/system/update/auto-restart', { on }));
+  }
+
   async install(): Promise<void> {
     this.status.set(await this.api.send<UpdateStatus>('POST', '/api/system/update/install'));
   }

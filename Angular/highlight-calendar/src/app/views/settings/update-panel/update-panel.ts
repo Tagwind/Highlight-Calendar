@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, ElementRef, inject, signal } from '@an
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AppSettingsService, ConfirmService, UpdateService } from '../../../services';
-import { CopyField } from '../../../base-components';
+import { CopyField, Toggle } from '../../../base-components';
 import { formatWhen } from '../../../utils/time-utils';
 
 /**
@@ -12,7 +12,7 @@ import { formatWhen } from '../../../utils/time-utils';
  */
 @Component({
   selector: 'hl-update-panel',
-  imports: [CopyField],
+  imports: [CopyField, Toggle],
   templateUrl: './update-panel.html',
   styleUrl: './update-panel.scss',
 })
@@ -70,6 +70,17 @@ export class UpdatePanel {
         if (f !== 'updates') return;
         void loaded.then(() => setTimeout(() => this.host.nativeElement.scrollIntoView?.({ block: 'start' })));
       });
+  }
+
+  /** The switch: whether an update that needs the Pi restarted restarts it by itself. */
+  protected async setAutoRestart(on: boolean) {
+    this.actionError.set(null);
+    try {
+      await this.updates.setAutoRestart(on);
+    } catch (err) {
+      this.actionError.set(err instanceof Error ? err.message : "Couldn't change it");
+      await this.updates.load(); // the switch shows what's saved
+    }
   }
 
   protected async checkNow() {

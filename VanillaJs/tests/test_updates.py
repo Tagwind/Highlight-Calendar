@@ -227,6 +227,22 @@ system_setup.can_reboot = lambda: True
 assert c.get("/api/system/update").get_json()["auto_restart"] is True
 updates.under_service = lambda: False
 assert c.get("/api/system/update").get_json()["auto_restart"] is None
+# The Settings switch: off, an update that needs a restart asks for it instead of restarting the Pi
+updates.under_service = lambda: True
+assert c.get("/api/system/update").get_json()["auto_restart_on"] is True
+assert c.put("/api/system/update/auto-restart", json={"on": "no"}).status_code == 400
+assert c.put("/api/system/update/auto-restart", json={"on": False}).get_json()["auto_restart_on"] is False
+system_setup.clear_restart()
+boot[0] = "boot-3"
+release_needing_restart("1.6.0")
+reboots.clear()
+restarts.clear()
+install_and_wait()
+assert restarts and not reboots, (restarts, reboots)
+assert updates.RESTART_KEY in notifications()
+with open(os.path.join(pi, "update.log")) as f:
+    assert "switched off in Settings" in f.read()
+assert c.put("/api/system/update/auto-restart", json={"on": True}).get_json()["auto_restart_on"] is True
 print("8 ok: the status says whether the Pi restarts itself, with the command and ssh login to turn it on")
 
 print("\nALL PASSED")

@@ -350,19 +350,15 @@ Send to Hermes (meals screen)
 
 The Sleep button in the sidebar shows a full-screen slideshow (with the time) of every photo in one folder **and all the folders inside it**. The backend reads the photos, not the browser, so the folder has to be one **the machine running Flask** can open.
 
-Settings → General → "Sleep slideshow folder" takes the path, then shows how many photos it found (or why it couldn't open the folder).
+**A photo share on a NAS or another computer (the usual way):** Settings → General → Sleep screen → **Connect a photo share** opens a wizard:
+1. What you need, and where to find the share's address on a Synology, Windows or a Mac.
+2. The share's address (`\\192.168.1.5\photos`, a folder inside it may follow), a username and a password. The calendar signs in right away and says plainly what's wrong (wrong password, no such share, the NAS can't be reached, the account can't open the folder).
+3. A folder picker: open the folder with the photos (Up goes back).
+4. How many photos it found.
 
-**On the Pi:** mount the share, then give the mount point (e.g. `/mnt/photos`).
-1. `sudo apt install cifs-utils`
-2. `sudo mkdir -p /mnt/photos`
-3. Put the share's login in `/etc/samba/photos-credentials` (`username=...` and `password=...` on two lines), then `sudo chmod 600 /etc/samba/photos-credentials`.
-4. Add to `/etc/fstab` (one line; read-only is enough):
-   `//nas/photos /mnt/photos cifs credentials=/etc/samba/photos-credentials,ro,uid=pi,gid=pi,iocharset=utf8,_netdev,x-systemd.automount 0 0`
-5. `sudo systemctl daemon-reload && sudo mount -a`, then `ls /mnt/photos` to check.
+The server reads the share itself over SMB (the `smbprotocol` package, `VanillaJs/photo_share.py`), so there's nothing to mount, no `sudo` and nothing to set up on the Pi, and it works the same on Windows. The setting holds `smb://host/share/folder`; the login is kept in the settings database, the password encrypted with `TOKEN_ENCRYPTION_KEY` (`photo_share_host`, `photo_share_user`, `photo_share_password`). Settings then shows the share with **Change** (the wizard again) and **Disconnect** (forgets the login too). API: `GET/PUT/DELETE /api/slideshow/share`, `POST /api/slideshow/share/check`, `GET /api/slideshow/share/folders`. Best: an account on the NAS that can only read that folder. SMB 2 or newer is needed (any NAS or Windows from the last ten years; SMB 1 is off on those anyway).
 
-`x-systemd.automount` mounts it when first used, so a NAS that is still starting up doesn't hold up the Pi's boot. Use the user `highlight.service` runs as for `uid`/`gid`.
-
-**On a Windows PC running Flask:** a mapped drive (`Z:\Photos`) works when Flask runs as the same signed-in user who mapped it (as `python app.py` in a terminal does). A Windows service doesn't see mapped drives: give the network path (`\nas\photos`) instead.
+**A folder the server can open:** type it in the box under the button instead (e.g. `/home/pi/Pictures`). Settings shows how many photos it found, or why it couldn't open the folder. A share mounted by hand works this way too, if you'd rather (on the Pi: `cifs-utils` and an `/etc/fstab` line with `x-systemd.automount`, then give the mount point). On a Windows PC running Flask, a mapped drive (`Z:\Photos`) works when Flask runs as the user who mapped it; a network path (`\\nas\photos`) works too.
 
 **What it shows**
 - Images browsers can display: jpg, png, gif, webp, bmp, avif. Not HEIC (iPhone's default; set the iPhone to "Most Compatible" or export as JPEG) and not videos.
@@ -383,7 +379,7 @@ Settings → General:
 - Weather: on/off, city, units.
 - Countdown cycling; the time the "today is the day" pop-up starts.
 - Completed tasks behavior; "Up for grabs" and "Honey do" list names.
-- Sleep slideshow: the photo folder (section 6), the time per photo, and Auto sleep (Never, or after 5 minutes up to 4 hours untouched the calendar goes to the sleep screen by itself). Tapping the sleep screen wakes it back to the page it was on. Phones never auto-sleep.
+- Sleep slideshow: the photo share or folder (section 6, with a wizard), the time per photo, and Auto sleep (Never, or after 5 minutes up to 4 hours untouched the calendar goes to the sleep screen by itself). Tapping the sleep screen wakes it back to the page it was on. Phones never auto-sleep.
 - Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Sent through Hermes (section 5, "Sending email through Hermes"); until that is set up the setting says so. A failed reward email shows in the notification center.
 - Backups: the backup folder, when the last one was made, and "Back up now" (section 11).
 
@@ -524,7 +520,7 @@ Migrations also copy the database before they change it (`calendar.db.v<N>-<time
 2. `install.py --no-restart`: new packages, new `.env` keys, the service unit brought up to date. If it fails, the pull is undone (`git reset --keep`), so the version that worked is still the one that runs. A notification says what happened. The full output is in `VanillaJs/update.log`.
 3. The server stops itself and systemd starts the new version. The unit has `Restart=always` for this; an older unit (`Restart=on-failure`) is restarted with `sudo -n systemctl restart highlight` instead.
    **The kiosk starts again** when the update brought a new `kiosk.sh` (the desktop runs it once, at login): `install.py` sees a running `kiosk.sh` older than the file, stops it and Chromium, and starts it again in the desktop's session with `systemd-run --user` (the app is the same user, so no root; started from the service, it would stop with the service). A newly installed font closes Chromium, which the kiosk opens again.
-   **Or the whole Pi restarts**, when part of the update still applies only from the next boot: labwc's touch setting, or a kiosk that couldn't be started again (no desktop session). `install.py` notes those in `VanillaJs/.restart-needed` with the boot's id (`/proc/sys/kernel/random/boot_id`), so a note from an earlier boot counts as done. The updater runs `systemctl reboot`, which the polkit rule from `install.py` allows (`busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanReboot` says `"yes"`). Without the rule, it's `"challenge"`: the service restarts as usual, and a "Restart the Pi to finish the update" notification stays until the Pi has restarted. Settings → General → Updates shows which (`auto_restart` in `GET /api/system/update`), and when it's missing shows the command to add it (`./install.sh` in the app's folder, in a terminal, with the `ssh` login to reach the Pi). The rule can't be added from the app: it needs the Pi's password, and the app never asks for or stores it, because the app has no sign-in and that password would make anyone on the Wi-Fi root. To take it away: `sudo rm /etc/polkit-1/rules.d/50-highlight-calendar.rules`.
+   **Or the whole Pi restarts**, when part of the update still applies only from the next boot: labwc's touch setting, or a kiosk that couldn't be started again (no desktop session). `install.py` notes those in `VanillaJs/.restart-needed` with the boot's id (`/proc/sys/kernel/random/boot_id`), so a note from an earlier boot counts as done. The updater runs `systemctl reboot`, which the polkit rule from `install.py` allows (`busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanReboot` says `"yes"`). Without the rule, it's `"challenge"`: the service restarts as usual, and a "Restart the Pi to finish the update" notification stays until the Pi has restarted. Settings → General → Updates shows which (`auto_restart` in `GET /api/system/update`), and when it's missing shows the command to add it (`./install.sh` in the app's folder, in a terminal, with the `ssh` login to reach the Pi). The rule can't be added from the app: it needs the Pi's password, and the app never asks for or stores it, because the app has no sign-in and that password would make anyone on the Wi-Fi root. To take it away: `sudo rm /etc/polkit-1/rules.d/50-highlight-calendar.rules`. **To keep the Pi from restarting by itself** without taking the rule away, switch off "Restarting after an update" in Settings → General → Updates (`PUT /api/system/update/auto-restart` with `{"on": false}`, the `update_auto_restart` setting): the update then leaves the "Restart the Pi to finish the update" notification instead.
 4. Every open screen notices the new build when it reconnects (`build` in `/api/system/version`, a hash of `frontend/index.html`) and reloads itself (`services/update.service.ts`). This also happens after a `deploy.sh` or a manual update.
 
 **When it can't install from the app** (Settings says why and shows the commands to run by hand):

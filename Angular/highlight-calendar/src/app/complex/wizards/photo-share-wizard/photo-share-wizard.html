@@ -1,0 +1,136 @@
+<hl-dialog [open]="true" (closed)="closed.emit()">
+  <hl-wizard (cancelled)="closed.emit()" (completed)="finish()">
+    <hl-wizard-step stepId="intro" heading="Show photos from a NAS or another computer">
+      <div class="guide">
+        <p>
+          The sleep screen can show the photos in a <strong>shared folder</strong> on a NAS (Synology, QNAP, …) or a
+          computer at home. The calendar reads them itself: nothing to install or set up on the Pi.
+        </p>
+        <p>You need three things:</p>
+        <ol class="guide__steps">
+          <li>
+            <strong>The share's address</strong>, like <code>\\192.168.1.5\photos</code>: the NAS or computer's address,
+            then the shared folder's name.
+            <ul class="guide__where">
+              <li>
+                <strong>Synology:</strong> Control Panel → Shared Folder shows the names. The address is in Control
+                Panel → Network (or Info Center).
+              </li>
+              <li>
+                <strong>Windows:</strong> right-click the folder → Properties → Sharing.
+                <strong>Network Path</strong> is the address. Not shared yet? Click <strong>Share…</strong> there first.
+              </li>
+              <li>
+                <strong>Mac:</strong> System Settings → General → Sharing → turn on <strong>File Sharing</strong>; the ⓘ
+                button shows the address and the shared folders.
+              </li>
+            </ul>
+          </li>
+          <li>
+            <strong>A username and password</strong> of an account on that NAS or computer that can open the folder.
+            Best: a new account that can only <em>read</em> it, just for the calendar.
+          </li>
+          <li>The NAS or computer has to be on, and on the same network as the calendar.</li>
+        </ol>
+        <p class="guide__note">
+          Tip: use the IP address (<code>\\192.168.1.5\photos</code>) rather than a name: it works on every network.
+        </p>
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="sign-in" heading="Sign in to the share" [beforeAdvance]="signIn">
+      <form class="guide" (submit)="$event.preventDefault()">
+        <label class="field" for="share-address">
+          <span class="field__label">Share address</span>
+          <hl-text-input
+            inputId="share-address"
+            placeholder="\\192.168.1.5\photos"
+            [value]="address()"
+            (valueChange)="address.set($event)"
+          />
+          <span class="field__help">A folder inside it can follow: \\192.168.1.5\photos\Family</span>
+        </label>
+        <label class="field" for="share-user">
+          <span class="field__label">Username</span>
+          <hl-text-input
+            inputId="share-user"
+            autocomplete="username"
+            [value]="user()"
+            (valueChange)="user.set($event)"
+          />
+        </label>
+        <label class="field" for="share-password">
+          <span class="field__label">Password</span>
+          <hl-text-input
+            inputId="share-password"
+            type="password"
+            autocomplete="current-password"
+            [value]="password()"
+            (valueChange)="password.set($event)"
+          />
+        </label>
+        <p class="guide__note">The calendar keeps the password encrypted, and uses it only to read the photos.</p>
+        @if (busy()) {
+          <p class="guide__status" role="status">Connecting…</p>
+        }
+        @if (error(); as message) {
+          <p class="guide__error" role="alert">{{ message }}</p>
+        }
+      </form>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="folder" heading="Pick the photo folder" [beforeAdvance]="useFolder">
+      <div class="guide">
+        <p>
+          Open the folder with the photos, then <strong>Next</strong>. The slideshow shows every photo in it and in the
+          folders inside it.
+        </p>
+        <div class="picker">
+          <div class="picker__where">
+            <span class="picker__path">{{ where() }}</span>
+            @if (folder()) {
+              <hl-button label="Up" [disabled]="busy()" (click)="up()" />
+            }
+          </div>
+          <ul class="picker__list">
+            @for (name of folders(); track name) {
+              <li>
+                <button type="button" class="picker__folder" [disabled]="busy()" (click)="open(name)">
+                  📁 {{ name }}
+                </button>
+              </li>
+            } @empty {
+              <li class="picker__empty">No folders inside this one.</li>
+            }
+          </ul>
+        </div>
+        @if (busy()) {
+          <p class="guide__status" role="status">Looking…</p>
+        }
+        @if (error(); as message) {
+          <p class="guide__error" role="alert">{{ message }}</p>
+        }
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="done" heading="The slideshow is set up" finalLabel="Done">
+      <div class="guide">
+        @if (count()) {
+          <p>
+            Found <strong>{{ count().toLocaleString() }}</strong> photo{{ count() === 1 ? '' : 's' }} in {{ where() }}.
+            Tap <strong>Sleep</strong> in the side menu to see them.
+          </p>
+        } @else {
+          <p>
+            There are no photos in {{ where() }} yet (jpg, png, gif, webp). The slideshow shows them once some are
+            there. iPhone photos (HEIC) can't be shown: set the iPhone to "Most Compatible", or export them as JPEG.
+          </p>
+        }
+        <p class="guide__note">
+          New photos are found by themselves within 15 minutes. If the NAS is off, the sleep screen says so and tries
+          again every minute.
+        </p>
+      </div>
+    </hl-wizard-step>
+  </hl-wizard>
+</hl-dialog>

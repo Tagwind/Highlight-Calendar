@@ -22,6 +22,7 @@ checkout, so it neither checks nor installs: deploy.sh updates it.
     GET  /api/system/update           the above, the last check, the update if there is one, and what can be done
     POST /api/system/update/check     checks GitHub now
     POST /api/system/update/install   installs the update (in the background); the server restarts when it is done
+    PUT  /api/system/update/auto-restart  {on}: whether an update that needs the Pi restarted does it by itself
 """
 import hashlib
 import json
@@ -37,6 +38,7 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify
 
+from api_utils import json_object
 from blueprints.notifications import remove_notification, send_notification, upsert_notification
 from changes import publish
 from db import get_db
@@ -60,6 +62,8 @@ ACTION = "open-updates"  # the frontend opens Settings > General > Updates (app.
 # Settings keys
 CHECK_KEY = "update_last_check"  # JSON {at, error}
 NOTIFIED_KEY = "update_notified_commit"
+# "0": an update that needs the Pi restarted asks for it in the notifications instead (the Settings switch)
+AUTO_RESTART_KEY = "update_auto_restart"
 HAND_UPDATE = "Update by hand instead: git pull, then ./install.sh (README.md, Updating)."
 
 _busy = threading.Lock()  # one check or install at a time
@@ -209,6 +213,24 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def auto_restart_on():
+    """The Settings switch (Settings > General > Updates): on unless turned off."""
+    db = get_db()
+    try:
+        return _get(db, AUTO_RESTART_KEY) != "0"
+    finally:
+        db.close()
+
+
+def _restart_plan(reboot):
+    """What update.log says happens about a restart the update needs."""
+    if reboot:
+        return "Restarting it now."
+    if not auto_restart_on():
+        return "Restarting by itself is switched off in Settings, so a notification asks for it."
+    return "It can not restart itself (install.py, in a terminal, can let it)."
+
+
 def auto_restart_fix():
     """The command that turns automatic restarts on, for Settings to show when they're off: install.py adds the
     polkit rule, which needs the password once, so it's run in a terminal. In this copy's own folder."""
@@ -248,6 +270,7 @@ def status():
         # Whether an update that needs the Pi restarted can do it itself (install.py's polkit rule); None where the
         # app isn't the service that installs updates, so there's nothing to say
         "auto_restart": system_setup.can_reboot() if under_service() else None,
+        "auto_restart_on": auto_restart_on(),
         "auto_restart_fix": auto_restart_fix(),
         "ssh_login": ssh_login(),
     }
@@ -365,10 +388,9 @@ def _install():
                                   "on. The details are in update.log.")
             # install.py starts a new kiosk.sh itself; what it couldn't apply now waits for a restart of the Pi
             waiting = system_setup.pending_restart()
-            reboot = bool(waiting) and system_setup.can_reboot()
+            reboot = bool(waiting) and auto_restart_on() and system_setup.can_reboot()
             if waiting:
-                log.write(f"\nApplies once the Pi restarts: {', '.join(waiting)}. "
-                          f"{'Restarting it now.' if reboot else 'It can not restart itself (install.py, in a terminal, can let it).'}\n")
+                log.write(f"\nApplies once the Pi restarts: {', '.join(waiting)}. {_restart_plan(reboot)}\n")
         # The new files onto the SD card now. Linux writes them out up to a minute later; the power going off
         # before then left updated files empty (0 bytes), and an empty kiosk.sh means no calendar on the screen
         if hasattr(os, "sync"):
@@ -471,6 +493,22 @@ def post_check():
         check_now()
     except UpdateError as exc:
         return jsonify({"error": str(exc)}), 409
+    return jsonify(status())
+
+
+@updates_bp.route("/api/system/update/auto-restart", methods=["PUT"])
+def put_auto_restart():
+    """The Settings switch: {"on": true|false}. Off, an update that needs the Pi restarted asks for it instead."""
+    on = json_object().get("on")
+    if not isinstance(on, bool):
+        return jsonify({"error": "on must be true or false"}), 400
+    db = get_db()
+    try:
+        _set(db, AUTO_RESTART_KEY, "1" if on else "0")
+        db.commit()
+    finally:
+        db.close()
+    publish("updates")
     return jsonify(status())
 
 

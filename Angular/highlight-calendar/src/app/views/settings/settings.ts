@@ -21,6 +21,7 @@ import {
   Toggle,
 } from '../../base-components';
 import { TASK_SEASONS } from '../../complex';
+import { PhotoShareWizard } from '../../complex/wizards/photo-share-wizard/photo-share-wizard';
 import { Season } from '../../models';
 import {
   AppSettingsService,
@@ -76,6 +77,7 @@ const DAY_OPTIONS: DropDownOption[][] = MONTH_DAYS.map((days) =>
     DatePicker,
     DropDown,
     MajorEventsPanel,
+    PhotoShareWizard,
     PinDialog,
     Profiles,
     RouterLink,
@@ -402,6 +404,39 @@ export class Settings {
   private slideshowEdited = false;
   /** Counts folder checks, so an older one finishing late doesn't overwrite a newer one's result. */
   private slideshowCheck = 0;
+
+  /** The photo share the slideshow reads, as \\nas\photos\Family, or null for a folder on the server. */
+  protected readonly slideshowShare = computed(() => {
+    const folder = this.slideshowFolder();
+    if (!folder.toLowerCase().startsWith('smb://')) return null;
+    return '\\\\' + folder.slice('smb://'.length).split('/').filter(Boolean).join('\\');
+  });
+  protected readonly photoShareWizardOpen = signal(false);
+
+  protected async onPhotoShareConnected() {
+    this.photoShareWizardOpen.set(false);
+    this.slideshowEdited = false;
+    await this.loadSlideshowSettings();
+  }
+
+  protected async disconnectPhotoShare() {
+    const ok = await this.confirm.ask({
+      title: 'Disconnect the photo share?',
+      message: 'The sleep screen stops showing its photos, and the calendar forgets the share’s password.',
+      confirmLabel: 'Disconnect',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await this.slideshow.forgetShare();
+      this.slideshowEdited = false;
+      this.slideshowFolder.set('');
+      this.slideshowStatus.set(null);
+      this.slideshowError.set(null);
+    } catch (err) {
+      this.slideshowError.set(err instanceof Error ? err.message : "Couldn't disconnect");
+    }
+  }
 
   private async loadSlideshowSettings() {
     try {

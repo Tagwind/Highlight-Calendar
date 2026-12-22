@@ -1,16 +1,20 @@
 """The sleep screen's slideshow: photos from a folder on this machine or a network share, and every folder inside it.
 
-The folder is chosen in Settings. On the Pi that is where a share is mounted (e.g. /mnt/photos, see
-docs/SETUP_NOTES.md); on a Windows PC running the backend it can be a mapped drive (Z:\\Photos) or a UNC path
-(\\\\nas\\photos). Only image files are listed and served, and only from inside the chosen folder.
+The folder is chosen in Settings. A network share is best connected with Settings' "Connect a photo share" wizard:
+the app then reads it itself over SMB (photo_share.py), and the folder setting holds smb://host/share/folder. A local
+folder works too: a path on this machine, a share mounted by hand (docs/SETUP_NOTES.md), or on a Windows PC a mapped
+drive (Z:\\Photos) or a UNC path (\\\\nas\\photos). Only image files are listed and served, and only from inside
+the chosen folder.
 """
+import mimetypes
 import os
 import random
 import threading
 import time
 
-from flask import Blueprint, abort, jsonify, request, send_from_directory
+from flask import Blueprint, Response, abort, jsonify, request, send_from_directory
 
+import photo_share
 from api_utils import json_object
 from db import get_db
 
@@ -117,12 +121,28 @@ def _scan(folder):
     return photos
 
 
+def _scan_share(where):
+    """Every photo under a folder of a photo share (photo_share.py), with the same limits as a local folder."""
+    login = photo_share.saved_login()
+    if login is None:
+        raise photo_share.ShareError("The photo share's login is missing. Connect the photo share again in Settings.")
+    host, share, folder = where
+    if login["host"].lower() != host.lower():
+        raise photo_share.ShareError(f"The saved login is for {login['host']}, not {host}. Connect the photo share "
+                                     "again in Settings.")
+    started = time.monotonic()
+    return photo_share.walk(login, host, share, folder, _is_photo,
+                            lambda count: count < MAX_FILES and time.monotonic() - started < MAX_SCAN_SECONDS)
+
+
 def _photos(folder, refresh=False):
+    """The folder's photos, from the last scan when it's recent. Raises photo_share.ShareError for a share."""
     with _scan_lock:
         cached = _scans.get(folder)
         if cached and not refresh and time.monotonic() - cached[0] < SCAN_TTL_SECONDS:
             return cached[1]
-        photos = _scan(folder)
+        where = photo_share.from_setting(folder)
+        photos = _scan_share(where) if where else _scan(folder)
         _scans[folder] = (time.monotonic(), photos)
         return photos
 
@@ -210,12 +230,16 @@ def list_photos():
     result = {**settings, "count": 0, "photos": []}
     if not folder:
         return jsonify(result)
-    if not os.path.isdir(folder):
+    where = photo_share.from_setting(folder)
+    if not where and not os.path.isdir(folder):
         return jsonify({
             "error": f"Can't open the photo folder {folder}. Check that it exists and that the share is connected."
         }), 404
 
-    photos = _photos(folder, refresh=request.args.get("refresh") == "1")
+    try:
+        photos = _photos(folder, refresh=request.args.get("refresh") == "1")
+    except photo_share.ShareError as exc:
+        return jsonify({"error": str(exc)}), 404
     result["count"] = len(photos)
     if request.args.get("count_only") == "1":
         pass
@@ -231,5 +255,120 @@ def get_photo(rel):
     folder = _settings()["folder"]
     if not folder or not _is_photo(os.path.basename(rel)):
         abort(404, description="No such photo")
+    where = photo_share.from_setting(folder)
+    if where:
+        if not _safe_relative(rel):
+            abort(404, description="No such photo")
+        login = photo_share.saved_login()
+        if login is None:
+            abort(404, description="The photo share isn't connected")
+        try:
+            data = photo_share.read(login, *where, rel)
+        except photo_share.ShareError as exc:
+            abort(404, description=str(exc))
+        response = Response(data, mimetype=mimetypes.guess_type(rel)[0] or "application/octet-stream")
+        response.cache_control.max_age = 24 * 3600
+        response.cache_control.public = True
+        return response
     # send_from_directory refuses paths that climb out of the folder (.., absolute paths)
     return send_from_directory(folder, rel, max_age=24 * 3600)
+
+
+def _safe_relative(rel):
+    """A path inside the chosen folder: forward slashes, no .., not absolute, nothing a share path can't hold."""
+    if not isinstance(rel, str) or not rel or rel.startswith("/") or "\\" in rel or "\0" in rel or ":" in rel:
+        return False
+    return all(part not in ("", ".", "..") for part in rel.split("/"))
+
+
+# ---------------------------------------------------------------------------
+# The photo share wizard (Settings > General > Sleep slideshow > Connect a photo share)
+# ---------------------------------------------------------------------------
+
+def _share_status():
+    login = photo_share.saved_login()
+    where = photo_share.from_setting(_settings()["folder"])
+    return {
+        "connected": bool(login and where),
+        "host": login["host"] if login else None,
+        "user": login["user"] if login else None,
+        "folder": photo_share.unc(*where) if where else None,
+    }
+
+
+@slideshow_bp.route("/api/slideshow/share")
+def get_share():
+    return jsonify(_share_status())
+
+
+@slideshow_bp.route("/api/slideshow/share/check", methods=["POST"])
+def check_share():
+    """Signs in to a share: {share: "\\\\nas\\photos", user, password}. Keeps the login (the password encrypted)
+    and returns {host, share, folder, folders: [names in it]} for the folder picker."""
+    data = json_object()
+    if not all(isinstance(data.get(k), str) for k in ("share", "user", "password")):
+        return jsonify({"error": "share, user and password must be text"}), 400
+    try:
+        host, share, folder, user = photo_share.check(data["share"], data["user"], data["password"])
+        photo_share.save_login(host, user, data["password"])
+        names = photo_share.folders({"user": user, "password": data["password"]}, host, share, folder)
+    except photo_share.ShareError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"host": host, "share": share, "folder": folder, "folders": names})
+
+
+@slideshow_bp.route("/api/slideshow/share/folders")
+def share_folders():
+    """The folders in one folder of the share, with the saved login: ?share=photos&folder=Family/2024."""
+    share = request.args.get("share", "")
+    folder = request.args.get("folder", "")
+    login = photo_share.saved_login()
+    if login is None:
+        return jsonify({"error": "Sign in to the share first."}), 400
+    if not share or "/" in share or (folder and not _safe_relative(folder)):
+        return jsonify({"error": "No such folder"}), 400
+    try:
+        names = photo_share.folders(login, login["host"], share, folder)
+    except photo_share.ShareError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"folders": names})
+
+
+@slideshow_bp.route("/api/slideshow/share", methods=["PUT"])
+def use_share():
+    """Makes a folder of the signed-in share the slideshow's: {share, folder}. Returns how many photos it has."""
+    data = json_object()
+    share, folder = data.get("share"), data.get("folder", "")
+    login = photo_share.saved_login()
+    if login is None:
+        return jsonify({"error": "Sign in to the share first."}), 400
+    if not isinstance(share, str) or not share or "/" in share or not isinstance(folder, str) \
+            or (folder and not _safe_relative(folder)):
+        return jsonify({"error": "No such folder"}), 400
+    setting = photo_share.folder_setting(login["host"], share, folder)
+    try:
+        count = len(_photos(setting, refresh=True))
+    except photo_share.ShareError as exc:
+        return jsonify({"error": str(exc)}), 400
+    db = get_db()
+    try:
+        db.execute("INSERT INTO app_settings (key, value) VALUES (?, ?) "
+                   "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (FOLDER_KEY, setting))
+        db.commit()
+    finally:
+        db.close()
+    return jsonify({**_share_status(), "count": count})
+
+
+@slideshow_bp.route("/api/slideshow/share", methods=["DELETE"])
+def forget_share():
+    """Forgets the share's login, and stops using it for the slideshow."""
+    photo_share.forget_login()
+    if photo_share.from_setting(_settings()["folder"]):
+        db = get_db()
+        try:
+            db.execute("DELETE FROM app_settings WHERE key=?", (FOLDER_KEY,))
+            db.commit()
+        finally:
+            db.close()
+    return jsonify(_share_status())

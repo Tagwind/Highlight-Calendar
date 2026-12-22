@@ -17,3 +17,24 @@ export interface SlideshowPhotos extends SlideshowSettings {
   count: number;
   photos: string[];
 }
+
+/** The photo share the slideshow reads over SMB (GET /api/slideshow/share); the password is never sent back. */
+export interface PhotoShareStatus {
+  /** A share is signed in to and the slideshow uses a folder in it. */
+  connected: boolean;
+  host: string | null;
+  user: string | null;
+  /** The folder in use, as \host\share\folder. */
+  folder: string | null;
+  /** After choosing a folder: how many photos it has. */
+  count?: number;
+}
+
+/** After signing in (POST /api/slideshow/share/check): where it is, and the folders in it. */
+export interface PhotoShareSignIn {
+  host: string;
+  share: string;
+  /** The folder the address pointed at inside the share; '' for the share itself. */
+  folder: string;
+  folders: string[];
+}

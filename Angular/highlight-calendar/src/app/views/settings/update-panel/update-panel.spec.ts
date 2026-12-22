@@ -39,6 +39,7 @@ describe('UpdatePanel', () => {
       state: 'idle',
       error: null,
       auto_restart: true,
+      auto_restart_on: true,
       auto_restart_fix: 'cd ~/highlight-calendar && ./install.sh',
       ssh_login: 'pi@highlight.local',
     };
@@ -53,6 +54,7 @@ describe('UpdatePanel', () => {
         };
       }
       if (url.endsWith('/install')) status = { ...status, state: 'installing' };
+      if (url.endsWith('/auto-restart')) status = { ...status, auto_restart_on: JSON.parse(String(init!.body)).on };
       return Response.json(status);
     });
     await TestBed.configureTestingModule({
@@ -132,5 +134,14 @@ describe('UpdatePanel', () => {
     status = { ...status, auto_restart: null };
     await start();
     expect(el().textContent).not.toContain('Restarting after an update');
+  });
+
+  it('turns restarting by itself off with the switch, and says a notification will ask instead', async () => {
+    await start();
+    const toggle = el().querySelector('hl-toggle input, hl-toggle button') as HTMLElement;
+    toggle.click();
+    await settle();
+    expect(calls).toContain('PUT /api/system/update/auto-restart');
+    expect(el().textContent).toContain('Switched off');
   });
 });

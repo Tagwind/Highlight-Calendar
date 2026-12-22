@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { SlideshowPhotos, SlideshowSettings } from '../models/slideshow';
+import { PhotoShareSignIn, PhotoShareStatus, SlideshowPhotos, SlideshowSettings } from '../models/slideshow';
 import { ApiClient } from './api-client';
 
 /** The sleep screen's slideshow: photos from a folder the backend can read, chosen in Settings. */
@@ -31,5 +31,30 @@ export class SlideshowService {
   /** The address of one photo, from its path in the folder. */
   photoUrl(path: string): string {
     return '/api/slideshow/photo/' + path.split('/').map(encodeURIComponent).join('/');
+  }
+
+  // ── The photo share (photo_share.py): the slideshow reads a NAS share itself, no mount ──
+
+  shareStatus() {
+    return this.api.get<PhotoShareStatus>('/api/slideshow/share');
+  }
+
+  /** Signs in to a share; the server keeps the login. Rejects with why it couldn't, for people. */
+  signInToShare(share: string, user: string, password: string) {
+    return this.api.send<PhotoShareSignIn>('POST', '/api/slideshow/share/check', { share, user, password });
+  }
+
+  shareFolders(share: string, folder: string) {
+    const query = new URLSearchParams({ share, folder });
+    return this.api.get<{ folders: string[] }>(`/api/slideshow/share/folders?${query}`);
+  }
+
+  /** Makes a folder of the signed-in share the slideshow's; resolves with how many photos it has. */
+  useShareFolder(share: string, folder: string) {
+    return this.api.send<PhotoShareStatus>('PUT', '/api/slideshow/share', { share, folder });
+  }
+
+  forgetShare() {
+    return this.api.send<PhotoShareStatus>('DELETE', '/api/slideshow/share');
   }
 }

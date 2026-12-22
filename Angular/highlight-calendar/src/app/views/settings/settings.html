@@ -242,21 +242,34 @@
             <div class="setting-row__text">
               <label class="setting-row__label" for="slideshow-folder">Sleep slideshow folder</label>
               <div class="setting-row__desc">
-                The Sleep button shows a slideshow of the photos in this folder and every folder inside it. It's a
-                folder the calendar's server can open: on the Pi, where the network share is mounted (/mnt/photos); on a
-                Windows PC, a mapped drive (Z:\Photos) or a network path (\\nas\photos)
+                The Sleep button shows a slideshow of the photos in this folder and every folder inside it.
+                @if (slideshowShare()) {
+                  They come from a photo share on your network.
+                } @else {
+                  Photos on a NAS or another computer: connect the photo share. Or type a folder the calendar's server
+                  can open, like /home/pi/Pictures.
+                }
               </div>
             </div>
             <div class="name-input setting-row__control setting-row__control--wide">
-              <hl-text-input
-                inputId="slideshow-folder"
-                describedBy="slideshow-folder-status"
-                placeholder="/mnt/photos"
-                [maxlength]="500"
-                [invalid]="!!slideshowError()"
-                [value]="slideshowFolder()"
-                (valueChange)="onSlideshowFolder($event)"
-              />
+              @if (slideshowShare(); as share) {
+                <p class="share-path">{{ share }}</p>
+                <div class="share-actions">
+                  <hl-button label="Change" (click)="photoShareWizardOpen.set(true)" />
+                  <hl-button label="Disconnect" [danger]="true" (click)="disconnectPhotoShare()" />
+                </div>
+              } @else {
+                <hl-button label="Connect a photo share" (click)="photoShareWizardOpen.set(true)" />
+                <hl-text-input
+                  inputId="slideshow-folder"
+                  describedBy="slideshow-folder-status"
+                  placeholder="/home/pi/Pictures"
+                  [maxlength]="500"
+                  [invalid]="!!slideshowError()"
+                  [value]="slideshowFolder()"
+                  (valueChange)="onSlideshowFolder($event)"
+                />
+              }
               <div id="slideshow-folder-status">
                 @if (slideshowError(); as error) {
                   <p class="name-input__error">{{ error }}</p>
@@ -278,6 +291,9 @@
               }
             </div>
           </div>
+          @if (photoShareWizardOpen()) {
+            <hl-photo-share-wizard (closed)="photoShareWizardOpen.set(false)" (finished)="onPhotoShareConnected()" />
+          }
           <div class="setting-row">
             <div class="setting-row__text">
               <div class="setting-row__label">Time per photo</div>

@@ -39,6 +39,8 @@ export interface UpdateStatus extends VersionInfo {
    * copy doesn't install its own updates.
    */
   auto_restart: boolean | null;
+  /** The Settings switch; off, a notification asks for the restart instead. */
+  auto_restart_on: boolean;
   /** The command that turns it on, run in a terminal on the Pi. */
   auto_restart_fix: string;
   /** How to reach the Pi over ssh, e.g. pi@highlight.local. */

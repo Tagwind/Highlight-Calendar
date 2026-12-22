@@ -229,3 +229,15 @@
     margin-bottom: 16px;
   }
 }
+
+.share-path {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.share-actions {
+  display: flex;
+  gap: 8px;
+}

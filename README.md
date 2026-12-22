@@ -11,7 +11,7 @@ It runs on a Raspberry Pi on your home network. There are no accounts and no clo
 - Shared lists, such as groceries. A recipe's ingredients go on the grocery list with one tap, combined with what's already there (1 cup milk onto 2 cups milk makes 3 cups milk)
 - Countdowns to birthdays and holidays
 - Weather
-- A photo slideshow when the screen sleeps
+- A photo slideshow when the screen sleeps, straight from a NAS or a shared folder on another computer (a wizard connects it; nothing to mount)
 - Optional extras: a daily word game, Home Assistant controls, and AI that reads photos of flyers into events and answers questions by email
 - Nightly backups, to a NAS you connect from Settings with its address and login
 - Updates from GitHub with one tap: the calendar checks by itself and says so in its notifications
@@ -69,7 +69,7 @@ The calendar has no passwords: anyone on your home network can open it. Never ma
 
 The calendar checks GitHub for a new version twice a day. When there is one, a notification says so. Tap it, or open **Settings → General → Updates**, to see what's new and tap **Install update**. **Check for updates** there checks right away, and the same section shows which version you're on.
 
-Installing takes a minute or two. The calendar restarts, and every open screen, phones included, reloads by itself when it's back. A new version of the full-screen display starts by itself too. The rare change that needs the whole Pi restarted (a touchscreen setting) restarts it by itself. Settings → General → Updates says whether it can; on a Pi installed before version 1.0.2 it shows the one command that turns this on. Your data and settings are kept. If something goes wrong while installing, the calendar stays on the version it was on and a notification says why.
+Installing takes a minute or two. The calendar restarts, and every open screen, phones included, reloads by itself when it's back. A new version of the full-screen display starts by itself too. The rare change that needs the whole Pi restarted (a touchscreen setting) restarts it by itself. Settings → General → Updates says whether it can, and has a switch to turn that off (then a notification asks you to restart it); on a Pi installed before version 1.0.2 it shows the one command that turns this on. Your data and settings are kept. If something goes wrong while installing, the calendar stays on the version it was on and a notification says why.
 
 To update by hand instead (Settings tells you to when it can't do it itself, for example if files were changed on the Pi):
 

@@ -73,10 +73,14 @@
       <div class="setting-row">
         <div class="setting-row__text">
           <span class="setting-row__label">Restarting after an update</span>
-          @if (s.auto_restart) {
+          @if (s.auto_restart && s.auto_restart_on) {
             <div class="setting-row__desc">
               When an update needs the Pi restarted, it restarts by itself, and the calendar comes back in a minute or
               two.
+            </div>
+          } @else if (s.auto_restart) {
+            <div class="setting-row__desc">
+              Switched off: when an update needs the Pi restarted, a notification asks you to restart it.
             </div>
           } @else {
             <div class="setting-row__desc">
@@ -91,6 +95,15 @@
             </div>
           }
         </div>
+        @if (s.auto_restart) {
+          <div class="setting-row__control">
+            <hl-toggle
+              ariaLabel="Restart the Pi by itself after an update that needs it"
+              [checked]="s.auto_restart_on"
+              (checkedChange)="setAutoRestart($event)"
+            />
+          </div>
+        }
       </div>
     }
   }

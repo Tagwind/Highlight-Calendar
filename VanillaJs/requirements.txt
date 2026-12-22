@@ -26,3 +26,6 @@ pillow==13.0.0
 
 # Announcing http://highlight-calendar.local on the home network (mdns.py)
 zeroconf==0.154.1
+
+# Reading the slideshow's photos straight from a NAS share over SMB, without mounting it (photo_share.py)
+smbprotocol==1.17.0
