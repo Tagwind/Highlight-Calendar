@@ -30,6 +30,17 @@ if [ -n "${WAYLAND_DISPLAY:-}" ]; then
   PLATFORM=(--ozone-platform=wayland)
 fi
 
+# labwc draws a full-screen window over the on-screen keyboard, so there the calendar opens as an app window that a
+# window rule (system_setup.py puts it in ~/.config/labwc/rc.xml) makes fill the screen with no title bar. The
+# keyboard then shows below the page, which shrinks to fit above it. The taskbar would show over that window, so
+# it's closed while the kiosk runs (it comes back at the next login without the kiosk).
+WINDOW=(--kiosk "$URL")
+if pgrep -x labwc > /dev/null; then
+  WINDOW=(--app="$URL" --start-maximized)
+  pkill -f "[l]wrespawn /usr/bin/wf-panel-pi"
+  pkill -x wf-panel-pi
+fi
+
 while true; do
   # A power cut looks like a crash to Chromium, which then offers to restore the last session: say it closed cleanly
   PREFS="$HOME/.config/chromium/Default/Preferences"
@@ -38,7 +49,7 @@ while true; do
   fi
   # --enable-wayland-ime and --wayland-text-input-version=3 let the on-screen keyboard type into the page
   "$BROWSER" \
-    --kiosk \
+    "${WINDOW[@]}" \
     --noerrdialogs \
     --disable-infobars \
     --no-first-run \
@@ -49,7 +60,6 @@ while true; do
     "${PLATFORM[@]}" \
     --touch-events=enabled \
     --enable-wayland-ime \
-    --wayland-text-input-version=3 \
-    "$URL"
+    --wayland-text-input-version=3
   sleep 3
 done

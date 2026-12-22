@@ -3,8 +3,8 @@
   - the service: a systemd unit (highlight.service) that starts the app when the Pi starts, and restarts it if it
     stops. It runs as the user who ran the install, from this folder.
   - the kiosk: the Pi's desktop opens the calendar full-screen in Chromium when it logs in (kiosk.sh), with screen
-    blanking off, the on-screen keyboard on, and (labwc) a touchscreen that scrolls by dragging instead of acting
-    as a mouse.
+    blanking off, the on-screen keyboard on, an emoji font, and (labwc) a touchscreen that scrolls by dragging
+    instead of acting as a mouse, and a window rule so the on-screen keyboard shows over the calendar.
 
 Each asks first when install.py is run by a person (in a terminal). Run without one (deploy.sh), nothing new is set
 up: a service that is already there is updated and restarted, so the new code runs. Standard library only, like
@@ -201,6 +201,8 @@ def remove_kiosk():
         return False
     path = autostart_file(kind)
     lines = _read(path)
+    if kind == "labwc" and remove_kiosk_window():
+        reload_labwc()
     if not lines or not any(_is_kiosk_line(line) for line in lines):
         return False
     _write(path, [line for line in lines if not _is_kiosk_line(line)])
@@ -226,9 +228,111 @@ def touch_scrolls(path=None):
     return True
 
 
+# labwc draws a full-screen window over its "top" layer, which is where the on-screen keyboard (squeekboard) goes:
+# with Chromium's --kiosk the keyboard opens behind the calendar. So on labwc kiosk.sh opens the calendar as an app
+# window (--app) instead, and this rule makes that window fill the screen with no title bar. Chromium names an --app
+# window after its address (chrome-localhost__-Default), so other Chromium windows keep theirs.
+_RULE_START = f"<!-- {MARKER} kiosk: the calendar's window fills the screen, under the on-screen keyboard -->"
+_RULE_END = f"<!-- end of {MARKER} kiosk -->"
+_RULE = [
+    '\t\t<windowRule identifier="chrome-localhost_*">',
+    '\t\t\t<action name="SetDecorations" decorations="none" forceSSD="yes"/>',
+    '\t\t\t<action name="Maximize"/>',
+    '\t\t</windowRule>',
+]
+
+
+def _labwc_rc():
+    return os.path.join(HOME, ".config", "labwc", "rc.xml")
+
+
+def _without_rule(lines):
+    out, inside = [], False
+    for line in lines:
+        if _RULE_START in line:
+            inside = True
+        elif inside and _RULE_END in line:
+            inside = False
+        elif not inside:
+            out.append(line)
+    return out
+
+
+def kiosk_window(path=None):
+    """Puts the kiosk's window rule in labwc's rc.xml (Raspberry Pi OS starts labwc with -m, so a user rc.xml adds to
+    the system one). True when something changed."""
+    path = path or _labwc_rc()
+    lines = _read(path)
+    if lines is None:
+        lines = ['<?xml version="1.0"?>', '<openbox_config xmlns="http://openbox.org/3.4/rc">', "</openbox_config>"]
+    base = _without_rule(lines)
+    stripped = [line.strip() for line in base]
+    if "<windowRules>" in stripped:
+        at = stripped.index("<windowRules>") + 1
+        block = ["\t\t" + _RULE_START] + _RULE + ["\t\t" + _RULE_END]
+    elif "</openbox_config>" in stripped:
+        at = len(stripped) - 1 - stripped[::-1].index("</openbox_config>")
+        block = ["\t" + _RULE_START, "\t<windowRules>"] + _RULE + ["\t</windowRules>", "\t" + _RULE_END]
+    else:
+        return False  # not a file this can safely change
+    fixed = base[:at] + block + base[at:]
+    if fixed == lines:
+        return False
+    if os.path.isfile(path) and not os.path.exists(path + ".bak"):
+        shutil.copyfile(path, path + ".bak")
+    _write(path, fixed)
+    return True
+
+
+def remove_kiosk_window(path=None):
+    path = path or _labwc_rc()
+    lines = _read(path)
+    if not lines or not any(_RULE_START in line for line in lines):
+        return False
+    _write(path, _without_rule(lines))
+    return True
+
+
+def reload_labwc():
+    """labwc reads rc.xml again on SIGHUP, so the rule applies without logging out."""
+    if shutil.which("pkill"):
+        subprocess.run(["pkill", "-HUP", "-x", "labwc"], capture_output=True)
+
+
+EMOJI_FONT = "fonts-noto-color-emoji"
+
+
+def has_emoji_font():
+    """Whether a font with color emoji is installed. Debian 13 (Raspberry Pi OS trixie) has none by default, and the
+    calendar's icons (chore, list and reward emoji) then show as empty boxes. True when it can't be checked."""
+    if not shutil.which("fc-list"):
+        return True
+    # An emoji font says so with the emoji "language" (und-zsye). Asking for a font with 😀 isn't enough: DejaVu Sans
+    # has the smileys, in black and white, but not most other emoji
+    result = subprocess.run(["fc-list", ":lang=und-zsye", "family"], capture_output=True, text=True)
+    if result.returncode != 0 or result.stdout.strip():
+        return True
+    families = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
+    return "emoji" in families.lower()
+
+
+def emoji_font(interactive):
+    if has_emoji_font():
+        return
+    if sudo(["apt-get", "install", "-y", EMOJI_FONT], interactive):
+        say("  [ok] Installed the emoji font, so the calendar's emoji icons show (restart the Pi to see them)")
+    else:
+        say(f"  [!!] The calendar's emoji icons need a font: sudo apt install {EMOJI_FONT}, then restart the Pi")
+
+
 def _touch(kind):
-    if kind == "labwc" and touch_scrolls():
+    if kind != "labwc":
+        return
+    if touch_scrolls():
         say("  [ok] The touchscreen scrolls by dragging (it no longer acts as a mouse); restart the Pi to apply")
+    if kiosk_window():
+        reload_labwc()
+        say("  [ok] The on-screen keyboard can show over the calendar (restart the Pi if it doesn't yet)")
 
 
 def setup_kiosk(interactive, wanted=None):
@@ -246,6 +350,7 @@ def setup_kiosk(interactive, wanted=None):
         add_kiosk(kind)  # brings the line up to date, e.g. after the folder moved
         say("  [ok] The kiosk is set up: the calendar opens full-screen when the desktop starts")
         _touch(kind)
+        emoji_font(interactive)
         return
     if wanted is None and not (interactive and ask("Show the calendar full-screen on this computer's screen "
                                                    "when it starts (kiosk)?")):
@@ -261,6 +366,7 @@ def setup_kiosk(interactive, wanted=None):
     path = add_kiosk(kind)
     say(f"  [ok] The calendar opens full-screen when the desktop starts ({path})")
     _touch(kind)
+    emoji_font(interactive)
     if shutil.which("raspi-config"):
         # 1 turns blanking off: the wall display stays on (its own Sleep screen dims it instead)
         if sudo(["raspi-config", "nonint", "do_blanking", "1"], interactive):

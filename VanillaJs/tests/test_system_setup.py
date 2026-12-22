@@ -123,4 +123,37 @@ os.remove(rc)
 assert ss.touch_scrolls() is False  # no rc.xml of the user's: left alone
 print("4 ok: labwc's touch-as-mouse is turned off in the user's rc.xml, once")
 
+# --- the emoji font --------------------------------------------------------------------------------------------------
+calls = []
+ss.sudo = lambda args, interactive, text=None: calls.append(args) or True
+ss.has_emoji_font = lambda: True
+ss.emoji_font(False)
+assert calls == []  # there already: nothing installed
+ss.has_emoji_font = lambda: False
+ss.emoji_font(False)
+assert calls == [["apt-get", "install", "-y", "fonts-noto-color-emoji"]], calls
+print("5 ok: the emoji font is installed when there isn't one")
+
+# --- labwc: the kiosk window rule, so the on-screen keyboard shows over the calendar ---------------------------------
+for f in (rc, rc + ".bak"):
+    if os.path.exists(f):
+        os.remove(f)
+assert ss.kiosk_window() is True  # no rc.xml yet: one is made, holding just the rule
+text = open(rc, encoding="utf-8").read()
+assert text.count("<windowRules>") == 1 and 'identifier="chrome-localhost_*"' in text and "</openbox_config>" in text
+assert ss.kiosk_window() is False  # already there: nothing to change
+
+with open(rc, "w", encoding="utf-8") as f:  # a file with rules of its own: the rule joins them
+    f.write('<?xml version="1.0"?>\n<openbox_config>\n\t<windowRules>\n'
+            '\t\t<windowRule identifier="foot" serverDecoration="no"/>\n\t</windowRules>\n</openbox_config>\n')
+assert ss.kiosk_window() is True
+text = open(rc, encoding="utf-8").read()
+assert text.count("<windowRules>") == 1 and 'identifier="foot"' in text and "chrome-localhost_*" in text, text
+assert ss.kiosk_window() is False
+assert ss.remove_kiosk_window() is True
+text = open(rc, encoding="utf-8").read()
+assert "chrome-localhost" not in text and ss.MARKER not in text and 'identifier="foot"' in text, text
+assert ss.remove_kiosk_window() is False
+print("6 ok: the kiosk's labwc window rule is added once, beside the user's own rules, and removed again")
+
 print("ALL PASSED")
