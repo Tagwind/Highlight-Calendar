@@ -32,7 +32,7 @@ describe('BackupPanel', () => {
       last_at: null,
       last_error: null,
       backups: [],
-      network: { problem: null, share: null, mounted: false, mount_point: '/mnt/highlight-backups' },
+      network: { share: null, error: null },
     };
     calls = [];
     runFails = null;
@@ -47,9 +47,9 @@ describe('BackupPanel', () => {
         const connected = method === 'POST';
         status = {
           ...status,
-          folder: connected ? '/mnt/highlight-backups' : '',
+          folder: connected ? 'smb://192.168.1.5/backups' : '',
           on_this_machine: !connected,
-          network: { ...status.network, share: connected ? body.share : null, mounted: connected },
+          network: { share: connected ? body.share : null, error: null },
         };
         return Response.json(status);
       }
@@ -146,11 +146,14 @@ describe('BackupPanel', () => {
     expect(el().textContent).not.toContain('on the same disk');
   });
 
-  it("says why a folder can't be connected from here, without the button", async () => {
-    status.network.problem = 'Connecting a folder from here works on the Raspberry Pi.';
+  it("says when the connected network folder can't be reached, and hides the folder box", async () => {
+    status.folder = 'smb://192.168.1.5/backups';
+    status.on_this_machine = false;
+    status.network = { share: SHARE, error: "Couldn't reach 192.168.1.5." };
     fixture = TestBed.createComponent(BackupPanel);
     await settle();
-    expect(el().textContent).toContain('works on the Raspberry Pi');
-    expect(button('Connect a network folder')).toBeUndefined();
+    expect(el().textContent).toContain(`Can't reach ${SHARE} right now`);
+    expect(el().querySelector('#backup-folder')).toBeNull();
+    expect(button('Disconnect')).toBeDefined();
   });
 });

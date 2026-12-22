@@ -474,33 +474,25 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 
 Every night at 3:00 (the server's time) the app copies its database into the backup folder as `calendar-YYYYMMDD-HHMMSS.db` and keeps the newest 14 (`blueprints/backups.py`). The copy is made with SQLite's backup API while the app runs, checked (`PRAGMA quick_check`), and only then given its name, so a half-written copy never looks like a backup. If the Pi was off at 3:00, it backs up 10 minutes after starting once the last backup is more than a day old.
 
-**Where:** Settings → General → Backups. Empty means `backups/` next to the database, on the same SD card. That protects against mistakes, not a dead card, so the setting warns until a folder on another device is chosen. The app never creates a chosen folder: when the share isn't mounted, the backup fails instead of filling the SD card.
+**Where:** Settings → General → Backups. Empty means `backups/` next to the database, on the same SD card. That protects against mistakes, not a dead card, so the setting warns until a folder on another device is chosen.
 
-**On the Pi, from the app:** Settings → General → Backups → **Connect a network folder** (also in the setup wizard's Backups step). Give the share (`\192.168.1.5ackups`; a folder inside it can follow), a username and a password on the NAS. The app (`network_folder.py`, through `sudo -n`):
-1. installs `cifs-utils` if it's missing,
-2. writes the login to `/etc/highlight-calendar/backup-share.credentials` (root only; never in the database),
-3. mounts the share at `/mnt/highlight-backups` and checks it can write there. A wrong login, a wrong share name or an unreachable NAS is reported, and nothing that worked before is changed,
-4. adds one line to `/etc/fstab`, with a comment saying it's the app's (`nofail`, so the Pi still starts without the NAS; `x-systemd.automount`, so it mounts when a backup needs it). The old fstab is kept as `/etc/fstab.highlight-bak`,
-5. sets the backup folder to `/mnt/highlight-backups` and makes a backup.
+**A NAS or a shared folder on a computer (the usual way):** Settings → General → Backups → **Connect a network folder** (also in the setup wizard's Backups step). Give the share (`\\192.168.1.5\backups`; a folder inside it can follow), a username and a password on the NAS. The app writes the backups there itself over SMB (`smb_share.py`, the `smbprotocol` package): nothing is mounted, no `sudo`, nothing to set up on the Pi, and it works the same on Windows. Connecting:
+1. signs in and writes and deletes a test file, so a wrong login, a wrong share or folder name, an unreachable NAS or an account that may only read is reported right away, and nothing is kept,
+2. keeps the login in the settings database (`backup_share_host`, `backup_share_user`, and `backup_share_password` encrypted with `TOKEN_ENCRYPTION_KEY`; it's never sent back to a browser),
+3. sets the backup folder to `smb://host/share/folder`, and makes a backup.
 
-**Disconnect** takes the line and the login away, and the backups go back to the default folder; the ones on the NAS stay. It only works on Linux with systemd and sudo without a password (the Pi's first user). Elsewhere Settings says so, and the folder is mounted by hand:
+Each backup is made beside the database first, sent as `calendar-….db.partial`, and renamed once it's all there; then the oldest beyond 14 are deleted on the share (only the app's own `calendar-*.db` files). When the NAS is off, the backup fails with a notification and Settings says it can't reach it. Best: an account on the NAS just for the calendar that may write only in that folder. **Disconnect** forgets the login, and the backups go back to the default folder; the ones on the NAS stay. The photo share (section 6) has its own login, so a read-only account can be used there.
 
-By hand, mount a NAS share (once):
-```
-sudo apt install cifs-utils
-sudo mkdir -p /mnt/backups
-# /etc/fstab, one line (a credentials file keeps the password out of fstab):
-//nas/backups  /mnt/backups  cifs  credentials=/home/pi/.nas-credentials,uid=pi,gid=pi,_netdev,nofail  0  0
-sudo mount -a
-```
-Then set the folder to `/mnt/backups` and click **Back up now**.
+**A folder the server can open:** type its full path instead (e.g. a USB drive's `/media/pi/USB/backups`). The app never creates a chosen folder: when a drive or a mounted share isn't there, the backup fails instead of filling the SD card. On a Windows PC running Flask a network path (`\\nas\backups`) works too.
+
+Before version 1.0.7, "Connect a network folder" mounted the share through `sudo -n` at `/mnt/highlight-backups`, with a line in `/etc/fstab`. A Pi set up that way keeps backing up there. To move to the new way, connect the network folder again in Settings; the old line can then be taken out of `/etc/fstab` (it's marked with a "Highlight Calendar" comment) and `/etc/highlight-calendar/backup-share.credentials` deleted.
 
 **When it fails:** a "Backup failed" notification stays in the notification center until a backup works, and Settings shows why.
 
 **Restore:**
 1. Stop the app: `sudo systemctl stop highlight`.
 2. Keep the current one aside: `mv calendar.db calendar.db.broken`, and delete `calendar.db-wal` and `calendar.db-shm` if they're there.
-3. Copy a backup in: `cp /mnt/backups/calendar-20261220-030000.db calendar.db`.
+3. Copy a backup in as `calendar.db`. From a NAS, the easiest way is from a computer: copy the file out of `\\nas\backups`, then `scp calendar-20261220-030000.db pi@highlight-calendar.local:~/highlight-calendar/VanillaJs/calendar.db`. From a local folder: `cp /media/pi/USB/backups/calendar-20261220-030000.db calendar.db`.
 4. Start it: `sudo systemctl start highlight`. An older backup is brought up to date by the migrations on start.
 
 It needs the same `.env` (its `TOKEN_ENCRYPTION_KEY`) as when the backup was made; see section 1.

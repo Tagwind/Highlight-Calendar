@@ -3,17 +3,22 @@
 Every night at BACKUP_HOUR (and soon after starting, if the last one is more than a day old), the whole database is
 copied into the backup folder as calendar-YYYYMMDD-HHMMSS.db, and only the newest KEEP of those are kept. The folder
 is chosen in Settings > General > Backups; until then it is backups/ next to the database, which protects against a
-broken database but not a dead SD card, so pick a folder on another machine (the NAS share mounted on the Pi).
+broken database but not a dead SD card, so pick a folder on another machine: "Connect a network folder" (a NAS share,
+written straight over SMB by smb_share.py, nothing mounted) or a local folder.
 
     GET   /api/settings/backup       the folder, the last backup and its problem if it failed, the backups kept
     PATCH /api/settings/backup       {folder}: "" goes back to the default; a folder must exist and be writable
     POST  /api/settings/backup/run   backs up now
-    POST  /api/settings/backup/network   {share, username, password}: connects a NAS share and backs up there
-    DELETE /api/settings/backup/network  disconnects it (network_folder.py), and the backups go back to the default
+    POST  /api/settings/backup/network   {share, username, password}: checks the share can be written with that
+                                         login, keeps it (the password encrypted) and makes it the backup folder
+    DELETE /api/settings/backup/network  forgets it, and the backups go back to the default
 
 A copy is taken with SQLite's backup API (consistent while the app keeps writing), checked with quick_check, and only
-then given its real name, so a half-written file never counts as a backup. A chosen folder is never created: an
-unmounted NAS share's empty mount point would otherwise quietly fill the SD card. A failed backup leaves a
+then given its real name, so a half-written file never counts as a backup. For a network folder the copy is made
+beside the database first, then sent to the share as name.partial and renamed there. The folder setting then holds
+smb://host/share/folder, and the login is kept as backup_share_host, backup_share_user and backup_share_password
+(encrypted). A chosen local folder is never created: an unmounted share's empty mount point would otherwise quietly
+fill the SD card. A failed backup leaves a
 notification until one works.
 
 Restoring (docs/SETUP_NOTES.md, "Backups"): stop the app, copy a backup over calendar.db, delete calendar.db-wal and
@@ -29,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, jsonify
 
-import network_folder
+import smb_share
 from api_utils import json_object
 from blueprints.notifications import remove_notification, send_notification
 from changes import publish
@@ -49,6 +54,8 @@ LAST_AT_KEY = "backup_last_at"
 LAST_ERROR_KEY = "backup_last_error"
 
 _running = threading.Lock()
+LOGIN = smb_share.SavedLogin("backup_share")
+UPLOAD_COPY = os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), ".backup-upload.db")
 
 
 class BackupError(Exception):
@@ -79,7 +86,8 @@ def _clean_folder(raw):
 def _folder_problem(folder):
     """Why backups can't go into this folder, or None."""
     if not os.path.isabs(folder):
-        return "Give the folder's full path, e.g. /mnt/nas/calendar-backups or \\\\nas\\backups"
+        return ("Give the folder's full path, e.g. /home/pi/calendar-backups. For a NAS, use \"Connect a network "
+                "folder\" instead.")
     if not os.path.isdir(folder):
         return ("That folder doesn't exist, or can't be reached from this server (is the share mounted?). Make it "
                 "first: the app doesn't, so an unmounted share isn't mistaken for an empty folder.")
@@ -93,8 +101,29 @@ def _folder_problem(folder):
     return None
 
 
+def _share(folder):
+    """(login, host, share, path) for a network folder setting, or None for a local folder.
+    Raises BackupError when it's a share without a saved login."""
+    where = smb_share.from_setting(folder)
+    if not where:
+        return None
+    login = LOGIN.get()
+    if not login or login["host"] != where[0]:
+        raise BackupError("The network folder's login is missing (TOKEN_ENCRYPTION_KEY changed?). Connect the network "
+                          "folder again.")
+    return (login, *where)
+
+
 def _backups_in(folder):
-    """The backups in the folder, newest first: [(name, size, modified as datetime)]."""
+    """The backups in the folder, newest first: [(name, size, modified as datetime)]. Raises BackupError for a
+    network folder that can't be read."""
+    if (share := _share(folder)) is not None:
+        try:
+            found = smb_share.files(*share, wanted=NAME.match)
+        except smb_share.ShareError as exc:
+            raise BackupError(str(exc)) from None
+        return sorted(((n, size, datetime.fromtimestamp(at, timezone.utc)) for n, size, at in found),
+                      key=lambda b: b[0], reverse=True)
     try:
         names = [n for n in os.listdir(folder) if NAME.match(n)]
     except OSError:
@@ -117,7 +146,12 @@ def _status():
     finally:
         db.close()
     folder = saved or DEFAULT_FOLDER
-    kept = _backups_in(folder)
+    where = smb_share.from_setting(saved)
+    share_error = None
+    try:
+        kept = _backups_in(folder)
+    except BackupError as exc:
+        kept, share_error = [], str(exc)
     return {
         "folder": saved,
         "default_folder": DEFAULT_FOLDER,
@@ -128,8 +162,11 @@ def _status():
         "last_at": last_at or None,
         "last_error": last_error or None,
         "backups": [{"name": n, "size": size, "at": at.isoformat()} for n, size, at in kept],
-        # The network folder the app connected itself (Settings' "Connect a network folder"), and whether it can
-        "network": network_folder.status(),
+        # The network folder (Settings' "Connect a network folder"): its \\nas\backups address, and why it can't be read now
+        "network": {
+            "share": smb_share.unc(*where) if where else None,
+            "error": share_error,
+        },
     }
 
 
@@ -179,6 +216,8 @@ def _make_backup():
     finally:
         db.close()
     folder = saved or DEFAULT_FOLDER
+    if (share := _share(saved)) is not None:
+        return _make_network_backup(share)
     if not saved:
         os.makedirs(folder, exist_ok=True)  # the default lives beside the database, so it can be made
     elif problem := _folder_problem(folder):
@@ -211,6 +250,47 @@ def _make_backup():
         try:
             os.remove(os.path.join(folder, old))
         except OSError:
+            logger.warning("Couldn't delete the old backup %s", old)
+    return name
+
+
+def _copy_database(path):
+    """A checked copy of the database at path. Raises BackupError."""
+    source = get_db()
+    try:
+        target = sqlite3.connect(path)
+        try:
+            source.backup(target)
+            check = target.execute("PRAGMA quick_check").fetchone()[0]
+        finally:
+            target.close()
+    except (sqlite3.Error, OSError) as exc:
+        raise BackupError(f"Couldn't copy the database: {exc}") from None
+    finally:
+        source.close()
+    if check != "ok":
+        raise BackupError(f"The copy didn't check out ({check}), so it wasn't kept.")
+
+
+def _make_network_backup(share):
+    """A backup sent to the network folder, then the oldest beyond KEEP deleted there."""
+    login, host, share_name, path = share
+    name = f"calendar-{datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
+    try:
+        _copy_database(UPLOAD_COPY)
+        smb_share.upload(login, host, share_name, path, UPLOAD_COPY, name)
+    except smb_share.ShareError as exc:
+        raise BackupError(str(exc)) from None
+    finally:
+        if os.path.exists(UPLOAD_COPY):
+            try:
+                os.remove(UPLOAD_COPY)
+            except OSError:
+                pass
+    for old, _, _ in _backups_in(smb_share.folder_setting(host, share_name, path))[KEEP:]:
+        try:
+            smb_share.remove(login, host, share_name, path, old)
+        except smb_share.ShareError:
             logger.warning("Couldn't delete the old backup %s", old)
     return name
 
@@ -274,18 +354,20 @@ def backup_now():
 
 @backups_bp.route("/api/settings/backup/network", methods=["POST"])
 def connect_network_folder():
+    """Checks the calendar can write in the share with that login, then keeps the login and backs up there."""
     data = json_object()
     fields = [data.get(k) for k in ("share", "username", "password")]
     if not all(isinstance(v, str) for v in fields):
         return jsonify({"error": "share, username and password are needed"}), 400
     try:
-        share = network_folder.connect(*fields)
-    except network_folder.NetworkFolderError as exc:
+        host, share, folder, user = smb_share.check(*fields, writable=True, example="backups")
+    except smb_share.ShareError as exc:
         return jsonify({"error": str(exc)}), 400
-    logger.info("Connected the network folder %s at %s for backups", share, network_folder.MOUNT_POINT)
+    LOGIN.save(host, user, fields[2])
+    logger.info("Backups now go to the network folder %s", smb_share.unc(host, share, folder))
     db = get_db()
     try:
-        _set(db, FOLDER_KEY, network_folder.MOUNT_POINT)
+        _set(db, FOLDER_KEY, smb_share.folder_setting(host, share, folder))
         db.commit()
     finally:
         db.close()
@@ -294,14 +376,11 @@ def connect_network_folder():
 
 @backups_bp.route("/api/settings/backup/network", methods=["DELETE"])
 def disconnect_network_folder():
-    try:
-        network_folder.disconnect()
-    except network_folder.NetworkFolderError as exc:
-        return jsonify({"error": str(exc)}), 400
+    LOGIN.forget()
     db = get_db()
     try:
-        if _get(db, FOLDER_KEY) == network_folder.MOUNT_POINT:
-            _set(db, FOLDER_KEY, "")  # back to the default, rather than a folder that's now empty
+        if smb_share.from_setting(_get(db, FOLDER_KEY)):
+            _set(db, FOLDER_KEY, "")  # back to the default
             db.commit()
     finally:
         db.close()

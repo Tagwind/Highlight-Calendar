@@ -20,6 +20,7 @@ from smbprotocol import exceptions as smb  # noqa: E402
 
 import app as appmod  # noqa: E402
 import photo_share  # noqa: E402
+import smb_share  # noqa: E402
 from db import get_db  # noqa: E402
 
 c = appmod.app.test_client()
@@ -96,11 +97,11 @@ class OpenFile:
 fake = types.SimpleNamespace(
     register_session=register_session,
     reset_connection_cache=lambda: signed_in.clear(),
-    listdir=lambda path: list(_node(path)),
-    scandir=lambda path: [Entry(n, v) for n, v in _node(path).items()],
-    open_file=lambda path, mode="rb": OpenFile(_node(path)),
+    listdir=lambda path, **creds: list(_node(path)),
+    scandir=lambda path, **creds: [Entry(n, v) for n, v in _node(path).items()],
+    open_file=lambda path, mode="rb", **creds: OpenFile(_node(path)),
 )
-photo_share._smbclient = lambda: fake
+smb_share._smbclient = lambda: fake
 
 
 def check(share="\\\\nas\\photos", user="frame", password="secret"):

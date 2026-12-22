@@ -8,21 +8,28 @@
     <div class="setting-row__text">
       <label class="setting-row__label" for="backup-folder">Backup folder</label>
       <div class="setting-row__desc">
-        A folder the calendar's server can write to, best on another device: on the Pi, where a NAS share is mounted
-        (/mnt/backups); on a Windows PC, a network path (\\nas\backups). Leave it empty to keep them next to the
-        calendar
+        @if (status()?.network?.share) {
+          The backups go to a network folder (below).
+        } @else {
+          Best on another device: connect a network folder below. Or type a folder the calendar's server can write to.
+          Leave it empty to keep them next to the calendar
+        }
       </div>
     </div>
     <div class="name-input setting-row__control setting-row__control--wide">
-      <hl-text-input
-        inputId="backup-folder"
-        describedBy="backup-folder-status"
-        [placeholder]="status()?.default_folder ?? '/mnt/backups'"
-        [maxlength]="500"
-        [invalid]="!!folderError()"
-        [value]="folder()"
-        (valueChange)="onFolder($event)"
-      />
+      @if (status()?.network?.share; as share) {
+        <p class="share-path">{{ share }}</p>
+      } @else {
+        <hl-text-input
+          inputId="backup-folder"
+          describedBy="backup-folder-status"
+          [placeholder]="status()?.default_folder ?? '/mnt/backups'"
+          [maxlength]="500"
+          [invalid]="!!folderError()"
+          [value]="folder()"
+          (valueChange)="onFolder($event)"
+        />
+      }
       <div id="backup-folder-status">
         @if (folderError(); as error) {
           <p class="name-input__error">{{ error }}</p>
@@ -40,20 +47,20 @@
       <div class="setting-row__text">
         <span class="setting-row__label">Network folder</span>
         <div class="setting-row__desc">
-          @if (network.share) {
-            Connected to {{ network.share }}. The Pi connects it again by itself after a restart.
-          } @else if (network.problem) {
-            {{ network.problem }}
+          @if (network.share && network.error) {
+            <span class="failed">Can't reach {{ network.share }} right now: {{ network.error }}</span>
+          } @else if (network.share) {
+            Connected to {{ network.share }}. The calendar writes the backups there itself: nothing is mounted.
           } @else {
-            A NAS, or a folder shared from a computer (the Windows kind, SMB). The Pi connects it, tests it, and keeps
-            the backups there
+            A NAS, or a folder shared from a computer (the Windows kind, SMB). The calendar tests that it can write
+            there, then keeps the backups there
           }
         </div>
       </div>
       <div class="setting-row__control">
         @if (network.share) {
           <button type="button" class="link-button" (click)="disconnectFolder()">Disconnect</button>
-        } @else if (!network.problem && !connectOpen()) {
+        } @else if (!connectOpen()) {
           <button type="button" class="link-button" (click)="openConnect()">Connect a network folder</button>
         }
       </div>
@@ -72,7 +79,9 @@
           (valueChange)="share.set($event)"
         />
         <label class="setting-row__label" for="share-user">Username</label>
-        <p class="setting-row__desc">An account on the NAS that can write in that folder</p>
+        <p class="setting-row__desc">
+          An account on the NAS that can write in that folder (best: one just for the calendar)
+        </p>
         <hl-text-input
           inputId="share-user"
           [maxlength]="130"
@@ -80,7 +89,7 @@
           (valueChange)="username.set($event)"
         />
         <label class="setting-row__label" for="share-password">Password</label>
-        <p class="setting-row__desc">Kept on the Pi where only its administrator can read it, never shown again</p>
+        <p class="setting-row__desc">Kept encrypted on the calendar, and never shown again</p>
         <hl-text-input
           inputId="share-password"
           type="password"
@@ -99,7 +108,7 @@
             class="link-button"
             [disabled]="connecting() || !share().trim() || !username().trim() || !password()"
           >
-            {{ connecting() ? 'Connecting… (up to a minute the first time)' : 'Connect' }}
+            {{ connecting() ? 'Connecting…' : 'Connect' }}
           </button>
         </div>
       </form>

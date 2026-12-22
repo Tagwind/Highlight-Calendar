@@ -123,7 +123,7 @@ export class BackupPanel {
     this.connectError.set(null);
   }
 
-  /** Connects the share on the Pi (it tests the login first), makes it the backup folder, and backs up there. */
+  /** Connects the share (the server tests it can write there first), makes it the backup folder, and backs up there. */
   protected async connectFolder() {
     this.connecting.set(true);
     this.connectError.set(null);
@@ -146,7 +146,7 @@ export class BackupPanel {
     const sure = await this.confirm.ask({
       title: 'Disconnect the network folder?',
       message:
-        `The Pi stops using ${share}, and new backups go next to the calendar again. The backups already on ` +
+        `The calendar stops using ${share}, and new backups go next to the calendar again. The backups already on ` +
         'the network folder stay there.',
       confirmLabel: 'Disconnect',
     });
