@@ -68,7 +68,7 @@ The calendar has no passwords: anyone on your home network can open it. Never ma
 
 The calendar checks GitHub for a new version twice a day. When there is one, a notification says so. Tap it, or open **Settings → General → Updates**, to see what's new and tap **Install update**. **Check for updates** there checks right away, and the same section shows which version you're on.
 
-Installing takes a minute or two. The calendar restarts, and every open screen, phones included, reloads by itself when it's back. When part of an update only starts working after the Pi restarts (the full-screen display, for example), the Pi restarts by itself. If you said no to that when installing, a notification asks you to restart it instead. Your data and settings are kept. If something goes wrong while installing, the calendar stays on the version it was on and a notification says why.
+Installing takes a minute or two. The calendar restarts, and every open screen, phones included, reloads by itself when it's back. A new version of the full-screen display starts by itself too. The rare change that needs the whole Pi restarted (a touchscreen setting) restarts it by itself if you said yes to that when installing; otherwise a notification asks you to restart it. Your data and settings are kept. If something goes wrong while installing, the calendar stays on the version it was on and a notification says why.
 
 To update by hand instead (Settings tells you to when it can't do it itself, for example if files were changed on the Pi):
 

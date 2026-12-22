@@ -9,9 +9,9 @@ Settings > General > Updates shows what's new. Installing it:
   2. install.py: new packages, new .env keys, the service brought up to date. If that fails the pull is undone,
      so the app that restarts is the one that worked,
   3. a restart of the highlight service. The open screens notice the new build when they reconnect
-     (GET /api/system/version) and reload themselves. When part of the update applies only from the next boot (a
-     new kiosk.sh, or something install.py noted: system_setup.restart_needed), the Pi is restarted instead, if
-     install.py's polkit rule lets this user; if not, the notifications ask for a restart.
+     (GET /api/system/version) and reload themselves. install.py starts a new kiosk.sh on the screen itself. When
+     part of the update still applies only from the next boot (system_setup.restart_needed), the Pi is restarted
+     instead, if install.py's polkit rule lets this user; if not, the notifications ask for a restart.
 
 Only a copy that runs as the highlight service (install.py) can install updates from the app, because something has
 to start it again, and only when no tracked file was changed by hand, which a pull could clash with. Otherwise the
@@ -335,9 +335,7 @@ def _install():
                 log.write(f"\ninstall.py failed; went back to {old}: {'ok' if undo.returncode == 0 else undo.stderr}\n")
                 raise UpdateError("Installing the new version failed, so the calendar stays on the version it was "
                                   "on. The details are in update.log.")
-            # The desktop runs kiosk.sh once, at login: a new one runs from the next boot
-            if old and _out("diff", "--name-only", old, "HEAD", "--", "kiosk.sh") and system_setup.kiosk_installed():
-                system_setup.restart_needed("the kiosk")
+            # install.py starts a new kiosk.sh itself; what it couldn't apply now waits for a restart of the Pi
             waiting = system_setup.pending_restart()
             reboot = bool(waiting) and system_setup.can_reboot()
             if waiting:

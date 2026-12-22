@@ -272,6 +272,81 @@ def kiosk_installed():
     return bool(lines and any(_is_kiosk_line(line) for line in lines))
 
 
+# --- Restarting the kiosk, so an update doesn't need the Pi restarted ---------------------------------------------
+# The desktop runs kiosk.sh once, at login, so a new kiosk.sh would wait for a restart. The app runs as the same user
+# as the desktop, so it can start kiosk.sh again itself, in the desktop's session, without root. It goes through the
+# user's systemd (systemd-run --user): started from the service, it would be stopped with the service's restart.
+
+# bash running kiosk.sh, as the autostart line and restart_kiosk start it; not some other command that names it
+_KIOSK_PROCESS = r"^(\S*/)?bash .*kiosk\.sh$"
+
+
+def _kiosk_pids():
+    if os.name == "nt" or not shutil.which("pgrep"):
+        return []
+    result = subprocess.run(["pgrep", "-f", _KIOSK_PROCESS], capture_output=True, text=True)
+    return [int(pid) for pid in result.stdout.split()]
+
+
+def _started(pid):
+    """When a process started (seconds since 1970), from /proc: the boot time plus its start in clock ticks."""
+    try:
+        with open("/proc/stat", encoding="utf-8") as f:
+            boot = next(int(line.split()[1]) for line in f if line.startswith("btime "))
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+            ticks = int(f.read().rsplit(")", 1)[1].split()[19])  # field 22; the name before ")" may hold spaces
+        return boot + ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
+def kiosk_outdated():
+    """A kiosk.sh is running that started before kiosk.sh last changed (an update brought a new one)."""
+    try:
+        changed = os.path.getmtime(KIOSK_SCRIPT)
+    except OSError:
+        return False
+    return any((_started(pid) or changed) < changed for pid in _kiosk_pids())
+
+
+def _session_env():
+    """What a program needs to show on the desktop this user is logged in to, or None when there's none."""
+    runtime = f"/run/user/{os.getuid()}"
+    env = {**os.environ, "XDG_RUNTIME_DIR": runtime, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime}/bus"}
+    waylands = sorted(name for name in (os.listdir(runtime) if os.path.isdir(runtime) else [])
+                      if re.fullmatch(r"wayland-\d+", name))
+    if waylands:
+        return {**env, "WAYLAND_DISPLAY": waylands[0]}
+    if os.path.exists("/tmp/.X11-unix/X0"):
+        return {**env, "DISPLAY": ":0"}
+    return None
+
+
+def restart_kiosk():
+    """Starts kiosk.sh again in the desktop's session. True when it did."""
+    env = _session_env()
+    if env is None or not shutil.which("systemd-run"):
+        return False
+    subprocess.run(["pkill", "-f", _KIOSK_PROCESS], capture_output=True)
+    subprocess.run(["pkill", "-x", "chromium"], capture_output=True)
+    subprocess.run(["pkill", "-x", "chromium-browse"], capture_output=True)  # chromium-browser, cut to 15 letters
+    time.sleep(2)
+    keep = [f"--setenv={key}={env[key]}" for key in ("WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR",
+                                                      "DBUS_SESSION_BUS_ADDRESS") if key in env]
+    result = subprocess.run(["systemd-run", "--user", "--collect", "--quiet", *keep, "bash", KIOSK_SCRIPT],
+                            env=env, capture_output=True, text=True)
+    return result.returncode == 0
+
+
+def restart_browser():
+    """Closes Chromium; a running kiosk.sh opens it again (it then sees a new font). True when there was a kiosk."""
+    if not _kiosk_pids():
+        return False
+    subprocess.run(["pkill", "-x", "chromium"], capture_output=True)
+    subprocess.run(["pkill", "-x", "chromium-browse"], capture_output=True)
+    return True
+
+
 def add_kiosk(kind):
     path = autostart_file(kind)
     lines = _read(path)
@@ -416,8 +491,10 @@ def emoji_font(interactive):
     if has_emoji_font():
         return
     if sudo(["apt-get", "install", "-y", EMOJI_FONT], interactive):
-        restart_needed("the emoji font")
-        say("  [ok] Installed the emoji font, so the calendar's emoji icons show (restart the Pi to see them)")
+        if restart_browser():
+            say("  [ok] Installed the emoji font, so the calendar's emoji icons show (the kiosk reopened to use it)")
+        else:
+            say("  [ok] Installed the emoji font, so the calendar's emoji icons show")
     else:
         say(f"  [!!] The calendar's emoji icons need a font: sudo apt install {EMOJI_FONT}, then restart the Pi")
 
@@ -449,6 +526,12 @@ def setup_kiosk(interactive, wanted=None):
         say("  [ok] The kiosk is set up: the calendar opens full-screen when the desktop starts")
         _touch(kind)
         emoji_font(interactive)
+        if kiosk_outdated():
+            if restart_kiosk():
+                say("  [ok] Started the kiosk again, so the screen runs the new kiosk.sh")
+            else:
+                restart_needed("the kiosk")
+                say("  [--] The screen runs the new kiosk.sh from the next restart")
         return
     if wanted is None and not (interactive and ask("Show the calendar full-screen on this computer's screen "
                                                    "when it starts (kiosk)?")):
