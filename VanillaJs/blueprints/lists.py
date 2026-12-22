@@ -5,6 +5,8 @@ Lists API: shopping lists, to-do lists and any other list the family makes.
     deleted, only cleared. Lists the user makes can be deleted, with their items.
   * An item is open until it is ticked off (done, with completed_at). Unticking it puts it back among the open ones,
     where it was.
+  * A recipe's ingredients are added through /items/combine, which folds each into an open item that is the same
+    thing and adds up the amounts (grocery_merge.py), instead of adding a line per ingredient.
 
 Register with:
     from blueprints.lists import lists_bp
@@ -18,11 +20,14 @@ from flask import Blueprint, jsonify
 
 from api_utils import json_object
 from db import get_db
+from grocery_merge import combine
 
 lists_bp = Blueprint("lists", __name__)
 
 MAX_NAME = 60
 MAX_ITEM = 200
+# Most items one combine call takes (a long recipe has about 30 ingredients)
+MAX_COMBINE = 100
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -164,6 +169,44 @@ def add_item(list_id):
         db.commit()
         row = db.execute("SELECT * FROM list_items WHERE id=?", (item_id,)).fetchone()
         return jsonify(_item(row)), 201
+    finally:
+        db.close()
+
+
+@lists_bp.route("/api/lists/<int:list_id>/items/combine", methods=["POST"])
+def combine_items(list_id):
+    """Body: {items: [text, ...]}, e.g. a recipe's ingredients. Each is combined with an open item on the list that is
+    the same thing ("1 cup milk" onto "2 cups milk" makes "3 cups milk"), or added as an item of its own
+    (grocery_merge.py). Answers {list, added, combined}: the list as it now is, how many items were made, and how
+    many went into one already there."""
+    data = json_object()
+    texts = data.get("items")
+    if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
+        return _error("items must be a list of texts")
+    texts = [" ".join(t.split()) for t in texts if t.strip()]
+    if not texts:
+        return _error("Give at least one item")
+    if len(texts) > MAX_COMBINE:
+        return _error(f"At most {MAX_COMBINE} items can be added at once")
+    if any(len(t) > MAX_ITEM for t in texts):
+        return _error(f"An item can be at most {MAX_ITEM} characters")
+
+    db = get_db()
+    try:
+        if db.execute("SELECT 1 FROM lists WHERE id=?", (list_id,)).fetchone() is None:
+            return _error("List not found", 404)
+        # Oldest first, so a total goes on the item that was there first
+        open_items = [
+            (r["id"], r["text"])
+            for r in db.execute("SELECT id, text FROM list_items WHERE list_id=? AND done=0 ORDER BY id", (list_id,))
+        ]
+        changed, added, combined = combine(open_items, texts)
+        for item_id, text in changed.items():
+            db.execute("UPDATE list_items SET text=? WHERE id=?", (text[:MAX_ITEM], item_id))
+        for text in added:
+            db.execute("INSERT INTO list_items (list_id, text) VALUES (?, ?)", (list_id, text[:MAX_ITEM]))
+        db.commit()
+        return jsonify({"list": _list_by_id(db, list_id), "added": len(added), "combined": combined})
     finally:
         db.close()
 

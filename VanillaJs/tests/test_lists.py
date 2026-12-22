@@ -80,4 +80,53 @@ assert [x["name"] for x in lists()] == ["Groceries", "To-Dos"]
 assert c.delete(f"/api/lists/{halloween['id']}").status_code == 404
 print("4 ok: standard lists can only be cleared, others are deleted with their items")
 
+# --- adding a recipe's ingredients: like items are combined --------------------------------------------------------
+for text in ("2 cups milk", "Eggs", "1 onion, diced", "1 tsp salt"):
+    c.post(f"/api/lists/{groceries}/items", json={"text": text})
+salt = next(i for i in by_name("Groceries")["items"] if i["text"] == "1 tsp salt")
+c.patch(f"/api/lists/items/{salt['id']}", json={"done": True})  # bought already
+r = c.post(f"/api/lists/{groceries}/items/combine", json={"items": [
+    "1 cup whole milk", "1 cup milk", "3 large eggs, beaten", "2 onions", "4 tablespoons butter (melted)",
+    "½ cup unsalted butter", "1/2 cup butter, softened", "¼ tsp salt", "Pinch salt", "500 g flour", "1 kg flour", "  ",
+]})
+assert r.status_code == 200, r.get_json()
+answer = r.get_json()
+texts = sorted(i["text"] for i in answer["list"]["items"] if not i["done"])
+assert texts == sorted([
+    "3 cups milk",  # "1 cup milk" onto "2 cups milk"
+    "1 cup whole milk",  # whole milk is another thing
+    "Eggs",  # no amount: it already covers any number of eggs
+    "3 onions",
+    "3/4 cup butter",  # 4 tbsp + 1/2 cup, in cups ("unsalted butter" is another thing)
+    "½ cup unsalted butter",  # an item of its own keeps its text
+    "¼ tsp salt",  # the salt on the list was bought; the pinch adds nothing
+    "1.5 kg flour",
+]), texts
+assert answer["combined"] == 6 and answer["added"] == 5, answer
+assert c.post(f"/api/lists/{groceries}/items/combine", json={"items": "milk"}).status_code == 400
+assert c.post(f"/api/lists/{groceries}/items/combine", json={"items": [" "]}).status_code == 400
+assert c.post("/api/lists/9999/items/combine", json={"items": ["milk"]}).status_code == 404
+print("5 ok: a recipe's ingredients combine with like items on the list, and with each other")
+
+# --- reading amounts ------------------------------------------------------------------------------------------------
+from grocery_merge import combine, parse  # noqa: E402
+from fractions import Fraction  # noqa: E402
+
+assert parse("1 3/4 to 2 cups White Chocolate Chips").amount == 2  # a range: enough for the most
+assert parse("2-3 cloves garlic, minced") == parse("3 cloves garlic")
+assert parse("2¼ teaspoons active dry yeast").amount == Fraction(9, 4)
+assert parse("1 cup Butter ((barely softened))").key == "butter"
+assert parse("4 cups [568 g] all-purpose flour").key == parse("1 cup all purpose flour").key
+assert parse("a pinch of salt").amount is None and parse("a pinch of salt").key == "salt"
+assert parse("8-ounce pkg cream cheese").amount is None  # a size, not an amount
+assert combine([], ["1 tbsp oil", "1 tbsp oil"])[1] == ["2 tbsp oil"]
+assert combine([], ["3 tsp salt", "1 tsp salt"])[1] == ["4 tsp salt"]  # not "1 1/3 tbsp"
+assert combine([], ["10 tbsp butter", "2 tbsp butter", "8 tbsp butter"])[1] == ["1 1/4 cups butter"]
+assert combine([], ["3 cups milk", "1 tsp milk"])[1] == ["3 cups milk"]  # a sliver over is dropped
+assert combine([], ["1/3 cup sugar", "1/3 cup sugar"])[1] == ["2/3 cup sugar"]
+assert combine([], ["1 lb beef", "8 oz beef"])[1] == ["1 1/2 lb beef"]
+assert combine([], ["1 can beans", "2 cans beans", "1 cup beans"])[1] == ["3 cans beans", "1 cup beans"]
+assert combine([], ["1 tomato", "2 tomatoes"])[1] == ["3 tomatoes"]
+print("6 ok: amounts, units and names are read, and totals are written as they read well")
+
 print("ALL PASSED")
