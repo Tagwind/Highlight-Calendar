@@ -40,6 +40,9 @@ def fake_check(client_id, secret):
 
 
 google_setup.check_with_google = fake_check
+# Whether the client lists the forwarding page, without asking Google (test_sign_in_elsewhere.py covers it)
+from calendar_providers import PROVIDERS  # noqa: E402
+PROVIDERS["google"].redirect_registered = lambda uri: False
 
 
 def providers():

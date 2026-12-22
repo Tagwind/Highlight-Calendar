@@ -10,12 +10,14 @@ Security notes:
     sync direction and where to return to), then verified on callback, so a forged or stale sign-in is refused.
     It isn't kept in a cookie: Google returns to OAUTH_REDIRECT_BASE (localhost), which is often a different
     address from the one the sign-in started on (highlight-calendar.local), and cookies don't cross addresses.
-  - With a localhost redirect, Google can only return to a browser on this machine, so a sign-in started from
-    another device (a phone) is refused up front with an explanation instead of failing at Google.
+  - Google returns over plain http only to localhost, so a sign-in started from another device (a phone, a
+    computer) comes back through a forwarding page instead, or by pasting the address it ended on: see "Signing in
+    from another device" below. The state is checked the same way whichever way it comes back.
   - access_token / refresh_token are encrypted at rest via token_crypto before
     ever touching SQLite, and decrypted only in memory when needed for an API call.
 """
 
+import base64
 import json
 import os
 import secrets
@@ -23,8 +25,9 @@ import logging
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode, urlsplit
-from flask import Blueprint, abort, current_app, redirect, request, jsonify
+from urllib.parse import parse_qs, urlencode, urlsplit
+from flask import Blueprint, Response, abort, current_app, redirect, request, jsonify
+from markupsafe import escape
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from api_utils import json_object
@@ -112,31 +115,99 @@ def _provider_or_404(provider_key, auth_type=None):
 
 @calendar_bp.route("/auth/<provider_key>/login")
 def login(provider_key):
+    """Signing in on the device the app runs on (the wall display): the provider sends this same tab back to
+    localhost. Other devices start with POST /api/calendar-accounts/oauth/start instead."""
     provider = _provider_or_404(provider_key, "oauth")
 
     if _signs_in_elsewhere():
-        logger.info("%s sign-in from %s refused: the redirect goes to %s", provider_key, request.remote_addr,
-                    _redirect_base())
-        return _back_to_wizard(
-            f"{provider.label} only lets calendars be connected on the device this app runs on (the wall "
-            "display), because it sends you back to localhost. Connect the account there, then manage it from "
-            "any screen.")
+        logger.info("%s sign-in from %s went to /login; it starts from the connect wizard", provider_key,
+                    request.remote_addr)
+        return _back_to_wizard("Start connecting from Settings > Calendars > Connect a calendar.")
 
     # Wizard's sync-direction choice, carried through the provider's page so it can be applied in the callback.
     # None when absent, so reconnecting just to grant new permissions keeps the existing setting.
-    direction = request.args.get("sync_direction")
-    state = _state_signer().dumps({
-        "provider": provider_key,
-        "direction": direction if direction in ("pull", "two_way") else None,
-        "return_to": _return_origin(),
-        "nonce": secrets.token_urlsafe(16),
-    })
+    state, _ = _new_state(provider_key, request.args.get("sync_direction"), "here")
     return redirect(provider.get_auth_url(_redirect_uri(provider_key), state))
 
 
 def _back_to_wizard(message, return_to=None):
     """Ends a sign-in that didn't work: back to the app, where the connect wizard opens and shows `message`."""
     return redirect(f"{return_to or ''}/#{urlencode({'connect-wizard': 'error', 'message': message})}")
+
+
+# --- Signing in from another device (a phone, a computer) -------------------------------------------------------
+# Google sends people back over plain http only to localhost, and another device's localhost isn't this machine.
+# So a sign-in started elsewhere goes one of two ways ("via"):
+#   forward  Google returns to FORWARD_URI, a static page (docs/connect/ on GitHub Pages, https, so Google accepts
+#            it) that sends the browser on to this calendar's own address, read from the start of `state`. It
+#            needs FORWARD_URI registered in the Google client, which the setup wizard asks for.
+#   paste    the client doesn't list FORWARD_URI (set up before it existed): Google returns to localhost, which
+#            doesn't load on that device, and the person pastes that page's address into the wizard instead.
+# Either way the sign-in opens in a new tab, and the wizard waits in its own tab (GET .../oauth/<sign_in>), with a
+# box to paste the address into (POST .../oauth/finish) if the forwarding page can't reach the calendar either.
+FORWARD_URI = os.environ.get("OAUTH_FORWARD_URI") or "https://tagwind.github.io/Highlight-Calendar/connect/"
+FORWARD_CHECK_OK_SECONDS = 3600
+FORWARD_CHECK_RETRY_SECONDS = 60
+_forward_checks = {}  # provider key -> (registered?, when it was checked)
+
+
+def forget_forward_checks():
+    """Called when a provider's client changes (google_setup.py), so it's checked afresh."""
+    _forward_checks.clear()
+
+
+def _forward_ready(provider):
+    """Whether the provider's client lists FORWARD_URI. Asked of the provider, remembered for a while."""
+    now = time.monotonic()
+    known = _forward_checks.get(provider.key)
+    if known and now - known[1] < (FORWARD_CHECK_OK_SECONDS if known[0] else FORWARD_CHECK_RETRY_SECONDS):
+        return known[0]
+    ready = provider.redirect_registered(FORWARD_URI) is True
+    _forward_checks[provider.key] = (ready, now)
+    return ready
+
+
+def _connect_via(provider):
+    """How a sign-in started from this browser comes back: 'here' (this machine), 'forward' or 'paste'."""
+    if not _signs_in_elsewhere():
+        return "here"
+    return "forward" if _forward_ready(provider) else "paste"
+
+
+def _redirect_for(provider_key, via):
+    return FORWARD_URI if via == "forward" else _redirect_uri(provider_key)
+
+
+def _new_state(provider_key, direction, via):
+    """A signed `state` for a new sign-in, and its nonce (which the waiting wizard asks about)."""
+    nonce = secrets.token_urlsafe(16)
+    state = _state_signer().dumps({
+        "provider": provider_key,
+        "direction": direction if direction in ("pull", "two_way") else None,
+        "return_to": _return_origin(),
+        "via": via,
+        "nonce": nonce,
+    })
+    if via == "forward":
+        # The forwarding page reads where to send the browser from before the "~" (it can't check signatures);
+        # it only sends it to addresses on a home network
+        origin = (_return_origin() or "").encode()
+        state = base64.urlsafe_b64encode(origin).decode().rstrip("=") + "~" + state
+    return state, nonce
+
+
+# Sign-ins from other devices that have come back, by nonce, for the wizard waiting in the other tab
+_results = {}
+_results_lock = threading.Lock()
+
+
+def _record(nonce, result):
+    now = time.monotonic()
+    with _results_lock:
+        for old, (_, at) in list(_results.items()):
+            if now - at > STATE_MAX_AGE_SECONDS:
+                del _results[old]
+        _results[nonce] = (result, now)
 
 
 # Nonces of states already returned, so each sign-in comes back once (a reload or replay is refused). In memory:
@@ -163,6 +234,7 @@ def _read_state(raw):
     """The sign-in's details from a returned `state`: (details, None), or (None, why it was refused)."""
     if not raw:
         return None, "missing"
+    raw = raw.rsplit("~", 1)[-1]  # a forwarded sign-in's return address comes first
     try:
         details = _state_signer().loads(raw, max_age=STATE_MAX_AGE_SECONDS)
     except SignatureExpired:
@@ -183,39 +255,29 @@ OAUTH_ERRORS = {
 }
 
 
-@calendar_bp.route("/auth/<provider_key>/callback")
-def callback(provider_key):
-    provider = _provider_or_404(provider_key, "oauth")
+class SignInError(Exception):
+    """A sign-in that came back but didn't connect anything. The message is meant for people."""
 
-    # --- CSRF check: state must be one this server signed at /login, recently, for this same provider ---
-    details, refused = _read_state(request.args.get("state"))
-    return_to = details.get("return_to") if details else None
-    # Checked again: the state is signed, but a server whose own names changed shouldn't redirect off-machine
-    if return_to and (urlsplit(return_to).hostname or "").lower() not in _own_hostnames():
-        return_to = None
-    sync_direction = details.get("direction") if details else None
 
-    if request.args.get("error"):
-        error = request.args["error"]
+def _complete(provider_key, provider, details, args):
+    """Finishes a sign-in from what the provider sent back (args: its code, error and state, already read into
+    details). Saves the account and fetches its calendars. Returns (account id, email); raises SignInError."""
+    if args.get("error"):
+        error = args["error"]
         logger.info("%s sign-in ended with %s", provider_key, error)
-        return _back_to_wizard(OAUTH_ERRORS.get(error, f"{provider.label} didn't finish the sign-in ({error})."),
-                               return_to)
-    if refused:
-        # Also what an old or reloaded sign-in page gives, so it's explained as that rather than as an attack
-        logger.warning("%s sign-in returned a state that was %s; refused", provider_key, refused)
-        return _back_to_wizard("That sign-in had expired or was started elsewhere. Please connect again.")
+        raise SignInError(OAUTH_ERRORS.get(error, f"{provider.label} didn't finish the sign-in ({error})."))
     if provider_key != details.get("provider"):
-        return _back_to_wizard("That sign-in was for a different calendar service. Please connect again.", return_to)
-
-    code = request.args.get("code")
+        raise SignInError("That sign-in was for a different calendar service. Please connect again.")
+    code = args.get("code")
     if not code:
-        return _back_to_wizard(f"{provider.label} didn't send the sign-in back. Please connect again.", return_to)
+        raise SignInError(f"{provider.label} didn't send the sign-in back. Please connect again.")
+    sync_direction = details.get("direction")
 
     try:
-        tokens = provider.exchange_code(code, _redirect_uri(provider_key))
+        tokens = provider.exchange_code(code, _redirect_for(provider_key, details.get("via")))
     except ProviderError as exc:
         logger.warning("Connecting a %s account failed: %s", provider_key, exc)
-        return _back_to_wizard(f"Connecting the account didn't work: {exc}", return_to)
+        raise SignInError(f"Connecting the account didn't work: {exc}") from None
     expiry = (datetime.now(timezone.utc) + timedelta(seconds=tokens["expires_in"])).isoformat()
 
     encrypted_access = encrypt_token(tokens["access_token"])
@@ -240,9 +302,9 @@ def callback(provider_key):
             account_id = existing["id"]
         else:
             if not tokens["refresh_token"]:
-                return _back_to_wizard(
+                raise SignInError(
                     f"{provider.label} didn't allow offline access. Remove this app from the account's "
-                    "connected apps at the provider, then connect again.", return_to)
+                    "connected apps at the provider, then connect again.")
             cur = db.execute(
                 "INSERT INTO calendar_accounts (provider, email, auth_type, access_token, refresh_token, expiry, "
                 "sync_direction, scopes) VALUES (?, ?, 'oauth', ?, ?, ?, ?, ?)",
@@ -263,14 +325,110 @@ def callback(provider_key):
             db.rollback()
             logger.warning("Fetching the calendars of %s failed: %s", tokens["email"], exc)
             # The account is saved; the next sync fetches its calendars (switched off, to pick in Settings)
-            return _back_to_wizard(f"{tokens['email']} is connected, but its calendars couldn't be fetched yet. "
-                                   "They'll appear in Settings > Calendars after the next sync.", return_to)
+            raise SignInError(f"{tokens['email']} is connected, but its calendars couldn't be fetched yet. "
+                              "They'll appear in Settings > Calendars after the next sync.") from None
     finally:
         db.close()
+    return account_id, tokens["email"]
 
+
+def _finished_page(message, ok):
+    """What the sign-in's own tab shows when it was started on another device: the wizard is in the other tab."""
+    title = "Connected" if ok else "Not connected"
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} · Highlight Calendar</title>
+<style>body{{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#222}}
+h1{{font-size:1.4rem}}.no{{color:#b3261e}}</style></head>
+<body><h1 class="{'' if ok else 'no'}">{'✓ ' if ok else ''}{title}</h1><p>{escape(message)}</p>
+<p>Close this tab and go back to the calendar's tab{' to pick which calendars to show' if ok else ''}.</p>
+</body></html>"""
+    return Response(page, mimetype="text/html")
+
+
+@calendar_bp.route("/auth/<provider_key>/callback")
+def callback(provider_key):
+    provider = _provider_or_404(provider_key, "oauth")
+
+    # --- CSRF check: state must be one this server signed, recently, for this same provider ---
+    details, refused = _read_state(request.args.get("state"))
+    return_to = details.get("return_to") if details else None
+    # Checked again: the state is signed, but a server whose own names changed shouldn't redirect off-machine
+    if return_to and (urlsplit(return_to).hostname or "").lower() not in _own_hostnames():
+        return_to = None
+    elsewhere = details.get("via") in ("forward", "paste") if details else _signs_in_elsewhere()
+
+    try:
+        if refused and not request.args.get("error"):
+            # Also what an old or reloaded sign-in page gives, so it's explained as that rather than as an attack
+            logger.warning("%s sign-in returned a state that was %s; refused", provider_key, refused)
+            raise SignInError("That sign-in had expired or was started elsewhere. Please connect again.")
+        if refused:
+            raise SignInError(OAUTH_ERRORS.get(request.args["error"], "The sign-in didn't finish."))
+        account_id, email = _complete(provider_key, provider, details, request.args)
+    except SignInError as exc:
+        if elsewhere:
+            if details:
+                _record(details["nonce"], {"state": "failed", "error": str(exc)})
+            return _finished_page(str(exc), ok=False)
+        return _back_to_wizard(str(exc), return_to)
+
+    if elsewhere:
+        _record(details["nonce"], {"state": "done", "account_id": account_id})
+        return _finished_page(f"{email} is connected to the calendar.", ok=True)
     # Resume the connect wizard at its "pick calendars" step, with the new
     # account's id so the frontend knows which one to show checkboxes for.
     return redirect(f"{return_to or ''}/#connect-wizard=pick-calendars&account_id={account_id}")
+
+
+@calendar_bp.route("/api/calendar-accounts/oauth/start", methods=["POST"])
+def start_sign_in():
+    """Starts a sign-in from another device: {provider, sync_direction?} -> {url (to open in a new tab), via,
+    sign_in (to wait on)}. via is 'here' on the device the app runs on, where /auth/<provider>/login is used."""
+    data = json_object()
+    provider = _provider_or_404(data.get("provider") if isinstance(data.get("provider"), str) else "", "oauth")
+    via = _connect_via(provider)
+    state, nonce = _new_state(provider.key, data.get("sync_direction"), via)
+    return jsonify({"url": provider.get_auth_url(_redirect_for(provider.key, via), state), "via": via,
+                    "sign_in": nonce})
+
+
+@calendar_bp.route("/api/calendar-accounts/oauth/<sign_in>")
+def sign_in_result(sign_in):
+    """How a sign-in started from another device went: {state: waiting | done | failed, account_id?, error?}."""
+    with _results_lock:
+        result = _results.get(sign_in)
+    return jsonify(result[0] if result else {"state": "waiting"})
+
+
+@calendar_bp.route("/api/calendar-accounts/oauth/finish", methods=["POST"])
+def finish_sign_in():
+    """Finishes a sign-in from the address its tab ended on, pasted into the wizard: {address} (the whole
+    http://localhost:5000/auth/google/callback?code=...&state=... address, or the forwarding page's). Returns
+    {account_id} as the wait does, or {error}."""
+    data = json_object()
+    address = data.get("address")
+    if not isinstance(address, str) or not address.strip():
+        return jsonify({"error": "Paste the whole address from the sign-in tab's address bar."}), 400
+    address = address.strip()
+    query = urlsplit(address).query if "?" in address else address.lstrip("?")
+    args = {k: v[0] for k, v in parse_qs(query).items() if v}
+    if not args.get("state") or not (args.get("code") or args.get("error")):
+        return jsonify({"error": "That isn't the address the sign-in ended on. Copy the whole address from the "
+                                 "sign-in tab's address bar (it has code= and state= in it)."}), 400
+    details, refused = _read_state(args["state"])
+    if refused:
+        logger.warning("A pasted sign-in's state was %s; refused", refused)
+        why = "was already used" if refused == "already used" else "has expired or is from another calendar"
+        return jsonify({"error": f"That sign-in {why}. Connect again."}), 400
+    provider = _provider_or_404(details.get("provider") or "", "oauth")
+    try:
+        account_id, _ = _complete(provider.key, provider, details, args)
+    except SignInError as exc:
+        _record(details["nonce"], {"state": "failed", "error": str(exc)})
+        return jsonify({"error": str(exc)}), 400
+    _record(details["nonce"], {"state": "done", "account_id": account_id})
+    return jsonify({"account_id": account_id})
 
 
 @calendar_bp.route("/api/calendar-accounts/connect/<provider_key>", methods=["POST"])
@@ -379,11 +537,15 @@ def list_accounts():
 def list_providers():
     """The providers that can be connected here, one 'Connect' button each:
     [{"key", "label", "icon", "auth_type": "oauth" | "form", "supports_write", "fields": [form fields],
-      "connects_here"}]. connects_here is False for a sign-in that can't come back to this browser (Google, from a
-    phone: see _signs_in_elsewhere), so the screen can say where to connect it instead of offering a dead end."""
-    elsewhere = _signs_in_elsewhere()
-    return jsonify([{**p, "connects_here": not (elsewhere and p["auth_type"] == "oauth")}
-                    for p in available_providers()])
+      "connects_here", "connect_via" (OAuth only)}]. connect_via says how a sign-in from this browser comes back:
+    'here', 'forward' or 'paste' (see "Signing in from another device"). connects_here is always true now; it's
+    kept for screens that still read it."""
+    listed = []
+    for p in available_providers():
+        if p["auth_type"] == "oauth":
+            p = {**p, "connect_via": _connect_via(PROVIDERS[p["key"]])}
+        listed.append({**p, "connects_here": True})
+    return jsonify(listed)
 
 
 def _remove_imported_events(db, account_id, remote_calendar_id):

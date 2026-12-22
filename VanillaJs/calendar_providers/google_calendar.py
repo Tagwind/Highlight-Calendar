@@ -52,6 +52,24 @@ def _client():
 
 AUTH_BASE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+
+def redirect_registered(client_id, redirect_uri):
+    """Whether the Google client lists redirect_uri: True/False, or None when Google can't be reached. Asked of
+    Google's sign-in page, which sends a registered address on to signing in and any other to its error page
+    (redirect_uri_mismatch). Only the client ID is sent, which isn't secret. (The token endpoint can't tell: it
+    refuses a made-up code before it looks at the redirect address.)"""
+    try:
+        response = requests.get(AUTH_BASE, params={"client_id": client_id, "redirect_uri": redirect_uri,
+                                                   "response_type": "code", "scope": "openid email"},
+                                allow_redirects=False, timeout=(10, 20))
+    except requests.RequestException:
+        return None
+    if response.status_code not in (301, 302, 303, 307):
+        return None
+    return "/signin/oauth/error" not in response.headers.get("location", "")
+
+
 # calendar.readonly is still needed for calendarList; calendar.events adds create/edit/delete.
 SCOPE = ("https://www.googleapis.com/auth/calendar.readonly "
          "https://www.googleapis.com/auth/calendar.events openid email")
@@ -186,6 +204,10 @@ class GoogleCalendarProvider(CalendarProvider):
             "state": state,
         }
         return f"{AUTH_BASE}?{urlencode(params)}"
+
+    def redirect_registered(self, redirect_uri: str) -> bool | None:
+        client_id, _, _ = client_settings()
+        return redirect_registered(client_id, redirect_uri) if client_id else False
 
     def exchange_code(self, code: str, redirect_uri: str) -> dict:
         client_id, secret = _client()

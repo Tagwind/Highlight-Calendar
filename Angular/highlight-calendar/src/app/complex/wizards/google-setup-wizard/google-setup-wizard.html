@@ -111,6 +111,11 @@
             it is:
             <hl-copy-field class="guide__copy" ariaLabel="Redirect URI" [value]="redirectUri()" />
           </li>
+          <li>
+            Click <strong>Add URI</strong> again and paste this second one too. It lets you connect calendars from a
+            phone or a computer, not only on the calendar's own screen:
+            <hl-copy-field class="guide__copy" ariaLabel="Second redirect URI" [value]="status()?.forward_uri ?? ''" />
+          </li>
           <li>Leave <strong>Authorized JavaScript origins</strong> empty, and click <strong>Create</strong>.</li>
           <li>
             A box shows the new client. Click <strong>Download JSON</strong> and keep the file (its name starts with
@@ -171,23 +176,18 @@
       </div>
     </hl-wizard-step>
 
-    <hl-wizard-step
-      stepId="done"
-      heading="Google Calendar is set up"
-      [finalLabel]="status()?.connects_here ? 'Connect a Google calendar' : 'Done'"
-    >
+    <hl-wizard-step stepId="done" heading="Google Calendar is set up" finalLabel="Connect a Google calendar">
       <div class="guide">
         <p>The key works. Anyone in the house can now connect their Google calendar.</p>
         @if (warning(); as message) {
           <p class="guide__note">{{ message }} If connecting doesn't work, run this setup again.</p>
         }
-        @if (status()?.connects_here) {
-          <p>Next, sign in with the Google account whose calendar you want here, and pick its calendars.</p>
-        } @else {
-          <p>
-            <strong>Connect the accounts on the wall display</strong> (the calendar's own screen): Settings → Calendars
-            → Connect a calendar. Google only sends the sign-in back to that screen. After that, the accounts can be
-            managed from anywhere.
+        <p>Next, sign in with the Google account whose calendar you want here, and pick its calendars.</p>
+        @if (status() && !status()!.forward_ready) {
+          <p class="guide__note">
+            The key doesn't have the second redirect URI from step 4 yet (or Google hasn't caught up: that can take a
+            few minutes). Until it has, connecting from a phone or a computer ends with copying an address and pasting
+            it into the calendar. On the calendar's own screen it works as it is.
           </p>
         }
       </div>

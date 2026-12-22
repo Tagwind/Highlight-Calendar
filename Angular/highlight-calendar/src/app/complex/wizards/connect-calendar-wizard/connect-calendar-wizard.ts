@@ -1,4 +1,14 @@
-import { AfterViewInit, Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Button, Dialog, Checkbox, TextInput } from '../../../base-components';
 import { Wizard } from '../wizard/wizard';
@@ -8,6 +18,23 @@ import { ErrorReporter } from '../../../services/error-reporter.service';
 import { CalendarProviderInfo } from '../../../models';
 
 const STORAGE_KEY = 'hl-connect-wizard-state';
+/** How often the wizard asks whether a sign-in in the other tab has come back, and for how long. */
+const POLL_MS = 2000;
+const WAIT_LIMIT_MS = 15 * 60_000;
+
+/** A sign-in opened in another tab, from a phone or a computer (see connect_via): the wizard waits for it. */
+interface Waiting {
+  via: 'forward' | 'paste';
+  /** Google's sign-in page, to open again if the tab didn't open. */
+  url: string;
+  signIn: string;
+}
+
+interface StartedSignIn {
+  url: string;
+  via: 'here' | 'forward' | 'paste';
+  sign_in: string;
+}
 
 interface PickerCalendar {
   id: number;
@@ -52,8 +79,15 @@ export class ConnectCalendarWizard implements AfterViewInit {
 
   protected someChecked = computed(() => !this.allChecked() && this.pickable().some((c) => c.enabled));
 
+  /** A sign-in waiting in another tab, and the address pasted from it (when it can't come back by itself). */
+  protected waiting = signal<Waiting | null>(null);
+  protected pasted = signal('');
+  protected pasteError = signal<string | null>(null);
+  private pollTimer: ReturnType<typeof setInterval> | undefined;
+
   constructor() {
     this.loadProviders();
+    inject(DestroyRef).onDestroy(() => clearInterval(this.pollTimer));
   }
 
   private async loadProviders() {
@@ -101,11 +135,110 @@ export class ConnectCalendarWizard implements AfterViewInit {
       this.connectWithForm(provider);
       return false;
     }
+    if (this.waiting()) {
+      // Next while waiting: finish with the pasted address, if there is one
+      if (this.pasted().trim()) void this.finishPasted();
+      return false;
+    }
+    if (provider.connect_via === 'forward' || provider.connect_via === 'paste') {
+      void this.signInElsewhere(provider);
+      return false;
+    }
     const direction = this.direction();
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ provider: provider.key, syncDirection: direction }));
     window.location.href = `/auth/${provider.key}/login?sync_direction=${direction}`;
     return false;
   };
+
+  /**
+   * From a phone or a computer: Google can't come back to this tab (it returns to localhost, or to the forwarding
+   * page), so its sign-in opens in a new tab, and this one waits for the server to hear how it went.
+   */
+  private async signInElsewhere(provider: CalendarProviderInfo) {
+    // Opened now, while it's still the tap: browsers block a tab opened after waiting for the server
+    const tab = window.open('', '_blank');
+    this.formError.set(null);
+    this.pasteError.set(null);
+    this.pasted.set('');
+    let started: StartedSignIn;
+    try {
+      started = await this.api.send<StartedSignIn>('POST', '/api/calendar-accounts/oauth/start', {
+        provider: provider.key,
+        sync_direction: this.direction(),
+      });
+    } catch (err) {
+      tab?.close();
+      if (err instanceof ApiError && err.reported) return;
+      this.formError.set(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (started.via === 'here') {
+      // The server sees this as the calendar's own device after all: back to localhost in this tab
+      tab?.close();
+      window.location.href = started.url;
+      return;
+    }
+    if (tab) tab.location.href = started.url;
+    this.waiting.set({ via: started.via, url: started.url, signIn: started.sign_in });
+    const since = Date.now();
+    clearInterval(this.pollTimer);
+    this.pollTimer = setInterval(() => {
+      if (Date.now() - since > WAIT_LIMIT_MS) {
+        this.stopWaiting();
+        this.formError.set('That sign-in took too long. Please connect again.');
+        return;
+      }
+      void this.checkSignIn(started.sign_in);
+    }, POLL_MS);
+  }
+
+  private async checkSignIn(signIn: string) {
+    let result: { state: 'waiting' | 'done' | 'failed'; account_id?: number; error?: string };
+    try {
+      result = await this.api.get(`/api/calendar-accounts/oauth/${encodeURIComponent(signIn)}`);
+    } catch {
+      return; // tried again at the next tick
+    }
+    if (this.waiting()?.signIn !== signIn || result.state === 'waiting') return;
+    this.stopWaiting();
+    if (result.state === 'done' && result.account_id) {
+      await this.signedIn(String(result.account_id));
+    } else {
+      this.formError.set(result.error || "Connecting the account didn't work. Please try again.");
+    }
+  }
+
+  /** The address the sign-in tab ended on, pasted here: the server finishes the sign-in from it. */
+  protected async finishPasted() {
+    if (this.connecting()) return;
+    this.connecting.set(true);
+    this.pasteError.set(null);
+    try {
+      const { account_id } = await this.api.send<{ account_id: number }>(
+        'POST',
+        '/api/calendar-accounts/oauth/finish',
+        { address: this.pasted() },
+      );
+      this.stopWaiting();
+      await this.signedIn(String(account_id));
+    } catch (err) {
+      if (err instanceof ApiError && err.reported) return;
+      this.pasteError.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      this.connecting.set(false);
+    }
+  }
+
+  protected stopWaiting() {
+    clearInterval(this.pollTimer);
+    this.waiting.set(null);
+  }
+
+  private async signedIn(accountId: string) {
+    this.accountId = accountId;
+    await this.loadCalendarsForPicking(accountId);
+    this.wizard().goTo('pick-calendars');
+  }
 
   private async connectWithForm(provider: CalendarProviderInfo) {
     if (this.connecting()) return;

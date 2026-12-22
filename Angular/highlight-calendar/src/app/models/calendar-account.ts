@@ -47,11 +47,15 @@ export interface CalendarProviderInfo {
   /** False for read-only providers: only one-way sync is offered. */
   supports_write: boolean;
   fields: ProviderField[];
-  /**
-   * False when its sign-in can't come back to this browser: Google returns to localhost, so from a phone it has to be
-   * connected on the wall display.
-   */
+  /** Always true now (kept for older screens): every provider can be connected from any browser. */
   connects_here: boolean;
+  /**
+   * OAuth providers: how a sign-in from this browser comes back. 'here': this is the device the calendar runs on, so
+   * straight back in the same tab. 'forward': from another device, through the forwarding page (GitHub Pages).
+   * 'paste': from another device whose Google key doesn't list the forwarding page yet, so the address the sign-in
+   * ends on is pasted into the wizard.
+   */
+  connect_via?: 'here' | 'forward' | 'paste';
 }
 
 export interface CalendarAccount {
@@ -85,7 +89,11 @@ export interface GoogleSetupStatus {
   client_id: string | null;
   /** What the client in Google Cloud must have as its redirect URI, exactly. */
   redirect_uri: string;
-  /** Whether a Google account can be connected from this browser (only on the wall display). */
+  /** The second redirect URI, for connecting from phones and computers: the forwarding page. */
+  forward_uri: string;
+  /** Whether the client lists forward_uri yet (asked of Google). */
+  forward_ready: boolean;
+  /** Always true now: a Google account can be connected from any browser. */
   connects_here: boolean;
   /** After saving: Google couldn't be reached to check it. */
   warning?: string | null;

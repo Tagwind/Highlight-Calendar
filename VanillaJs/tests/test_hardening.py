@@ -144,10 +144,10 @@ other = URLSafeTimedSerializer("other-secret", salt="calendar-oauth-state").dump
     {"provider": "google", "direction": None, "return_to": None, "nonce": "n"})
 assert "expired" in wizard_message(c.get(f"/auth/google/callback?state={other}&code=x"))
 
-# From a phone: Google can't send it back to localhost, so it's refused up front, saying where to do it instead
+# From a phone, /login (same tab, back to localhost) isn't the way: the wizard starts it (test_sign_in_elsewhere.py)
 phone = {"REMOTE_ADDR": "192.0.2.77"}
 msg = wizard_message(c.get("/auth/google/login", environ_base=phone))
-assert "device this app runs on" in msg, msg
+assert "Connect a calendar" in msg, msg
 # ...unless the redirect isn't localhost (an https address set up for it), which any device can return to
 os.environ["OAUTH_REDIRECT_BASE"] = "https://calendar.example"
 r = c.get("/auth/google/login", environ_base=phone)
@@ -155,7 +155,7 @@ assert "accounts.google.com" in r.headers["Location"], r.headers["Location"]
 del os.environ["OAUTH_REDIRECT_BASE"]
 google.exchange_code, google.list_calendars = real_exchange, real_list
 print("5 ok: a failed or cancelled sign-in returns to the wizard with the reason; it works from the .local "
-      "address and is refused with a reason from another device")
+      "address, and from another device it's started by the wizard")
 
 # --- only one process runs the background jobs -----------------------------------------------------------------
 assert appmod.scheduler.running, "the first process to start runs the jobs"

@@ -35,6 +35,10 @@ describe('ConnectCalendarWizard', () => {
   let fixture: ComponentFixture<ConnectCalendarWizard>;
   let fetchMock: ReturnType<typeof vi.fn>;
   let connectAnswer: Response;
+  /** How the server says a Google sign-in from this browser comes back. */
+  let via: 'here' | 'forward' | 'paste';
+  let signInState: Record<string, unknown>;
+  let finishAnswer: Response;
 
   const el = () => fixture.nativeElement as HTMLElement;
   const settle = async () => {
@@ -62,8 +66,25 @@ describe('ConnectCalendarWizard', () => {
 
   beforeEach(async () => {
     connectAnswer = answer(201, { account_id: 7 });
+    via = 'here';
+    signInState = { state: 'waiting' };
+    finishAnswer = answer(200, { account_id: 7 });
     fetchMock = vi.fn((url: string) => {
-      if (url === '/api/calendar-accounts/providers') return Promise.resolve(answer(200, PROVIDERS));
+      if (url === '/api/calendar-accounts/providers') {
+        return Promise.resolve(
+          answer(
+            200,
+            PROVIDERS.map((p) => (p.auth_type === 'oauth' ? { ...p, connect_via: via } : p)),
+          ),
+        );
+      }
+      if (url === '/api/calendar-accounts/oauth/start') {
+        return Promise.resolve(
+          answer(200, { url: 'https://accounts.google.com/o/oauth2/v2/auth?x', via, sign_in: 'abc' }),
+        );
+      }
+      if (url === '/api/calendar-accounts/oauth/abc') return Promise.resolve(answer(200, signInState));
+      if (url === '/api/calendar-accounts/oauth/finish') return Promise.resolve(finishAnswer);
       if (url === '/api/calendar-accounts/connect/dav') return Promise.resolve(connectAnswer);
       if (url === '/api/calendar-accounts?all=1') {
         return Promise.resolve(
@@ -106,9 +127,29 @@ describe('ConnectCalendarWizard', () => {
   };
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     sessionStorage.clear();
   });
+
+  /** From a phone or computer: Google's sign-in opens in a new tab, and the wizard waits in this one. */
+  const signInElsewhere = async () => {
+    const tab = { location: { href: '' }, close: vi.fn() };
+    const opened = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    await open();
+    await click('Google Calendar');
+    await click('Next');
+    await click('Next');
+    expect(opened).toHaveBeenCalledWith('', '_blank');
+    expect(tab.location.href).toBe('https://accounts.google.com/o/oauth2/v2/auth?x');
+    const sent = fetchMock.mock.calls.find(([url]) => url === '/api/calendar-accounts/oauth/start');
+    expect(JSON.parse((sent?.[1] as RequestInit).body as string)).toEqual({
+      provider: 'google',
+      sync_direction: 'pull',
+    });
+    return tab;
+  };
 
   it('offers the providers the server has set up', async () => {
     await open();
@@ -162,5 +203,51 @@ describe('ConnectCalendarWizard', () => {
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('The sign-in was cancelled, so nothing');
     const twoWay = el().querySelector<HTMLInputElement>('input[name="sync-direction"]:checked');
     expect(twoWay?.closest('label')?.textContent).toContain('Two-way');
+  });
+
+  it('from another device, waits for the sign-in in the new tab to come back through the forwarding page', async () => {
+    via = 'forward';
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await signInElsewhere();
+    expect(el().textContent).toContain('When it says Connected, close that tab');
+    vi.advanceTimersByTime(2000);
+    await settle();
+    expect(el().querySelector('#pasted-address')).toBeTruthy(); // still waiting
+    signInState = { state: 'done', account_id: 7 };
+    vi.advanceTimersByTime(2000);
+    await settle();
+    expect(el().textContent).toContain('Which calendars should sync?');
+    expect(el().textContent).toContain('Already synced through kim@x');
+  });
+
+  it("from another device whose key lacks the forwarding page, finishes with the address that's pasted", async () => {
+    via = 'paste';
+    await signInElsewhere();
+    expect(el().textContent).toContain("can't be reached");
+    finishAnswer = answer(400, { error: "That isn't the address the sign-in ended on." });
+    type('pasted-address', 'http://localhost:5000/');
+    await settle();
+    await click('Finish connecting');
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain("That isn't the address");
+    finishAnswer = answer(200, { account_id: 7 });
+    type('pasted-address', 'http://localhost:5000/auth/google/callback?state=s&code=c');
+    await settle();
+    await click('Finish connecting');
+    const sent = fetchMock.mock.calls.filter(([url]) => url === '/api/calendar-accounts/oauth/finish').pop();
+    expect(JSON.parse((sent?.[1] as RequestInit).body as string)).toEqual({
+      address: 'http://localhost:5000/auth/google/callback?state=s&code=c',
+    });
+    expect(el().textContent).toContain('Which calendars should sync?');
+  });
+
+  it('shows why a sign-in from another device failed, back on the sign-in step', async () => {
+    via = 'forward';
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await signInElsewhere();
+    signInState = { state: 'failed', error: 'The sign-in was cancelled, so nothing was connected.' };
+    vi.advanceTimersByTime(2000);
+    await settle();
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('The sign-in was cancelled');
+    expect(el().querySelector('#pasted-address')).toBeFalsy();
   });
 });

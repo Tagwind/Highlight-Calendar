@@ -118,6 +118,6 @@ export class GoogleSetupWizard {
   };
 
   protected finish() {
-    this.finished.emit(!!this.status()?.connects_here);
+    this.finished.emit(true); // connect an account now: it works from any browser
   }
 }

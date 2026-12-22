@@ -132,14 +132,20 @@ assert providers["google"]["label"] == "Google Calendar" and providers["google"]
 assert providers["dav"]["auth_type"] == "form" and [f["name"] for f in providers["dav"]["fields"]] == \
     ["server", "username", "password"]
 assert providers["google"]["connects_here"] and providers["dav"]["connects_here"], providers
-# Google returning to localhost: from another device (a phone) it can't come back, so it says so; a form still can
+# Google returning to localhost: from another device (a phone) it comes back through the forwarding page when the
+# client lists it, else by pasting the address; on the wall display, straight back. A form needs neither
+from blueprints import calendar_accounts as accounts  # noqa: E402
 saved_base = os.environ["OAUTH_REDIRECT_BASE"]
 os.environ["OAUTH_REDIRECT_BASE"] = "http://localhost:5000"
-phone = {p["key"]: p for p in ok(c.get("/api/calendar-accounts/providers",
-                                       environ_base={"REMOTE_ADDR": "203.0.113.9"}))}
-assert not phone["google"]["connects_here"] and phone["dav"]["connects_here"], phone
+for registered, via in ((False, "paste"), (True, "forward")):
+    accounts.forget_forward_checks()
+    calendar_providers.PROVIDERS["google"].redirect_registered = lambda uri, registered=registered: registered
+    phone = {p["key"]: p for p in ok(c.get("/api/calendar-accounts/providers",
+                                           environ_base={"REMOTE_ADDR": "203.0.113.9"}))}
+    assert phone["google"]["connect_via"] == via and phone["google"]["connects_here"], phone
+    assert "connect_via" not in phone["dav"], phone
 here = {p["key"]: p for p in ok(c.get("/api/calendar-accounts/providers"))}  # 127.0.0.1: the wall display
-assert here["google"]["connects_here"], here
+assert here["google"]["connect_via"] == "here", here
 os.environ["OAUTH_REDIRECT_BASE"] = saved_base
 print("4 ok: providers endpoint describes each configured provider, and where it can connect")
 

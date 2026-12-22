@@ -152,6 +152,11 @@ class CalendarProvider(ABC):
         None)}. Raises ProviderError when the provider refuses."""
         raise NotImplementedError
 
+    def redirect_registered(self, redirect_uri: str) -> bool | None:
+        """Whether the provider will send people back to redirect_uri (it's registered for this app): True/False,
+        or None when that can't be found out. Used to pick between redirect addresses before signing in."""
+        return None
+
     def refresh_access_token(self, refresh_token: str) -> dict:
         """Returns {"access_token", "expires_in"}, plus "refresh_token" when the provider replaces the refresh token
         on every refresh (Microsoft does): the new one is then saved in place of the old.

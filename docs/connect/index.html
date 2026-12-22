@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Back to your calendar · Highlight Calendar</title>
+<!--
+  Google's sign-in comes back here when a calendar is connected from a phone or a computer: Google only returns
+  over plain http to localhost, and this https page can be registered instead. It sends the browser on to the
+  household's own calendar, whose address comes first in `state` (before the "~"), with Google's answer as it is.
+  It only ever sends it to an address on a home network. Nothing is stored or sent anywhere else: there's no server
+  behind this page. See VanillaJs/blueprints/calendar_accounts.py, "Signing in from another device".
+-->
+<style>
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 34rem; margin: 12vh auto;
+         padding: 0 1.25rem; color: #1f2328; background: #fff; }
+  h1 { font-size: 1.35rem; margin: 0 0 .5rem; }
+  p { margin: .6rem 0; }
+  .muted { color: #59636e; font-size: .92rem; }
+  .button { display: inline-block; padding: .6rem 1.1rem; border-radius: .5rem; background: #2f6fde; color: #fff;
+            text-decoration: none; font-weight: 600; border: 0; font: inherit; cursor: pointer; }
+  .copy { display: flex; gap: .5rem; margin: .5rem 0; }
+  .copy input { flex: 1; min-width: 0; padding: .5rem; border: 1px solid #d1d9e0; border-radius: .4rem;
+                font: .85rem ui-monospace, Menlo, Consolas, monospace; }
+  .fallback { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #d1d9e0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="going" hidden>
+    <h1>Taking you back to your calendar…</h1>
+    <p><a id="open" class="button" href="#">Open the calendar</a></p>
+  </section>
+
+  <section id="none" hidden>
+    <h1>Highlight Calendar</h1>
+    <p>This page is only used for a moment while a Google calendar is being connected to Highlight Calendar.</p>
+  </section>
+
+  <section id="fallback" class="fallback" hidden>
+    <h2 id="fallback-title" style="font-size:1.05rem;margin:0">Didn't get back to the calendar?</h2>
+    <p>Copy this address, go back to the calendar's tab, and paste it where it says <strong>Paste the
+      address</strong>:</p>
+    <div class="copy">
+      <input id="address" readonly aria-label="This page's address">
+      <button id="copy" class="button" type="button">Copy</button>
+    </div>
+    <p class="muted">It works for about 15 minutes, once. This can happen when the phone or computer can't open the
+      calendar by its name: open the calendar by its IP address instead, and connect again.</p>
+  </section>
+</main>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var state = params.get('state') || '';
+  if (!state || !(params.get('code') || params.get('error'))) {
+    document.getElementById('none').hidden = false;
+    return;
+  }
+
+  // An address on a home network: a .local name, a single-word name, or a private IP address. Nowhere else, so this
+  // page can't be used to send people to other sites.
+  function homeAddress(text) {
+    var url;
+    try { url = new URL(text); } catch (e) { return null; }
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search ||
+        url.hash) return null;
+    var host = url.hostname.toLowerCase();
+    var ok = host === 'localhost' || /\.(local|lan|home\.arpa)$/.test(host) || /^[a-z0-9-]+$/.test(host);
+    var ip = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (ip) {
+      var a = +ip[1], b = +ip[2];
+      ok = a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+           (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+    }
+    if (host.charAt(0) === '[') ok = /^\[(fd|fc|fe80:|::1\])/.test(host);
+    return ok ? url.origin : null;
+  }
+
+  var home = null;
+  var cut = state.indexOf('~');
+  if (cut > 0) {
+    try {
+      var encoded = state.slice(0, cut).replace(/-/g, '+').replace(/_/g, '/');
+      home = homeAddress(atob(encoded + '==='.slice((encoded.length + 3) % 4)));
+    } catch (e) { home = null; }
+  }
+
+  var address = document.getElementById('address');
+  address.value = location.href;
+  document.getElementById('copy').addEventListener('click', function () {
+    address.select();
+    var done = function () { document.getElementById('copy').textContent = 'Copied'; };
+    if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, function () {
+      document.execCommand('copy'); done();
+    });
+    else { document.execCommand('copy'); done(); }
+  });
+  document.getElementById('fallback').hidden = false;
+
+  if (!home) {
+    document.getElementById('fallback-title').textContent = "Couldn't tell where your calendar is";
+    return;
+  }
+  var target = home + '/auth/google/callback' + location.search;
+  document.getElementById('open').href = target;
+  document.getElementById('going').hidden = false;
+
+  // Only the first time: coming back here (Back, after the calendar didn't open) shows the copy box instead
+  var key = 'hl-forwarded:' + state.slice(-24);
+  var seen = false;
+  try { seen = sessionStorage.getItem(key) === '1'; sessionStorage.setItem(key, '1'); } catch (e) { /* private */ }
+  if (!seen) location.assign(target);
+})();
+</script>
+</body>
+</html>

@@ -23,7 +23,50 @@
       @if (formError(); as error) {
         <p class="provider-form__error" role="alert">{{ error }}</p>
       }
-      @if (selected()?.auth_type === 'form') {
+      @if (waiting(); as w) {
+        <div class="elsewhere" role="status">
+          <p>
+            <strong>Sign in to {{ selected()?.label }} in the new tab.</strong>
+            @if (w.via === 'forward') {
+              When it says <em>Connected</em>, close that tab and come back here: this moves on by itself.
+            } @else {
+              At the end, that tab shows a page that <em>can't be reached</em>. That's expected: copy that page's whole
+              address from the address bar, come back here and paste it below.
+            }
+          </p>
+          <p class="elsewhere__muted">
+            No new tab? <a [href]="w.url" target="_blank" rel="opener">Open the sign-in</a>.
+          </p>
+          <label class="provider-form__field" for="pasted-address">
+            <span class="provider-form__label">
+              {{ w.via === 'forward' ? "Didn't come back? Paste the address it ended on" : 'Paste the address' }}
+            </span>
+            <hl-text-input
+              inputId="pasted-address"
+              placeholder="http://localhost:5000/auth/google/callback?state=…"
+              [value]="pasted()"
+              (valueChange)="pasted.set($event)"
+            />
+          </label>
+          @if (pasteError(); as error) {
+            <p class="provider-form__error" role="alert">{{ error }}</p>
+          }
+          <div class="elsewhere__buttons">
+            <hl-button
+              label="Finish connecting"
+              [disabled]="connecting() || !pasted().trim()"
+              (click)="finishPasted()"
+            />
+            <button type="button" class="elsewhere__again" (click)="stopWaiting()">Start over</button>
+          </div>
+          @if (w.via === 'paste') {
+            <p class="elsewhere__muted">
+              To skip the copying next time, add the second redirect URI to the Google key: Settings → Calendars → Set
+              it up again, step 4.
+            </p>
+          }
+        </div>
+      } @else if (selected()?.auth_type === 'form') {
         <form class="provider-form" (submit)="$event.preventDefault()">
           @for (field of selected()?.fields; track field.name) {
             <label class="provider-form__field" [for]="'provider-field-' + field.name">
@@ -45,7 +88,7 @@
           }
         </form>
       }
-      @if (!reconnectProvider()) {
+      @if (!reconnectProvider() && !waiting()) {
         <div class="sync-options">
           <label class="sync-option">
             <input
