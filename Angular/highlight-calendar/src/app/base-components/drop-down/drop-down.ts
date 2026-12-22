@@ -39,6 +39,10 @@ function normalizeForSearch(text: string): string {
 }
 
 let nextDropDownId = 0;
+/** The list's usual height (drop-down.scss), and the least it's shortened to when there's no room for it. */
+const LIST_MAX_HEIGHT = 220;
+const LIST_MIN_HEIGHT = 72;
+
 @Component({
   imports: [NgTemplateOutlet],
   selector: 'hl-drop-down',
@@ -86,6 +90,8 @@ export class DropDown {
 
   protected isOpen = signal(false);
   protected dropUp = signal(false);
+  /** A shorter list than its usual LIST_MAX_HEIGHT, when there isn't room for that either way; null for usual. */
+  protected listMaxHeight = signal<number | null>(null);
   protected listId = `hl-drop-down-list-${nextDropDownId++}`;
 
   private renderer = inject(Renderer2);
@@ -180,12 +186,37 @@ export class DropDown {
     this.value.set(this.multiple() ? [] : null);
   }
 
+  /** The part of the window `el` can be seen in: cut down by every ancestor that clips what overflows it. */
+  private visibleArea(el: HTMLElement): { top: number; bottom: number } {
+    let top = 0;
+    let bottom = window.innerHeight;
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      const overflow = getComputedStyle(node).overflowY;
+      if (overflow === 'visible') continue;
+      const rect = node.getBoundingClientRect();
+      top = Math.max(top, rect.top);
+      bottom = Math.min(bottom, rect.bottom);
+    }
+    return { top, bottom };
+  }
+
   protected open() {
     if (this.isOpen() || this.disabled()) return;
-    const triggerRect = this.triggerEl().nativeElement.getBoundingClientRect();
+    const trigger = this.triggerEl().nativeElement;
+    const triggerRect = trigger.getBoundingClientRect();
     const dropHeight = this.dropdownEl().nativeElement.offsetHeight;
-    const spaceBelow = window.innerHeight - triggerRect.bottom;
-    this.dropUp.set(spaceBelow < dropHeight + 8 && triggerRect.top > dropHeight + 8);
+    // The room it can open into: the window's, or less inside something that scrolls and would cut the list off
+    // (a wizard's step, with its buttons below it)
+    const room = this.visibleArea(trigger);
+    const below = room.bottom - triggerRect.bottom - 8;
+    const above = triggerRect.top - room.top - 8;
+    // Down when it fits, else up when that fits; when neither does, toward the bigger room, with a shorter list
+    const up = below < dropHeight && (above >= dropHeight || above > below);
+    this.dropUp.set(up);
+    const space = up ? above : below;
+    this.listMaxHeight.set(
+      space >= dropHeight ? null : Math.max(LIST_MIN_HEIGHT, LIST_MAX_HEIGHT - (dropHeight - space)),
+    );
     this.isOpen.set(true);
     if (this.searchable()) {
       // Wait for the panel to render, then jump to the search box and show the current choice

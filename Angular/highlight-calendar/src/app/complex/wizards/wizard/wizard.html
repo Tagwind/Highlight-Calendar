@@ -3,7 +3,7 @@
     <div class="hl-wizard__title">{{ current()?.heading() }}</div>
     <div class="hl-wizard__progress">{{ index() + 1 }} / {{ steps().length }}</div>
   </div>
-  <div class="hl-wizard__body"><ng-content /></div>
+  <div class="hl-wizard__body" #body><ng-content /></div>
   <div class="hl-wizard__footer">
     <hl-button [label]="cancelLabel()" (click)="cancelled.emit()" />
     <div class="hl-wizard__footer-right">

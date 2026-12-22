@@ -12,12 +12,16 @@
   box-shadow: var(--shadow-md);
   overflow: hidden;
   max-width: 560px;
+  // No taller than the room it has, so Back and Next stay in view and only the step scrolls: in a dialog that's
+  // the dialog's room (hl-dialog sets --hl-dialog-content-max-height); a page can set --hl-wizard-max-height
+  max-height: var(--hl-wizard-max-height, var(--hl-dialog-content-max-height, none));
 }
 
 .hl-wizard__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   padding: 16px 20px;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -34,14 +38,18 @@
 }
 
 .hl-wizard__body {
+  flex: 0 1 auto;
   padding: 20px;
-  min-height: 160px;
+  min-height: 120px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .hl-wizard__footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   padding: 14px 20px;
   border-top: 1px solid var(--border-subtle);
 }

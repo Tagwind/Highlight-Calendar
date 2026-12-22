@@ -1,7 +1,22 @@
-import { booleanAttribute, Component, computed, contentChildren, effect, input, output, signal } from '@angular/core';
+import {
+  booleanAttribute,
+  Component,
+  computed,
+  contentChildren,
+  effect,
+  ElementRef,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Button } from '../../../base-components';
 import { WizardStep } from '../wizard-step/wizard-step';
 
+/**
+ * Steps with Back and Next. Its buttons stay in view: the wizard is no taller than the room it has (a dialog's, or
+ * --hl-wizard-max-height), and only the step in the middle scrolls.
+ */
 @Component({
   selector: 'hl-wizard',
   imports: [Button],
@@ -20,6 +35,8 @@ export class Wizard {
   completed = output<void>();
   cancelled = output<void>();
 
+  private body = viewChild<ElementRef<HTMLElement>>('body');
+
   protected current = computed(() => this.steps()[this.index()]);
   protected nextLabel = computed(() =>
     this.index() === this.steps().length - 1 ? (this.current()?.finalLabel() ?? 'Finish') : 'Next',
@@ -29,6 +46,9 @@ export class Wizard {
     effect(() => {
       const i = this.index();
       this.steps().forEach((s, n) => s.active.set(n === i));
+      // A new step starts at its top, not where the last one was scrolled to
+      const body = this.body()?.nativeElement;
+      if (body) body.scrollTop = 0;
     });
   }
 
