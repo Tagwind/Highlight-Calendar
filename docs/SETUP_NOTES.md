@@ -41,7 +41,7 @@ Needs a Raspberry Pi with **Raspberry Pi OS with desktop** (Bookworm or newer, 6
 3. A new calendar opens on a **welcome screen with a QR code**. Scan it with a phone on the same Wi-Fi: the setup wizard opens on the phone, where typing is easier. When it's finished there, the wall display moves on to Home by itself. "Set up on this screen" runs the wizard on the Pi instead (with the on-screen keyboard), and "Skip setup" starts with an empty calendar.
 4. Copy `~/highlight-calendar/VanillaJs/.env` somewhere safe (section 1).
 
-**Updating:** from the app. It checks GitHub twice a day and offers the update in its notifications and Settings → General → Updates (section 12). By hand: `cd ~/highlight-calendar && git pull && ./install.sh`. It installs new packages and restarts the service, asking nothing it has asked before.
+**Updating:** from the app. It checks GitHub twice a day and offers the update in its notifications and Settings → System → Updates (section 12). By hand: `cd ~/highlight-calendar && git pull && ./install.sh`. It installs new packages and restarts the service, asking nothing it has asked before.
 
 **Getting to the desktop** (the kiosk reopens Chromium if it closes): from another computer, `ssh` in and run `pkill -f kiosk.sh; pkill chromium`. It comes back at the next restart. To turn it off for good: `./install.sh --remove-kiosk`.
 
@@ -385,7 +385,11 @@ Settings → General:
 - Completed tasks behavior; "Up for grabs" and "Honey do" list names.
 - Sleep slideshow: the photo share or folder (section 6, with a wizard), the time per photo, and Auto sleep (Never, or after 5 minutes up to 4 hours untouched the calendar goes to the sleep screen by itself). Tapping the sleep screen wakes it back to the page it was on. Phones never auto-sleep.
 - Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Sent through Hermes (section 5, "Sending email through Hermes"); until that is set up the setting says so. A failed reward email shows in the notification center.
-- Backups: the backup folder, when the last one was made, and "Back up now" (section 11).
+
+Settings → System:
+- Updates: the version, what's new, Install update, and whether the Pi restarts by itself after an update that needs it (section 12).
+- Backups: the backup folder or network folder, when the last one was made, and "Back up now" (section 11).
+- Setup: "Run setup again" opens the first-run setup wizard.
 
 Settings → Profiles: the people in the household (name, color, icon), which calendars are theirs, and family/multi-person profiles.
 
@@ -478,9 +482,9 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 
 Every night at 3:00 (the server's time) the app copies its database into the backup folder as `calendar-YYYYMMDD-HHMMSS.db` and keeps the newest 14 (`blueprints/backups.py`). The copy is made with SQLite's backup API while the app runs, checked (`PRAGMA quick_check`), and only then given its name, so a half-written copy never looks like a backup. If the Pi was off at 3:00, it backs up 10 minutes after starting once the last backup is more than a day old.
 
-**Where:** Settings → General → Backups. Empty means `backups/` next to the database, on the same SD card. That protects against mistakes, not a dead card, so the setting warns until a folder on another device is chosen.
+**Where:** Settings → System → Backups. Empty means `backups/` next to the database, on the same SD card. That protects against mistakes, not a dead card, so the setting warns until a folder on another device is chosen.
 
-**A NAS or a shared folder on a computer (the usual way):** Settings → General → Backups → **Connect a network folder** (also in the setup wizard's Backups step). Give the share (`\\192.168.1.5\backups`; a folder inside it can follow), a username and a password on the NAS. The app writes the backups there itself over SMB (`smb_share.py`, the `smbprotocol` package): nothing is mounted, no `sudo`, nothing to set up on the Pi, and it works the same on Windows. Connecting:
+**A NAS or a shared folder on a computer (the usual way):** Settings → System → Backups → **Connect a network folder** (also in the setup wizard's Backups step). Give the share (`\\192.168.1.5\backups`; a folder inside it can follow), a username and a password on the NAS. The app writes the backups there itself over SMB (`smb_share.py`, the `smbprotocol` package): nothing is mounted, no `sudo`, nothing to set up on the Pi, and it works the same on Windows. Connecting:
 1. signs in and writes and deletes a test file, so a wrong login, a wrong share or folder name, an unreachable NAS or an account that may only read is reported right away, and nothing is kept,
 2. keeps the login in the settings database (`backup_share_host`, `backup_share_user`, and `backup_share_password` encrypted with `TOKEN_ENCRYPTION_KEY`; it's never sent back to a browser),
 3. sets the backup folder to `smb://host/share/folder`, and makes a backup.
@@ -507,7 +511,7 @@ Migrations also copy the database before they change it (`calendar.db.v<N>-<time
 
 ## 12. Updates and versions
 
-**The version** is `VanillaJs/VERSION` (e.g. `1.0.0`), plus the git commit when the copy was installed with `git clone`. Settings → General → Updates shows both (`GET /api/system/version`).
+**The version** is `VanillaJs/VERSION` (e.g. `1.0.0`), plus the git commit when the copy was installed with `git clone`. Settings → System → Updates shows both (`GET /api/system/version`).
 
 **Checking** (`blueprints/updates.py`): a clone runs `git fetch` 3 minutes after starting and then every 12 hours, and compares its branch with GitHub's (`HEAD..@{u}`). When GitHub is ahead, an "Update available" notification appears, once per new commit: dismissing it keeps it away until there's a newer one. Settings shows the new version and the newest 15 commit messages. **Check for updates** checks now. A check that can't reach GitHub says so in Settings. A private repository can't be checked without a login, so the repository needs to be public, or the Pi needs its own read access.
 
@@ -516,7 +520,7 @@ Migrations also copy the database before they change it (`calendar.db.v<N>-<time
 2. `install.py --no-restart`: new packages, new `.env` keys, the service unit brought up to date. If it fails, the pull is undone (`git reset --keep`), so the version that worked is still the one that runs. A notification says what happened. The full output is in `VanillaJs/update.log`.
 3. The server stops itself and systemd starts the new version. The unit has `Restart=always` for this; an older unit (`Restart=on-failure`) is restarted with `sudo -n systemctl restart highlight` instead.
    **The kiosk starts again** when the update brought a new `kiosk.sh` (the desktop runs it once, at login): `install.py` sees a running `kiosk.sh` older than the file, stops it and Chromium, and starts it again in the desktop's session with `systemd-run --user` (the app is the same user, so no root; started from the service, it would stop with the service). A newly installed font closes Chromium, which the kiosk opens again.
-   **Or the whole Pi restarts**, when part of the update still applies only from the next boot: labwc's touch setting, or a kiosk that couldn't be started again (no desktop session). `install.py` notes those in `VanillaJs/.restart-needed` with the boot's id (`/proc/sys/kernel/random/boot_id`), so a note from an earlier boot counts as done. The updater runs `systemctl reboot`, which the polkit rule from `install.py` allows (`busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanReboot` says `"yes"`). Without the rule, it's `"challenge"`: the service restarts as usual, and a "Restart the Pi to finish the update" notification stays until the Pi has restarted. Settings → General → Updates shows which (`auto_restart` in `GET /api/system/update`), and when it's missing shows the command to add it (`./install.sh` in the app's folder, in a terminal, with the `ssh` login to reach the Pi). The rule can't be added from the app: it needs the Pi's password, and the app never asks for or stores it, because the app has no sign-in and that password would make anyone on the Wi-Fi root. To take it away: `sudo rm /etc/polkit-1/rules.d/50-highlight-calendar.rules`. **To keep the Pi from restarting by itself** without taking the rule away, switch off "Restarting after an update" in Settings → General → Updates (`PUT /api/system/update/auto-restart` with `{"on": false}`, the `update_auto_restart` setting): the update then leaves the "Restart the Pi to finish the update" notification instead.
+   **Or the whole Pi restarts**, when part of the update still applies only from the next boot: labwc's touch setting, or a kiosk that couldn't be started again (no desktop session). `install.py` notes those in `VanillaJs/.restart-needed` with the boot's id (`/proc/sys/kernel/random/boot_id`), so a note from an earlier boot counts as done. The updater runs `systemctl reboot`, which the polkit rule from `install.py` allows (`busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanReboot` says `"yes"`). Without the rule, it's `"challenge"`: the service restarts as usual, and a "Restart the Pi to finish the update" notification stays until the Pi has restarted. Settings → System → Updates shows which (`auto_restart` in `GET /api/system/update`), and when it's missing shows the command to add it (`./install.sh` in the app's folder, in a terminal, with the `ssh` login to reach the Pi). The rule can't be added from the app: it needs the Pi's password, and the app never asks for or stores it, because the app has no sign-in and that password would make anyone on the Wi-Fi root. To take it away: `sudo rm /etc/polkit-1/rules.d/50-highlight-calendar.rules`. **To keep the Pi from restarting by itself** without taking the rule away, switch off "Restarting after an update" in Settings → System → Updates (`PUT /api/system/update/auto-restart` with `{"on": false}`, the `update_auto_restart` setting): the update then leaves the "Restart the Pi to finish the update" notification instead.
 4. Every open screen notices the new build when it reconnects (`build` in `/api/system/version`, a hash of `frontend/index.html`) and reloads itself (`services/update.service.ts`). This also happens after a `deploy.sh` or a manual update.
 
 **When it can't install from the app** (Settings says why and shows the commands to run by hand):
@@ -539,7 +543,7 @@ The Pis see it at their next check, or straight away with **Check for updates**.
 **How it appears.** Until setup is finished or skipped, the app's start page is the wizard instead of Home (`SetupService`, `app.routes.ts`):
 - On the wall display (a browser on the calendar's own machine, `on_server`): the welcome screen (`/welcome`) with a QR code of `http://<IP>:5000/setup`. The IP, not the `.local` name, because some phones don't understand `.local`. It waits, and goes to Home when setup is finished on the phone (live updates announce the `settings` change). "Set up on this screen" opens the wizard there.
 - Anywhere else (a phone, a laptop): the wizard (`/setup`).
-- Settings → General → Setup → "Run setup again" opens it any time.
+- Settings → System → Setup → "Run setup again" opens it any time.
 
 **The steps** (`views/setup/`), each one a Settings panel, so a change is saved at once and Next doubles as Skip: the calendar's name, theme, time zone and time format → people (profiles) → connect calendars → weather → AI and email → backups → done (a QR code of the `.local` address for the phones' companion app, and what else is in Settings). "Skip setup" (after asking) and the last step both save `setup_complete`.
 

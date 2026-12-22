@@ -233,7 +233,7 @@ polkit.addRule(function (action, subject) {{
 def setup_reboot(interactive, wanted=None):
     """Lets the app restart the Pi after an update, without asking: it comes with the service (which installs the
     updates), and its sudo is the same one the service setup just used. wanted=False (--no-auto-restart) leaves it
-    out. Without a terminal sudo can't ask for the password, so it says how instead; Settings > General > Updates
+    out. Without a terminal sudo can't ask for the password, so it says how instead; Settings > System > Updates
     says so too (blueprints/updates.py, auto_restart)."""
     if wanted is False or not has_systemd() or not os.path.isfile(UNIT_PATH):
         return

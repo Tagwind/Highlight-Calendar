@@ -3,7 +3,7 @@
 The version is the VERSION file next to app.py (raise it for a release), plus the git commit when this copy was
 installed with git clone (README.md). Such a copy checks GitHub for new commits on its branch every CHECK_HOURS
 hours (and soon after starting); when there are some, the notification center says so once per new commit, and
-Settings > General > Updates shows what's new. Installing it:
+Settings > System > Updates shows what's new. Installing it:
 
   1. git pull --ff-only: the new code, the built app included (frontend/ is in git),
   2. install.py: new packages, new .env keys, the service brought up to date. If that fails the pull is undone,
@@ -58,7 +58,7 @@ MAX_CHANGES = 15
 NOTIFICATION_KEY = "update-available"
 FAILED_KEY = "update-failed"
 RESTART_KEY = "update-restart"  # installed, but part of it waits for the Pi to restart (and it couldn't itself)
-ACTION = "open-updates"  # the frontend opens Settings > General > Updates (app.ts)
+ACTION = "open-updates"  # the frontend opens Settings > System > Updates (app.ts)
 # Settings keys
 CHECK_KEY = "update_last_check"  # JSON {at, error}
 NOTIFIED_KEY = "update_notified_commit"
@@ -214,7 +214,7 @@ def _now():
 
 
 def auto_restart_on():
-    """The Settings switch (Settings > General > Updates): on unless turned off."""
+    """The Settings switch (Settings > System > Updates): on unless turned off."""
     db = get_db()
     try:
         return _get(db, AUTO_RESTART_KEY) != "0"

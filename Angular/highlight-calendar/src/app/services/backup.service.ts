@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { BackupStatus } from '../models/backup';
 import { ApiClient } from './api-client';
 
-/** The nightly copy of the calendar's database (Settings › General › Backups). */
+/** The nightly copy of the calendar's database (Settings › System › Backups). */
 @Injectable({ providedIn: 'root' })
 export class BackupService {
   private readonly api = inject(ApiClient);

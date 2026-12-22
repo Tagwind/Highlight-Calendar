@@ -242,6 +242,14 @@ describe('Settings › Smart Home', () => {
     expect(address()!.value).toBe('http://ha.test:8123');
   });
 
+  it('keeps updates, backups and setup in System, and opens there from the update notification', async () => {
+    await open({}, 'updates');
+    expect(el().querySelector('.section__title')!.textContent).toBe('System');
+    expect(el().querySelector('hl-update-panel')).toBeTruthy();
+    expect(el().querySelector('hl-backup-panel')).toBeTruthy();
+    expect(el().textContent).toContain('Run setup again');
+  });
+
   it('opens on Smart Home with the reason when a sign-in comes back without connecting', async () => {
     const message = "Couldn't reach Home Assistant at http://ha.test:8123.";
     await open({ enabled: true }, new URLSearchParams({ 'smart-home': 'error', message }).toString());

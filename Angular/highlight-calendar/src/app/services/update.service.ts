@@ -7,7 +7,7 @@ import { FALLBACK_REFRESH_MS, LiveUpdatesService } from './live-updates.service'
 export const OPEN_UPDATES_ACTION = 'open-updates';
 
 /**
- * The calendar's version and its updates from GitHub (VanillaJs/blueprints/updates.py): Settings › General › Updates
+ * The calendar's version and its updates from GitHub (VanillaJs/blueprints/updates.py): Settings › System › Updates
  * shows them, and the server's own check puts a notification up when there is one.
  *
  * Also reloads this page when the server starts running a new build (an update, or deploy.sh), so the wall display

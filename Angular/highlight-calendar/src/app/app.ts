@@ -114,7 +114,7 @@ export class App {
       await this.router.navigate(['/meals']);
       meals.reviewRequest.set({ pendingId: typeof pendingId === 'number' ? pendingId : null });
     });
-    // The server's update check sends this (blueprints/updates.py ACTION): Settings › General › Updates
+    // The server's update check sends this (blueprints/updates.py ACTION): Settings › System › Updates
     this.notifications.registerAction(OPEN_UPDATES_ACTION, () =>
       this.router.navigate([this.companion() ? '/companion/settings' : '/settings'], { fragment: 'updates' }),
     );

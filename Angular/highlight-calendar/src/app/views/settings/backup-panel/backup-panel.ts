@@ -8,7 +8,7 @@ import { deviceTimeZone, formatWhen, timeFormatter } from '../../../utils/time-u
 const SAVE_DELAY_MS = 800;
 
 /**
- * Settings › General › Backups: every night the server copies the calendar's database into a folder and keeps the
+ * Settings › System › Backups: every night the server copies the calendar's database into a folder and keeps the
  * newest few. The folder should be on another device (a NAS share), so a failed SD card or disk doesn't take the
  * backups with it.
  */

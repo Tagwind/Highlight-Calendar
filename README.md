@@ -19,11 +19,30 @@ It runs on a Raspberry Pi on your home network. There are no accounts and no clo
 ## Install on a Raspberry Pi
 
 You need:
-- A Raspberry Pi (a Pi 4 or 5 is best) with **Raspberry Pi OS with desktop** (Bookworm or newer)
+- A Raspberry Pi (a Pi 4 or 5 is best), with its power supply
+- A microSD card of 16 GB or more (32 GB is a good size)
 - A screen attached to the Pi (a touchscreen works best)
-- The Pi on your home network
+- A computer that can write to the microSD card, for the first step
+- Your home Wi-Fi's name and password (or a network cable)
 
-On the Pi, open a terminal and run:
+### 1. Prepare the Pi
+
+Skip this if your Pi already runs **Raspberry Pi OS with desktop** (Bookworm or newer).
+
+1. On your computer, download and open **Raspberry Pi Imager** from [raspberrypi.com/software](https://www.raspberrypi.com/software/).
+2. Choose your Pi model, then the operating system **Raspberry Pi OS (64-bit)**: the standard one, with the desktop. Not "Lite", which has no screen to show the calendar on. Then choose the microSD card.
+3. When Imager offers to customise the settings, say yes and fill in:
+   - a **username and password**. Write the password down: the installer asks for it once.
+   - your **Wi-Fi** name, password and country.
+   - your **time zone** and keyboard layout.
+   - a **hostname** if you like (any name, such as `highlight`). The calendar has its own address either way.
+   - optional: turn on **SSH**. It lets you, or someone helping you, reach the Pi from another computer. You don't need it for anything else.
+4. Write the card. It takes a few minutes.
+5. Put the card in the Pi, connect the screen, and plug in the power. The first start takes a few minutes and ends on the desktop.
+
+### 2. Install the calendar
+
+On the Pi, open a terminal (the black icon in the top bar, or Ctrl+Alt+T) and run:
 
 ```
 git clone https://github.com/Tagwind/Highlight-Calendar.git ~/highlight-calendar
@@ -63,9 +82,9 @@ The calendar has no passwords: anyone on your home network can open it. Never ma
 
 ## Updating
 
-The calendar checks GitHub for a new version twice a day. When there is one, a notification says so. Tap it, or open **Settings → General → Updates**, to see what's new and tap **Install update**. **Check for updates** there checks right away, and the same section shows which version you're on.
+The calendar checks GitHub for a new version twice a day. When there is one, a notification says so. Tap it, or open **Settings → System → Updates**, to see what's new and tap **Install update**. **Check for updates** there checks right away, and the same section shows which version you're on.
 
-Installing takes a minute or two. The calendar restarts, and every open screen, phones included, reloads by itself when it's back. A new version of the full-screen display starts by itself too. The rare change that needs the whole Pi restarted (a touchscreen setting) restarts it by itself. Settings → General → Updates says whether it can, and has a switch to turn that off (then a notification asks you to restart it); on a Pi installed before version 1.0.2 it shows the one command that turns this on. Your data and settings are kept. If something goes wrong while installing, the calendar stays on the version it was on and a notification says why.
+Installing takes a minute or two. The calendar restarts, and every open screen, phones included, reloads by itself when it's back. A new version of the full-screen display starts by itself too. The rare change that needs the whole Pi restarted (a touchscreen setting) restarts it by itself. Settings → System → Updates says whether it can, and has a switch to turn that off (then a notification asks you to restart it); on a Pi installed before version 1.0.2 it shows the one command that turns this on. Your data and settings are kept. If something goes wrong while installing, the calendar stays on the version it was on and a notification says why.
 
 To update by hand instead (Settings tells you to when it can't do it itself, for example if files were changed on the Pi):
 

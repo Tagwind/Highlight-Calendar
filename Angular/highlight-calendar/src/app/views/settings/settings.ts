@@ -52,7 +52,7 @@ import {
 /** How long typing in the reward email box pauses before it is saved. */
 const EMAIL_SAVE_DELAY_MS = 800;
 
-type SectionId = 'general' | 'profiles' | 'calendar' | 'events' | 'wordgame' | 'smarthome' | 'ai';
+type SectionId = 'general' | 'profiles' | 'calendar' | 'events' | 'wordgame' | 'smarthome' | 'ai' | 'system';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Days in each month of a year that isn't a leap year (a season can't start on Feb 29). */
@@ -272,6 +272,7 @@ export class Settings {
     { id: 'wordgame', label: 'Daily Word', icon: '🔤' },
     { id: 'smarthome', label: 'Smart Home', icon: '🏠' },
     { id: 'ai', label: 'AI & email', icon: '✨' },
+    { id: 'system', label: 'System', icon: '🛠️' },
   ];
 
   // Landing from the Google OAuth redirect opens the Calendars section
@@ -279,7 +280,7 @@ export class Settings {
   // ... and so does a link to #calendar-accounts while Settings is already open (from the notification center)
   private readonly followFragment = this.route.fragment.pipe(takeUntilDestroyed()).subscribe((f) => {
     if (f === 'calendar-accounts') this.section.set('calendar');
-    if (f === 'updates') this.section.set('general');
+    if (f === 'updates' || f === 'backups') this.section.set('system');
     if (f?.startsWith('smart-home')) this.section.set('smarthome');
   });
 
@@ -631,6 +632,7 @@ export class Settings {
   private initialSection(): SectionId {
     const f = this.route.snapshot.fragment ?? '';
     if (f.startsWith('smart-home')) return 'smarthome';
+    if (f === 'updates' || f === 'backups') return 'system';
     return f === 'calendar-accounts' || f.startsWith('connect-wizard=') ? 'calendar' : 'general';
   }
 }

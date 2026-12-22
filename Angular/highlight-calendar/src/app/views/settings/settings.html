@@ -344,9 +344,15 @@
             </div>
           </div>
         </div>
-        <hl-backup-panel />
         <hl-weather-panel />
+      </div>
+    }
+    @case ('system') {
+      <div class="section active">
+        <div class="section__title">System</div>
+        <div class="section__subtitle">Updates, backups and setup for this calendar.</div>
         <hl-update-panel />
+        <hl-backup-panel />
         <h3 class="setting-heading">Setup</h3>
         <div class="setting-group">
           <div class="setting-row">

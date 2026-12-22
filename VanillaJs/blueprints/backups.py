@@ -2,7 +2,7 @@
 
 Every night at BACKUP_HOUR (and soon after starting, if the last one is more than a day old), the whole database is
 copied into the backup folder as calendar-YYYYMMDD-HHMMSS.db, and only the newest KEEP of those are kept. The folder
-is chosen in Settings > General > Backups; until then it is backups/ next to the database, which protects against a
+is chosen in Settings > System > Backups; until then it is backups/ next to the database, which protects against a
 broken database but not a dead SD card, so pick a folder on another machine: "Connect a network folder" (a NAS share,
 written straight over SMB by smb_share.py, nothing mounted) or a local folder.
 
@@ -184,7 +184,7 @@ def _record(error=None):
         db.close()
     if error:
         try:
-            send_notification("Backup failed", f"{error} Check Settings > General > Backups.", drop_off_minutes=0,
+            send_notification("Backup failed", f"{error} Check Settings > System > Backups.", drop_off_minutes=0,
                               key=NOTIFICATION_KEY)
         except ValueError:
             logger.exception("Couldn't add the backup notification")

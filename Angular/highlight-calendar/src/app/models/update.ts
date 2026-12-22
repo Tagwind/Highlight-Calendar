@@ -21,7 +21,7 @@ export interface AvailableUpdate {
 
 export type UpdateState = 'idle' | 'checking' | 'installing' | 'restarting' | 'rebooting' | 'failed';
 
-/** Settings › General › Updates, as /api/system/update gives it. */
+/** Settings › System › Updates, as /api/system/update gives it. */
 export interface UpdateStatus extends VersionInfo {
   /** Why this copy can't check for updates (not a git clone, no git), or null. */
   check_problem: string | null;

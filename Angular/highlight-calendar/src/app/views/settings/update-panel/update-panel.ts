@@ -6,7 +6,7 @@ import { CopyField, Toggle } from '../../../base-components';
 import { formatWhen } from '../../../utils/time-utils';
 
 /**
- * Settings › General › Updates: the version this calendar runs, and updates from GitHub. The server checks by itself
+ * Settings › System › Updates: the version this calendar runs, and updates from GitHub. The server checks by itself
  * twice a day (and the notification center says when there's one); this checks now and installs it. Installing
  * restarts the calendar, and every open screen reloads by itself once it is back.
  */
