@@ -94,7 +94,7 @@ def fail(text):
 
 
 def ask(question, default=True):
-    hint = "[Y/n]" if default else "[y/N]"
+    hint = "(y or n; Enter for yes)" if default else "(y or n; Enter for no)"
     try:
         answer = input(f"  [??] {question} {hint} ").strip().lower()
     except EOFError:
@@ -104,7 +104,7 @@ def ask(question, default=True):
 
 def ask_text(question, default="", check=None):
     while True:
-        shown = f" [{default}]" if default else ""
+        shown = f" (press Enter for {default}, or type another)" if default else ""
         try:
             answer = input(f"  [??] {question}{shown}: ").strip() or default
         except EOFError:
