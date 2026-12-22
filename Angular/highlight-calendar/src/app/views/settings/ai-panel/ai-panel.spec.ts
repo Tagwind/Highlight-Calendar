@@ -33,6 +33,7 @@ describe('AiPanel', () => {
       ollama_url_source: 'env',
       ollama_model: 'qwen3.5:9b',
       ollama_model_source: 'default',
+      ai_speed: 'fast',
       hermes_url: 'http://pc:8644',
       hermes_url_source: 'env',
       email_secret_set: true,
@@ -58,6 +59,7 @@ describe('AiPanel', () => {
         }
         if ('ollama_url' in body)
           saved = { ...saved, ollama_url: `http://${body.ollama_url}`, ollama_url_source: 'settings' };
+        if ('ai_speed' in body) saved = { ...saved, ai_speed: body.ai_speed };
         if ('hermes_meal_plan_secret' in body) {
           const set = !!body.hermes_meal_plan_secret;
           saved = { ...saved, meal_plan_secret_set: set, meal_plan_secret_source: set ? 'settings' : 'default' };
@@ -84,6 +86,26 @@ describe('AiPanel', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('saves that the AI computer has no graphics card, and opens the setup wizard', async () => {
+    (el().querySelector('[role="switch"][aria-label="The AI computer has no graphics card"]') as HTMLElement).click();
+    await settle();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ ai_speed: 'slow' });
+    expect(changed.at(-1)?.ai_speed).toBe('slow');
+
+    // jsdom has no modal dialogs
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+    };
+    (
+      [...el().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Set up the AI') as HTMLElement
+    ).click();
+    await settle();
+    expect(el().querySelector('hl-ai-setup-wizard')).not.toBeNull();
+  });
 
   it('leaves the boxes empty for values from .env or the default, and says where they come from', () => {
     expect(input('ai-ollama-url').value).toBe('');

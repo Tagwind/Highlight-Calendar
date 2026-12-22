@@ -153,11 +153,22 @@ The server checks the client with Google before saving it (`blueprints/google_se
 
 ## 4. AI: Ollama for "Scan event" (optional)
 
-> **Setting it up?** Follow [LOCAL_AI.md](LOCAL_AI.md), a step-by-step guide for Ollama and Hermes together. Sections 4 and 5 here are the reference behind it.
+> **Setting it up?** Settings → AI & email → **Set up the AI** (a wizard), which has the setup script do the work on the AI computer. [LOCAL_AI.md](LOCAL_AI.md) is the same by hand. Sections 4 and 5 here are the reference behind both.
 
 Lets the companion app read a photo of a flyer or calendar and suggest events.
 
-**Needs:** a PC with an NVIDIA GPU (8GB works), Docker Desktop with WSL2 GPU support, and the PC switched on whenever scanning is used.
+**Needs:** a computer at home that is on whenever the AI is used, with Docker. Two kinds work:
+- **A PC with an NVIDIA GPU** (8GB works), Docker Desktop with WSL2 GPU support: `qwen3.5:9b`, a photo in seconds.
+- **A computer with no graphics card** (a second Raspberry Pi 5 with 8GB+, a NAS, a mini PC), Linux with Docker: `qwen3.5:4b` (3.4GB; vision and tools like the 9B) on the CPU. A photo takes minutes; ❓ not measured on a Pi yet. Not the calendar's own Pi, which runs the screen. Both images (`ollama/ollama`, `nousresearch/hermes-agent`) have arm64 builds (checked 2026-12-22).
+
+**The setup script** (`integrations/hermes-setup/setup_hermes.py`, served by the calendar as `GET /api/settings/ai/setup-script` so the AI computer needs no clone; the wizard shows `curl -o setup_ai.py <that URL>` and `python3 setup_ai.py --calendar http://<calendar IP>:5000`):
+- Finds an NVIDIA card with `nvidia-smi -L`, and picks the model from it. No card: it says it will be slow and asks first.
+- Makes whichever of the `ollama` and `hermes` containers isn't there, from its own compose file in `~/highlight-ai/` (Hermes' data in `hermes/`, the calendar's tools in `calendar-tools/`, fetched from `GET /api/settings/ai/calendar-tools` on every run, so they match the calendar's version). Containers it didn't make (an existing compose file, like the one below) are used as they are. An Ollama running outside Docker (its own app) is used too.
+- Hermes reaches Ollama at `host.docker.internal:11434` (`extra_hosts: host-gateway`, so that works on Linux too). On Linux, Hermes' container gets `HERMES_UID`/`HERMES_GID` of the person running the script, so both can write its data folder.
+- Downloads the model through Ollama's `/api/pull`, with progress. Sets Hermes' tool timeout to 720s (`mcp_servers.highlight-calendar.timeout`; its default is 300s) for slow computers.
+- Sends `ai_speed` (`fast` or `slow`) with the addresses: with `slow`, the calendar waits 10 minutes for a photo instead of 100s, and Plan with AI 60 minutes instead of 15 (`ai_services.py`). gunicorn's threads have no time limit (the gthread worker keeps telling the arbiter it's alive during a long request), so the longer wait works. Settings → AI & email → **No graphics card** is the same setting.
+- The firewall: Docker Desktop's own Windows Firewall rule (`com.docker.backend.exe`, made when Windows asks the first time) usually lets the Pi in, even on a network Windows calls Public. Only when the calendar can't connect does the script offer a rule for ports 11434 and 8644, limited to the home network (`-RemoteAddress LocalSubnet`), and check again. Linux: it prints the `ufw` command when ufw is on.
+- Run it again after either computer gets a new address, or after a calendar update (new tools). It keeps what's there.
 
 The Docker Compose file that works (Ollama and Hermes together):
 
@@ -215,7 +226,7 @@ The app asks for 8192 on each request and turns reasoning off, so the large defa
 
 **Gotchas**
 - HEIC photos: an iPhone converts them to JPEG when uploading through the app. An HEIC file picked on Android may fail to open ("couldn't be opened as a picture"); ❓ untested. A script reading files straight from disk needs JPG or PNG.
-- 🧙 A wizard step could ask for the Ollama address and run a "Test connection" check: is it reachable, is the model there, is it on the GPU?
+- **Wizard (built 2026-12-22):** Settings → AI & email → Set up the AI (`complex/wizards/ai-setup-wizard`, also in the first-run setup's AI step). Pick the computer, install Docker, make Hermes' Gmail account, run the script; it notices the settings arriving and checks them. Not checked yet: whether the model is on the GPU (`ollama ps`).
 
 ## 5. AI: Hermes Agent (optional)
 
@@ -289,7 +300,7 @@ These happen in the app (🧙 wizard candidates):
 5. **Who gets emails:** Settings → General → Reward emails. Until step 4 is done, the setting says email isn't set up, with a link to AI & email (`GET /api/settings/rewards` → `email_ready: false`).
 6. **Test:** "Send a test email" under the same setting. It should arrive within seconds.
 
-🧙 Wizard idea: step 4 and the addresses in step 5 can be wizard steps now (`PATCH /api/settings/ai`, `POST /api/settings/ai/test-hermes`, then "Send a test email"). Steps 1–3 are on Hermes' side and stay a one-time script.
+The setup script does steps 1 to 4 (section 4), and the AI wizard's last step sends the test email.
 
 **Troubleshooting**
 
@@ -397,7 +408,7 @@ Settings → Calendars: connect accounts (existing wizard), pick calendars, pull
 
 Settings → Daily Word: the word game, off on a new install (section 9).
 
-Settings → AI & email: where Ollama and Hermes are, Hermes' two route secrets, and a test button for each (sections 4 and 5). An empty box uses `.env` (or the default) and says so. The secrets are stored encrypted with `TOKEN_ENCRYPTION_KEY` and never shown again; **Remove** clears one saved here.
+Settings → AI & email: **Set up the AI** (the wizard), where Ollama and Hermes are, **No graphics card** (`ai_speed`), Hermes' two route secrets, and a test button for each (sections 4 and 5). An empty box uses `.env` (or the default) and says so. The secrets are stored encrypted with `TOKEN_ENCRYPTION_KEY` and never shown again; **Remove** clears one saved here.
 
 ## 8. Phone (companion app)
 

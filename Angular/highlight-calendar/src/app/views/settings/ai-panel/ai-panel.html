@@ -2,14 +2,24 @@
   <p class="name-input__error load-error">{{ error }}</p>
 }
 
+<div class="setup-ai">
+  <p>
+    The AI runs on a computer in your home: a PC with a graphics card, or a second Raspberry Pi or a NAS (slower). The
+    wizard walks you through it, and a script on that computer fills in the boxes below.
+  </p>
+  <hl-button label="Set up the AI" (click)="wizardOpen.set(true)" />
+</div>
+@if (wizardOpen()) {
+  <hl-ai-setup-wizard (closed)="onWizardClosed()" (finished)="onWizardClosed()" />
+}
+
 <h3 class="setting-heading">Reading photos (Ollama)</h3>
 <p class="setting-heading__desc">
-  Ollama reads photos of flyers and invitations and suggests the events on them. It runs on a computer with a graphics
-  card on the home network.
+  Ollama reads photos of flyers and invitations and suggests the events on them.
   @if (onWallDisplay()) {
-    The step-by-step setup guide: docs/LOCAL_AI.md at github.com/Tagwind/Highlight-Calendar.
+    To do it by hand: docs/LOCAL_AI.md at github.com/Tagwind/Highlight-Calendar.
   } @else {
-    <a [href]="guideUrl" target="_blank" rel="noopener">Step-by-step setup guide</a>
+    <a [href]="guideUrl" target="_blank" rel="noopener">Doing it by hand</a>
   }
 </p>
 <div class="setting-group">
@@ -68,12 +78,30 @@
       }
     </div>
   </div>
+  @if (settings(); as s) {
+    <div class="setting-row">
+      <div class="setting-row__text">
+        <span class="setting-row__label" id="ai-slow-label">No graphics card</span>
+        <div class="setting-row__desc">
+          The AI computer has none (a Raspberry Pi, a NAS), so a photo takes minutes: the calendar waits longer for it
+          @if (speedError(); as error) {
+            <p class="name-input__error">{{ error }}</p>
+          }
+        </div>
+      </div>
+      <hl-toggle
+        ariaLabel="The AI computer has no graphics card"
+        [checked]="s.ai_speed === 'slow'"
+        (checkedChange)="setSlow($event)"
+      />
+    </div>
+  }
 </div>
 
 <h3 class="setting-heading">Email and meal plans (Hermes)</h3>
 <p class="setting-heading__desc">
-  Hermes sends the reward emails and plans meals (Plan with AI). Each has its own webhook route on Hermes, with a secret
-  that is typed here too (docs/SETUP_NOTES.md, section 5).
+  Hermes reads and answers its own Gmail inbox, sends the reward emails and plans meals (Plan with AI). Each has its own
+  webhook route on Hermes, with a secret: the setup script fills them in.
 </p>
 <div class="setting-group">
   <div class="setting-row">

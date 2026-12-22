@@ -174,4 +174,25 @@ for has_profile, expected in ((True, "1"), (False, None)):
         conn.close()
 print("5 ok: setup_complete is saved; databases already in use count as set up, new ones don't")
 
+# --- a slow AI computer (no graphics card) gets longer --------------------------------------------------------------
+assert summary()["ai_speed"] == "fast" and ai_services.ollama_timeout() == 100
+assert ai_services.meal_plan_wait_minutes() == 15
+s = c.patch("/api/settings/ai", json={"ai_speed": "slow"}).get_json()
+assert s["ai_speed"] == "slow" and ai_services.ollama_timeout() == 600 and ai_services.meal_plan_wait_minutes() == 60
+assert c.patch("/api/settings/ai", json={"ai_speed": "warp"}).status_code == 400
+assert c.patch("/api/settings/ai", json={"ai_speed": "fast"}).get_json()["ai_speed"] == "fast"
+db = get_db()
+assert db.execute("SELECT 1 FROM app_settings WHERE key='ai_speed'").fetchone() is None, "fast is the default"
+db.close()
+print("6 ok: ai_speed is saved, and a slow AI computer gets longer to answer")
+
+# --- the AI computer's downloads -------------------------------------------------------------------------------------
+for path, name, inside in (("/api/settings/ai/setup-script", "setup_ai.py", b"def main("),
+                           ("/api/settings/ai/calendar-tools", "highlight_calendar_mcp.py", b"suggest_meals")):
+    r = c.get(path)
+    assert r.status_code == 200 and inside in r.data, path
+    assert name in r.headers["Content-Disposition"], r.headers
+    r.close()
+print("7 ok: the setup script and Hermes' calendar tools can be downloaded from the calendar")
+
 print("ALL PASSED")

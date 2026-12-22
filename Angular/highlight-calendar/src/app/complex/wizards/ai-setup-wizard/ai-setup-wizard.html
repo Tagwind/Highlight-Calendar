@@ -1,0 +1,222 @@
+<hl-dialog [open]="true" (closed)="closed.emit()">
+  <hl-wizard (cancelled)="closed.emit()" (completed)="finished.emit()">
+    <hl-wizard-step stepId="intro" heading="Set up the AI">
+      <div class="guide">
+        <p>The AI runs on a computer in your home, not in the cloud. The calendar works without it; it adds:</p>
+        <ul class="guide__facts">
+          <li><strong>Scan event:</strong> photograph a flyer, and its events wait under To review.</li>
+          <li>
+            With <strong>Hermes</strong>, an AI assistant with its own Gmail address: email it flyers and questions
+            ("what's on Saturday?"), reward emails, and <strong>Plan with AI</strong> on the Meals screen.
+          </li>
+        </ul>
+        <p>Which computer will run it? It has to be on for these features.</p>
+        <div class="choices" role="radiogroup" aria-label="The computer that runs the AI">
+          <button
+            type="button"
+            role="radio"
+            class="choice"
+            [class.choice--picked]="computer() === 'pc'"
+            [attr.aria-checked]="computer() === 'pc'"
+            (click)="computer.set('pc')"
+          >
+            <span class="choice__title">A Windows PC with a graphics card <span class="choice__tag">Fast</span></span>
+            <span class="choice__text">
+              An NVIDIA card with 8 GB or more, such as an RTX 3060. A photo takes seconds. The best choice if you have
+              one.
+            </span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="choice"
+            [class.choice--picked]="computer() === 'small'"
+            [attr.aria-checked]="computer() === 'small'"
+            (click)="computer.set('small')"
+          >
+            <span class="choice__title">
+              A second Raspberry Pi, a NAS or another always-on computer <span class="choice__tag">Slow</span>
+            </span>
+            <span class="choice__text">
+              Uses little power and is always on, but with no graphics card it runs a smaller model, slowly: a photo
+              takes a few minutes, and an emailed question or a meal plan can take 10 minutes or more. It needs Linux
+              with Docker and 8 GB of memory or more, such as a Raspberry Pi 5 with 8 or 16 GB. Not the calendar's own
+              Pi: it's busy with the screen.
+            </span>
+          </button>
+        </div>
+        @if (onServer() && computerAddress(); as address) {
+          <p class="guide__tip">
+            <strong>Easier on that computer:</strong> open <strong>{{ address }}</strong> in its browser, then Settings
+            → AI &amp; email → Set up the AI, so you can copy the commands.
+          </p>
+        }
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="docker" heading="1. Install Docker">
+      <div class="guide">
+        <p>Docker runs the AI's two programs, Ollama and Hermes, in containers.</p>
+        @if (computer() === 'pc') {
+          <ol class="guide__steps">
+            <li>
+              On the PC, open <strong>PowerShell</strong> (Start menu, type PowerShell) and paste this. It installs
+              Docker Desktop and Python, which the setup script runs with:
+              <hl-copy-field
+                class="guide__copy"
+                ariaLabel="Install command"
+                value="winget install -e --id Docker.DockerDesktop; winget install -e --id Python.Python.3.13"
+              />
+            </li>
+            <li>Restart the PC if it asks.</li>
+            <li>
+              Open <strong>Docker Desktop</strong>, accept its terms, and skip signing in. Wait until it says
+              <strong>Engine running</strong>.
+            </li>
+            <li>
+              In Docker Desktop's <strong>Settings → General</strong>, turn on
+              <strong>Start Docker Desktop when you sign in</strong>, so the AI is back after a restart.
+            </li>
+          </ol>
+          <p class="guide__note">
+            No winget? Download Docker Desktop from
+            <a [href]="links.dockerDesktop" target="_blank" rel="noopener">docker.com ↗</a> and Python from
+            <a [href]="links.python" target="_blank" rel="noopener">python.org ↗</a>.
+          </p>
+        } @else {
+          <p><strong>A Raspberry Pi:</strong></p>
+          <ol class="guide__steps">
+            <li>
+              Put <strong>Raspberry Pi OS (64-bit)</strong> on it with
+              <a [href]="links.piImager" target="_blank" rel="noopener">Raspberry Pi Imager ↗</a>, as for the calendar,
+              but with another hostname, such as <strong>highlight-ai</strong>.
+            </li>
+            <li>
+              Open its terminal (or sign in to it with SSH) and paste this:
+              <hl-copy-field
+                class="guide__copy"
+                ariaLabel="Install Docker"
+                value="curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker $USER"
+              />
+            </li>
+            <li>Sign out and back in (or restart it), so the second part counts.</li>
+          </ol>
+          <p><strong>A NAS:</strong></p>
+          <ol class="guide__steps">
+            <li>Install Docker from its app center. On a Synology, that's <strong>Container Manager</strong>.</li>
+            <li>Turn on <strong>SSH</strong> in its control panel, and sign in to it with SSH from a computer.</li>
+            <li>It needs Python 3. Many have it; if not, it's in the app center too.</li>
+          </ol>
+        }
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="gmail" heading="2. A Gmail account for Hermes">
+      <div class="guide">
+        <p>
+          Hermes emails from an address of its own and reads its whole inbox, so it gets a new Gmail account, not yours.
+          <strong>Only want Scan event?</strong> Skip this, and answer <strong>n</strong> when the script asks about
+          Hermes.
+        </p>
+        <ol class="guide__steps">
+          <li>
+            <a [href]="links.gmailSignup" target="_blank" rel="noopener">Make a Gmail account ↗</a>, such as
+            ourfamily.calendar&#64;gmail.com.
+          </li>
+          <li>
+            Signed in as that account,
+            <a [href]="links.twoStep" target="_blank" rel="noopener">turn on 2-Step Verification ↗</a>.
+          </li>
+          <li>
+            <a [href]="links.appPasswords" target="_blank" rel="noopener">Make an app password ↗</a>, named Hermes. Keep
+            its 16 letters for the next step: Google shows them only once. It's not the account's password, and it only
+            works for email.
+          </li>
+        </ol>
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="run" heading="3. Run the setup on that computer" [beforeAdvance]="startChecks">
+      <div class="guide">
+        <p>
+          @if (computer() === 'pc') {
+            In <strong>PowerShell</strong> on the PC, paste this:
+          } @else {
+            In the terminal of the Pi or NAS, paste this. On a NAS, put <code>sudo</code> before <code>python3</code>.
+          }
+        </p>
+        <hl-copy-field ariaLabel="Setup command" [value]="command()" />
+        <p>It asks a few questions as it goes, and then:</p>
+        <ul class="guide__facts">
+          <li>makes Ollama and Hermes in Docker, and downloads the AI model (3 to 7 GB: several minutes),</li>
+          <li>sets up Hermes with the Gmail account and who may email it,</li>
+          <li>fills in this calendar's settings by itself, and checks that the calendar can reach that computer.</li>
+        </ul>
+        @if (scriptDone()) {
+          <p class="guide__done" role="status">✓ The script has filled in the calendar's settings. Press Next.</p>
+        } @else {
+          <p class="guide__status" role="status">Waiting for the script…</p>
+        }
+        <p class="guide__note">
+          Run it again whenever something changes: a new address for either computer, or a calendar update. What's set
+          up is kept.
+        </p>
+      </div>
+    </hl-wizard-step>
+
+    <hl-wizard-step stepId="check" heading="4. Check it works" finalLabel="Done">
+      <div class="guide">
+        @if (checking()) {
+          <p class="guide__status" role="status">Checking from the calendar…</p>
+        }
+        @if (ollamaTest(); as test) {
+          <p class="result" [class.result--failed]="!test.ok" role="status">
+            {{ test.ok ? '✓' : '✗' }} {{ test.message }}
+          </p>
+        }
+        @if (hermesTest(); as test) {
+          <p class="result" [class.result--failed]="!test.ok" role="status">
+            {{ test.ok ? '✓' : '✗' }} {{ test.message }}
+          </p>
+        }
+        <hl-button label="Check again" [disabled]="checking()" (click)="check()" />
+
+        @if (hermesSetUp()) {
+          <label class="field" for="ai-wizard-test-email">
+            <span class="field__label">Send a test email from Hermes to</span>
+            <hl-text-input
+              inputId="ai-wizard-test-email"
+              type="email"
+              placeholder="you@example.com"
+              [maxlength]="254"
+              [(value)]="testAddress"
+            />
+          </label>
+          <hl-button
+            label="Send a test email"
+            [disabled]="sending() || !testAddress().trim()"
+            (click)="sendTestEmail()"
+          />
+          @if (emailTest(); as test) {
+            <p class="result" [class.result--failed]="!test.ok" role="status">{{ test.message }}</p>
+          }
+        }
+
+        <p><strong>Then try:</strong></p>
+        <ul class="guide__facts">
+          <li>
+            <strong>Scan event</strong> in the calendar's phone app.
+            @if (settings()?.ai_speed === 'slow') {
+              On this computer a photo takes a few minutes: you can close the app, and the events wait under To review.
+            }
+          </li>
+          @if (hermesSetUp()) {
+            <li>Email a flyer photo, or a question, to Hermes' Gmail address from an address you allowed.</li>
+            <li>Meals → + → <strong>Plan with AI</strong>.</li>
+            <li>Settings → General → <strong>Reward emails</strong>, to choose who gets them.</li>
+          }
+        </ul>
+      </div>
+    </hl-wizard-step>
+  </hl-wizard>
+</hl-dialog>

@@ -1,22 +1,31 @@
-"""Sets up Hermes (and checks Ollama) on this PC for Highlight Calendar, and fills in the calendar's AI settings.
+"""Sets up the calendar's AI on this computer: Ollama (reads photos) and, if wanted, Hermes (email, Plan with AI), both
+in Docker, and fills in the calendar's Settings > AI & email.
 
-Run it on the PC that runs Ollama and Hermes in Docker, from the calendar's repository:
+The calendar's Settings > AI & email > "Set up the AI" wizard shows the commands, with the calendar's address:
 
-    python integrations/hermes-setup/setup_hermes.py
+    curl -o setup_ai.py http://<calendar>:5000/api/settings/ai/setup-script
+    python3 setup_ai.py --calendar http://<calendar>:5000          (Windows: py setup_ai.py ...)
 
-It is safe to run again: what's already set up is kept (an existing Gmail login, webhook route or secret is reused).
-What it does, asking first where it matters (docs/LOCAL_AI.md, Part 2, is the same by hand):
-  1. checks Docker, the hermes and ollama containers, the ports and the calendar-tools folder they need,
-  2. finds the calendar on the network (highlight-calendar.local),
-  3. gives Hermes its Gmail login and the senders it accepts (.hermes/.env), and turns its webhooks on,
-  4. points Hermes at the calendar's tools (config.yaml, through `hermes config set`, which keeps its comments),
-  5. makes the two webhook routes the calendar uses, each with its own secret,
-  6. restarts Hermes, and sends Hermes' and Ollama's addresses and both secrets to the calendar's Settings,
+It also runs from the calendar's repository: python integrations/hermes-setup/setup_hermes.py
+
+It works on a PC with an NVIDIA graphics card (fast) and on a computer without one: a second Raspberry Pi, a NAS or a
+mini PC (slow: a smaller model, and the calendar is told to wait longer). It is safe to run again: what's already set
+up is kept (containers, a Gmail login, webhook routes and their secrets), so run it again after the calendar or this
+computer gets a new address, or after a calendar update.
+
+What it does, asking first where it matters (docs/LOCAL_AI.md is the same by hand):
+  1. checks Docker and finds the calendar,
+  2. makes Ollama's and Hermes' containers if they aren't there (in ~/highlight-ai), and gets the model,
+  3. gives Hermes its Gmail login and the senders it accepts (.env in its data folder), and turns its webhooks on,
+  4. points Hermes at the model and the calendar's tools (config.yaml, through `hermes config set`),
+  5. makes the two webhook routes the calendar uses, each with its own secret, and restarts Hermes,
+  6. opens the firewall for the calendar, and sends the addresses and secrets to the calendar's Settings,
   7. checks from the calendar that it reaches both, and sends a test email.
 
-What it can't do: make the Gmail account and its app password (Google wants a person for that), or install Docker.
+What it can't do: install Docker, or make Hermes' Gmail account and its app password (Google wants a person for that).
 Every file it changes is copied first, next to it, as <name>.bak-<time>. Standard library only.
 """
+import argparse
 import getpass
 import json
 import os
@@ -30,14 +39,20 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MCP_FOLDER = os.path.join(REPO, "integrations", "hermes-mcp")
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_TOOLS = os.path.join(os.path.dirname(HERE), "hermes-mcp")  # when run from the repository
 HERMES, OLLAMA = "hermes", "ollama"
+# The ports on this computer (inside the containers they are always 8644 and 11434)
 WEBHOOK_PORT, OLLAMA_PORT = 8644, 11434
-MODEL = "qwen3.5:9b"
+OLLAMA_VOLUME = "ollama"
+FAST_MODEL, SLOW_MODEL = "qwen3.5:9b", "qwen3.5:4b"
+MODEL_SIZES = {FAST_MODEL: "6.6 GB", SLOW_MODEL: "3.4 GB"}
 CALENDAR_NAME = "highlight-calendar.local"
 CALENDAR_PORT = 5000
 TOOLS = "highlight-calendar"
+# Hermes waits this long for one of the calendar's tools: reading a photo on a computer without a graphics card takes
+# minutes (the calendar gives up after 10)
+TOOL_TIMEOUT = 720
 EMAIL_ROUTE, PLAN_ROUTE = "highlight-email", "highlight-meal-plan"
 PLAN_PROMPT = (
     "The Highlight calendar app asks you to plan meals: request {plan_id}. Call get_meal_plan_request with plan_id "
@@ -47,10 +62,30 @@ PLAN_PROMPT = (
 )
 EMAIL = re.compile(r"^[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[^@\s,;<>\"]+$")
 STAMP = datetime.now().strftime("%Y%m%d-%H%M%S")
+WINDOWS = os.name == "nt"
+
+
+def home():
+    """The home folder of whoever ran this, also under sudo (a NAS needs sudo for Docker)."""
+    user = os.environ.get("SUDO_USER")
+    if user and not WINDOWS:
+        import pwd
+        try:
+            return pwd.getpwnam(user).pw_dir
+        except KeyError:
+            pass
+    return os.path.expanduser("~")
+
+
+STACK_DIR = os.path.join(home(), "highlight-ai")
 
 
 def say(text=""):
     print(text, flush=True)
+
+
+def heading(text):
+    say(f"\n-- {text} " + "-" * max(0, 70 - len(text)))
 
 
 def fail(text):
@@ -80,14 +115,19 @@ def ask_text(question, default="", check=None):
         say(f"       {problem}")
 
 
-def run(*args, timeout=120, text_in=None):
+def run(*args, timeout=120, text_in=None, cwd=None):
     """A command's result, never raising: (returncode, output)."""
     try:
         result = subprocess.run(list(args), input=text_in, capture_output=True, text=True, encoding="utf-8",
-                                errors="replace", timeout=timeout)
+                                errors="replace", timeout=timeout, cwd=cwd)
         return result.returncode, (result.stdout + result.stderr).strip()
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 127, str(exc)
+
+
+def last_line(text):
+    lines = [line for line in (text or "").splitlines() if line.strip()]
+    return lines[-1] if lines else ""
 
 
 def hermes_cli(*args, timeout=120):
@@ -152,7 +192,7 @@ def as_yaml_list(items):
 
 
 def local_ip_towards(ip):
-    """This PC's address on the network the calendar is on (no packet is sent)."""
+    """This computer's address on the network the calendar is on (no packet is sent)."""
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         probe.connect((ip, 9))
@@ -161,10 +201,95 @@ def local_ip_towards(ip):
         probe.close()
 
 
-# --- Talking to the calendar ----------------------------------------------------------------------------------------
+def tools_url(calendar_ip, pc_ip, port=CALENDAR_PORT):
+    """How Hermes, inside Docker, reaches the calendar: by its IP, or host.docker.internal when it runs here."""
+    on_this_pc = calendar_ip == pc_ip or calendar_ip.startswith("127.")
+    return f"http://{'host.docker.internal' if on_this_pc else calendar_ip}:{port}"
 
-def calendar_call(base, method, path, body=None, timeout=20):
-    """(status, JSON answer) from the calendar's API; status 0 when it can't be reached."""
+
+def model_for(gpu):
+    """The model to use: the 9B one on a graphics card, the 4B one on a CPU (a 9B one would take many minutes a
+    photo there)."""
+    return FAST_MODEL if gpu else SLOW_MODEL
+
+
+def owner_ids():
+    """(uid, gid) of whoever ran this, also under sudo, on Linux; None on Windows. Hermes' container takes them as
+    its own user's, so its data folder stays readable and writable for both."""
+    if WINDOWS:
+        return None
+    uid = os.environ.get("SUDO_UID") or str(os.getuid())
+    gid = os.environ.get("SUDO_GID") or str(os.getgid())
+    return uid, gid
+
+
+def compose_text(services, gpu, data_dir="", tools_dir="", ids=None):
+    """The docker-compose.yml for the containers this script runs: `services` is a set of 'ollama' and 'hermes'.
+    Hermes reaches Ollama through this computer's published port (host.docker.internal), so either can be in another
+    compose file. `ids`: (uid, gid) for Hermes' user, on Linux."""
+    q = json.dumps  # a JSON string is a YAML string, and copes with spaces in paths
+    lines = ["# Made by Highlight Calendar's AI setup (setup_ai.py). Run that again rather than changing this file.",
+             "services:"]
+    if "ollama" in services:
+        lines += [
+            f"  {OLLAMA}:",
+            "    image: ollama/ollama",
+            f"    container_name: {OLLAMA}",
+            "    restart: unless-stopped",
+            "    ports:",
+            f"      - {q(f'{OLLAMA_PORT}:11434')}",
+            "    volumes:",
+            f"      - {q(f'{OLLAMA_VOLUME}:/root/.ollama')}",
+            "    environment:",
+            "      - OLLAMA_CONTEXT_LENGTH=65536   # room for Hermes; the calendar asks for less per photo",
+            "      - OLLAMA_FLASH_ATTENTION=1",
+            "      - OLLAMA_KV_CACHE_TYPE=q8_0",
+        ]
+        if gpu:
+            lines += [
+                "    deploy:",
+                "      resources:",
+                "        reservations:",
+                "          devices:",
+                "            - driver: nvidia",
+                "              count: all",
+                "              capabilities: [gpu]",
+            ]
+    if "hermes" in services:
+        lines += [
+            f"  {HERMES}:",
+            "    image: nousresearch/hermes-agent:latest",
+            f"    container_name: {HERMES}",
+            "    restart: unless-stopped",
+            "    command: gateway run",
+            "    ports:",
+            f"      - {q(f'{WEBHOOK_PORT}:8644')}",
+            "    volumes:",
+            f"      - {q(data_dir.replace(chr(92), '/') + ':/opt/data')}",
+            f"      - {q(tools_dir.replace(chr(92), '/') + ':/opt/highlight-mcp:ro')}",
+            "    extra_hosts:",
+            '      - "host.docker.internal:host-gateway"   # this computer, also on Linux',
+        ]
+        if ids:
+            lines += ["    environment:", f"      - HERMES_UID={ids[0]}", f"      - HERMES_GID={ids[1]}"]
+    if "ollama" in services:
+        lines += ["", "volumes:", f"  {OLLAMA_VOLUME}:", f"    name: {OLLAMA_VOLUME}"]
+    return "\n".join(lines) + "\n"
+
+
+def first_config(model):
+    """Hermes' config.yaml for a new data folder: its model is Ollama's, on this computer."""
+    return ("model:\n"
+            "  provider: custom\n"
+            f"  base_url: http://host.docker.internal:{OLLAMA_PORT}/v1\n"
+            f"  default: {model}\n"
+            "  api_mode: chat_completions\n")
+
+
+# --- Talking to the calendar and to Ollama -----------------------------------------------------------------------
+
+def http(base, method, path, body=None, timeout=20):
+    """(status, JSON answer); status 0 when nothing answers."""
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(base + path, data=data, method=method,
                                      headers={"Content-Type": "application/json"} if data else {})
@@ -180,29 +305,91 @@ def calendar_call(base, method, path, body=None, timeout=20):
         return 0, None
 
 
-def find_calendar():
-    """The calendar's address, by IP: Hermes runs in Docker, which can't look up .local names."""
-    guess = ""
+def download(url, path):
+    """Saves url to path. False when it can't."""
     try:
-        guess = socket.gethostbyname(CALENDAR_NAME)
-    except OSError:
-        pass
+        with urllib.request.urlopen(url, timeout=30) as answer:
+            data = answer.read()
+    except (urllib.error.URLError, OSError):
+        return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    return True
+
+
+def find_calendar(given=""):
+    """(the calendar's IP, its base URL). By IP: Hermes runs in Docker, which can't look up .local names."""
+    answer = given
     while True:
-        answer = ask_text("The calendar's address (the Pi's IP; the setup wizard shows it under its QR code)",
-                          guess)
-        answer = re.sub(r"^https?://", "", answer).rstrip("/")
+        if not answer:
+            guess = ""
+            try:
+                guess = socket.gethostbyname(CALENDAR_NAME)
+            except OSError:
+                pass
+            answer = ask_text("The calendar's address (Settings > AI & email shows it in the setup wizard)", guess)
+        answer = re.sub(r"^https?://", "", answer.strip()).split("/")[0]
         host, _, port = answer.partition(":")
         try:
             ip = socket.gethostbyname(host)
         except OSError:
             say(f"       Couldn't find {host} on the network.")
+            answer = ""
             continue
         base = f"http://{ip}:{port or CALENDAR_PORT}"
-        status, info = calendar_call(base, "GET", "/api/system/version", timeout=8)
+        status, info = http(base, "GET", "/api/system/version", timeout=8)
         if status == 200 and isinstance(info, dict):
             say(f"  [ok] Found the calendar at {base} (version {info.get('version')})")
             return ip, base
-        say(f"       Nothing answered at {base}. Is the calendar running there?")
+        say(f"       Nothing answered at {base}. Is the calendar on, and is this computer on the same network?")
+        answer = ""
+
+
+def ollama_models():
+    """The models the Ollama on this computer has, or None when it doesn't answer."""
+    status, answer = http(f"http://localhost:{OLLAMA_PORT}", "GET", "/api/tags", timeout=5)
+    if status != 200 or not isinstance(answer, dict):
+        return None
+    return [m.get("name", "") for m in answer.get("models", [])]
+
+
+def wait_for_ollama(seconds=90):
+    for _ in range(seconds // 3):
+        if ollama_models() is not None:
+            return True
+        time.sleep(3)
+    return False
+
+
+def pull_model(model):
+    """Downloads the model through Ollama's API, showing how far it is. True when it's there."""
+    request = urllib.request.Request(f"http://localhost:{OLLAMA_PORT}/api/pull", method="POST",
+                                     data=json.dumps({"model": model}).encode(),
+                                     headers={"Content-Type": "application/json"})
+    shown = ""
+    try:
+        with urllib.request.urlopen(request, timeout=3600) as answer:
+            for raw in answer:
+                try:
+                    step = json.loads(raw)
+                except ValueError:
+                    continue
+                if step.get("error"):
+                    say(f"\n  [!!] The download failed: {step['error']}")
+                    return False
+                total, done = step.get("total"), step.get("completed")
+                text = (f"{step.get('status', '')} {done * 100 // total}%" if total and done
+                        else step.get("status", ""))
+                if text != shown:
+                    sys.stdout.write(f"\r       {text[:70]:<70}")
+                    sys.stdout.flush()
+                    shown = text
+    except (urllib.error.URLError, OSError) as exc:
+        say(f"\n  [!!] The download stopped: {exc}. Run this again to carry on where it stopped.")
+        return False
+    say("")
+    return model in (ollama_models() or [])
 
 
 # --- The steps ----------------------------------------------------------------------------------------------------
@@ -218,67 +405,72 @@ def inspect(name):
 
 
 def check_docker():
+    """The compose command: ['docker', 'compose'] or ['docker-compose']."""
     code, out = run("docker", "version", "--format", "{{.Server.Version}}", timeout=30)
     if code != 0:
-        fail("Docker isn't running (or isn't installed). Start Docker Desktop, then run this again.")
-    say(f"  [ok] Docker {out.splitlines()[-1] if out else ''}")
+        if "permission denied" in out.lower():
+            fail("Docker needs more rights here. Run  sudo usermod -aG docker $USER , log out and back in, and run "
+                 "this again (or run this with sudo).")
+        if WINDOWS:
+            fail("Docker isn't running (or isn't installed). Start Docker Desktop, wait until it says it's running, "
+                 "then run this again.")
+        fail("Docker isn't running (or isn't installed). Install it with  curl -fsSL https://get.docker.com | sh  "
+             "then  sudo usermod -aG docker $USER , log out and back in, and run this again.")
+    say(f"  [ok] Docker {last_line(out)}")
+    for compose in (["docker", "compose"], ["docker-compose"]):
+        if run(*compose, "version", timeout=30)[0] == 0:
+            return compose
+    fail("Docker Compose is missing. On Linux:  sudo apt install docker-compose-plugin")
+
+
+def has_nvidia():
+    code, out = run("nvidia-smi", "-L", timeout=20)
+    return code == 0 and "GPU" in out
+
+
+def memory_gb():
+    """This computer's memory in GB, on Linux (None elsewhere: PCs and Macs have enough)."""
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1]) / 1024 / 1024
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def choose_speed():
+    """True for a graphics card (fast), False without one (slow)."""
+    if has_nvidia():
+        say("  [ok] An NVIDIA graphics card: the AI runs on it (fast)")
+        return True
+    say(f"""  [--] No NVIDIA graphics card here, so the AI runs on the processor. That works, but slowly:
+         - it uses the smaller model, {SLOW_MODEL}
+         - reading a photo takes a few minutes instead of seconds, and an emailed question or a meal plan longer
+         - the calendar is told, so it waits longer and doesn't give up""")
+    memory = memory_gb()
+    if memory is not None and memory < 7:
+        say(f"  [!!] This computer has {memory:.0f} GB of memory. The model needs about 6 GB free: 8 GB or more is "
+            "best (a Raspberry Pi 5 with 8 or 16 GB, for example).")
+    if not ask("Set it up this way?"):
+        fail("Stopped. On a computer with an NVIDIA graphics card, run this there instead.")
+    return False
+
+
+def our_compose():
+    return os.path.join(STACK_DIR, "docker-compose.yml")
+
+
+def made_by_us(container):
+    labels = (container or {}).get("Config", {}).get("Labels") or {}
+    files = labels.get("com.docker.compose.project.config_files", "")
+    return os.path.normcase(os.path.abspath(our_compose())) in [os.path.normcase(f) for f in files.split(",") if f]
 
 
 def compose_hint(container):
     labels = (container or {}).get("Config", {}).get("Labels") or {}
     return labels.get("com.docker.compose.project.config_files", "your docker-compose.yml")
-
-
-def check_hermes():
-    """Hermes' data folder on this PC. Stops with what to add to the compose file when something is missing."""
-    hermes = inspect(HERMES)
-    mcp = MCP_FOLDER.replace("\\", "/")
-    if not hermes:
-        fail("There's no 'hermes' container. Add Hermes to your docker-compose.yml as in docs/LOCAL_AI.md, step 5, "
-             f"with this folder for the calendar's tools:\n         - {mcp}:/opt/highlight-mcp:ro\n"
-             "       then `docker compose up -d`, and run this again.")
-    if not hermes.get("State", {}).get("Running"):
-        say("  [..] starting the hermes container")
-        run("docker", "start", HERMES)
-    mounts = {m.get("Destination"): host_path(m.get("Source", "")) for m in hermes.get("Mounts", [])}
-    missing = []
-    if "/opt/data" not in mounts:
-        missing.append("    volumes:  - C:/Users/<you>/.hermes:/opt/data")
-    if "/opt/highlight-mcp" not in mounts:
-        missing.append(f"    volumes:  - {mcp}:/opt/highlight-mcp:ro")
-    ports = hermes.get("NetworkSettings", {}).get("Ports") or {}
-    if not ports.get(f"{WEBHOOK_PORT}/tcp"):
-        missing.append(f'    ports:    - "{WEBHOOK_PORT}:{WEBHOOK_PORT}"')
-    if missing:
-        fail(f"The hermes service in {compose_hint(hermes)} needs:\n" + "\n".join(missing) +
-             "\n       Add them, run `docker compose up -d` in that folder, then run this again.")
-    say(f"  [ok] Hermes, with its data in {mounts['/opt/data']} and the calendar's tools mounted")
-    return mounts["/opt/data"]
-
-
-def check_ollama():
-    """True when Ollama runs with its port published and has the model."""
-    ollama = inspect(OLLAMA)
-    if not ollama:
-        say("  [--] No 'ollama' container: Scan event and Hermes need one (docs/LOCAL_AI.md, Part 1)")
-        return False
-    ports = ollama.get("NetworkSettings", {}).get("Ports") or {}
-    if not ports.get(f"{OLLAMA_PORT}/tcp"):
-        say(f'  [!!] Ollama\'s port isn\'t published: add  ports: ["{OLLAMA_PORT}:{OLLAMA_PORT}"]  to its service in '
-            f"{compose_hint(ollama)}, then `docker compose up -d`")
-        return False
-    code, out = run("docker", "exec", OLLAMA, "ollama", "list", timeout=60)
-    if MODEL not in out:
-        if ask(f"Ollama doesn't have {MODEL} (about 6.6 GB). Download it now?"):
-            say("  [..] downloading (a few minutes)")
-            code, out = run("docker", "exec", OLLAMA, "ollama", "pull", MODEL, timeout=3600)
-            if code != 0:
-                say(f"  [!!] The download failed: {out.splitlines()[-1] if out else ''}")
-                return False
-        else:
-            return False
-    say(f"  [ok] Ollama, with {MODEL}")
-    return True
 
 
 def backup(path):
@@ -287,14 +479,128 @@ def backup(path):
             dst.write(src.read())
 
 
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    backup(path)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def fetch_tools(base, tools_dir):
+    """Hermes' tools for the calendar, from the calendar itself, so they match its version."""
+    path = os.path.join(tools_dir, "highlight_calendar_mcp.py")
+    if download(f"{base}/api/settings/ai/calendar-tools", path):
+        say(f"  [ok] The calendar's tools for Hermes are in {tools_dir}")
+        return True
+    if os.path.isfile(path):
+        say("  [!!] Couldn't get the calendar's tools from the calendar: keeping the copy already here")
+        return True
+    fail("Couldn't get the calendar's tools from the calendar. Update the calendar (Settings > System), then run "
+         "this again.")
+
+
+def make_stack(compose, want_hermes, gpu, model, base):
+    """Makes the containers that aren't there, in STACK_DIR. Returns (gpu, Hermes' data folder or None): gpu turns
+    False when Docker can't use the graphics card."""
+    ollama, hermes = inspect(OLLAMA), inspect(HERMES)
+    native_ollama = not ollama and ollama_models() is not None
+    if native_ollama:
+        say("  [ok] Ollama already runs on this computer, outside Docker: using it")
+    services = {name for name, box in (("ollama", ollama), ("hermes", hermes))
+                if (not box and not (name == "ollama" and native_ollama)) or made_by_us(box)}
+    if not want_hermes:
+        services.discard("hermes")
+    data_dir = os.path.join(STACK_DIR, "hermes")
+    tools_dir = os.path.join(STACK_DIR, "calendar-tools")
+    if not services:
+        return gpu, None
+    missing = sorted(name for name in services if not inspect(name))
+    if missing and not ask(f"Make {' and '.join(missing)} in Docker, in {STACK_DIR}?"):
+        fail("Stopped. Or set them up by hand: docs/LOCAL_AI.md")
+    if "hermes" in services:
+        fetch_tools(base, tools_dir)
+        if not os.path.isfile(os.path.join(data_dir, "config.yaml")):
+            write(os.path.join(data_dir, "config.yaml"), first_config(model))
+    while True:
+        write(our_compose(), compose_text(services, gpu and "ollama" in services, data_dir, tools_dir, owner_ids()))
+        say("  [..] starting the containers (the first time downloads them: a few minutes)")
+        code, out = run(*compose, "-f", our_compose(), "up", "-d", timeout=1800, cwd=STACK_DIR)
+        if code == 0:
+            break
+        if gpu and "nvidia" in out.lower():
+            say("  [!!] Docker can't use the graphics card. On Linux that needs the NVIDIA Container Toolkit "
+                "(docs.nvidia.com/datacenter/cloud-native/container-toolkit). On Windows, update the NVIDIA driver "
+                "and Docker Desktop.")
+            if ask("Set it up without the graphics card for now (slow)? Run this again once it's fixed."):
+                gpu = False
+                continue
+        fail(f"Docker couldn't start them: {last_line(out)}")
+    say(f"  [ok] {' and '.join(sorted(services))} running, from {our_compose()}")
+    return gpu, (data_dir if "hermes" in services else None)
+
+
+def check_ollama(model):
+    """True when Ollama answers here and has the model (downloaded if it hasn't)."""
+    if not wait_for_ollama():
+        container = inspect(OLLAMA)
+        if container and not (container.get("NetworkSettings", {}).get("Ports") or {}).get("11434/tcp"):
+            say(f'  [!!] Ollama\'s port isn\'t published: add  ports: ["{OLLAMA_PORT}:11434"]  to its service in '
+                f"{compose_hint(container)}, then `docker compose up -d`")
+        else:
+            say(f"  [!!] Ollama doesn't answer on port {OLLAMA_PORT}. See  docker logs {OLLAMA}")
+        return False
+    if model not in (ollama_models() or []):
+        if not ask(f"Ollama doesn't have {model} yet ({MODEL_SIZES.get(model, 'a few GB')}). Download it now?"):
+            return False
+        say("  [..] downloading the model (several minutes; Ctrl+C stops it, and running this again carries on)")
+        if not pull_model(model):
+            return False
+    say(f"  [ok] Ollama, with {model}")
+    return True
+
+
+def check_hermes(data_dir):
+    """Hermes' data folder on this computer. Stops with what to add to the compose file when something is missing."""
+    hermes = inspect(HERMES)
+    if not hermes:
+        fail("There's no 'hermes' container. Run this again and let it make one.")
+    if not hermes.get("State", {}).get("Running"):
+        say("  [..] starting the hermes container")
+        run("docker", "start", HERMES)
+    mounts = {m.get("Destination"): host_path(m.get("Source", "")) for m in hermes.get("Mounts", [])}
+    missing = []
+    if "/opt/data" not in mounts:
+        missing.append("    volumes:  - <a folder on this computer>:/opt/data")
+    if "/opt/highlight-mcp" not in mounts:
+        missing.append(f"    volumes:  - {REPO_TOOLS.replace(chr(92), '/')}:/opt/highlight-mcp:ro")
+    ports = hermes.get("NetworkSettings", {}).get("Ports") or {}
+    if not ports.get("8644/tcp"):
+        missing.append(f'    ports:    - "{WEBHOOK_PORT}:8644"')
+    if missing:
+        fail(f"The hermes service in {compose_hint(hermes)} needs:\n" + "\n".join(missing) +
+             "\n       Add them, run `docker compose up -d` in that folder, then run this again.")
+    say(f"  [ok] Hermes, with its data in {mounts['/opt/data']} and the calendar's tools mounted")
+    return data_dir or mounts["/opt/data"]
+
+
+def refresh_tools(base):
+    """Hermes' tools folder, when it's one this script fills, gets the calendar's current tools."""
+    hermes = inspect(HERMES) or {}
+    for mount in hermes.get("Mounts", []):
+        if mount.get("Destination") == "/opt/highlight-mcp":
+            source = host_path(mount.get("Source", ""))
+            if os.path.normcase(os.path.abspath(source)) == os.path.normcase(os.path.join(STACK_DIR, "calendar-tools")):
+                fetch_tools(base, source)
+
+
 def setup_email(data_dir):
-    """Hermes' Gmail login and allowed senders in .hermes/.env, and its webhooks on. Returns the allowed senders."""
+    """Hermes' Gmail login and allowed senders in its .env, and its webhooks on. Returns the allowed senders."""
     env_path = os.path.join(data_dir, ".env")
     lines = []
     if os.path.isfile(env_path):
         with open(env_path, encoding="utf-8-sig") as f:
             lines = f.read().splitlines()
-    values = {"WEBHOOK_ENABLED": "true", "WEBHOOK_PORT": str(WEBHOOK_PORT)}
+    values = {"WEBHOOK_ENABLED": "true", "WEBHOOK_PORT": "8644"}
 
     address, password = env_value(lines, "EMAIL_ADDRESS"), env_value(lines, "EMAIL_PASSWORD")
     allowed = env_value(lines, "EMAIL_ALLOWED_USERS")
@@ -326,35 +632,33 @@ def setup_email(data_dir):
         bad = [s for s in found if not EMAIL.match(s)]
         return f"Not an email address: {', '.join(bad)}" if bad else None
 
-    say("       Who may email Hermes flyers? Mail from anyone else is ignored.")
+    say("       Who may email Hermes flyers and questions? Mail from anyone else is ignored.")
     allowed = ask_text("Their addresses, separated by commas", allowed, senders_ok)
     values["EMAIL_ALLOWED_USERS"] = ",".join(s.strip() for s in allowed.split(",") if s.strip())
     values.setdefault("EMAIL_AUTHSERV_ID", env_value(lines, "EMAIL_AUTHSERV_ID") or "mx.google.com")
 
-    backup(env_path)
-    with open(env_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(set_env(lines, values)).rstrip("\n") + "\n")
+    write(env_path, "\n".join(set_env(lines, values)).rstrip("\n") + "\n")
     say(f"  [ok] Hermes' email and webhook settings are in {env_path}")
     return values["EMAIL_ALLOWED_USERS"].split(",")
 
 
-def tools_url(calendar_ip, pc_ip):
-    """How Hermes, inside Docker, reaches the calendar: by its IP, or host.docker.internal when it runs on this PC."""
-    on_this_pc = calendar_ip == pc_ip or calendar_ip.startswith("127.")
-    return f"http://{'host.docker.internal' if on_this_pc else calendar_ip}:{CALENDAR_PORT}"
-
-
-def setup_config(data_dir, calendar_ip, pc_ip):
-    """config.yaml: the calendar's tools, email and webhooks limited to them, the webhook listener on."""
+def setup_config(data_dir, calendar_ip, pc_ip, calendar_port, model):
+    """config.yaml: the model, the calendar's tools, email and webhooks limited to them, the webhook listener on."""
     backup(os.path.join(data_dir, "config.yaml"))
-    url = tools_url(calendar_ip, pc_ip)
+    url = tools_url(calendar_ip, pc_ip, calendar_port)
     sets = [
         (f"mcp_servers.{TOOLS}.command", "/opt/hermes/.venv/bin/python"),
         (f"mcp_servers.{TOOLS}.args", '["/opt/highlight-mcp/highlight_calendar_mcp.py"]'),
         (f"mcp_servers.{TOOLS}.env.HIGHLIGHT_URL", url),
+        (f"mcp_servers.{TOOLS}.timeout", str(TOOL_TIMEOUT)),
         ("platforms.webhook.enabled", "true"),
-        ("platforms.webhook.extra.port", str(WEBHOOK_PORT)),
+        ("platforms.webhook.extra.port", "8644"),
     ]
+    _, base_url = hermes_cli("config", "get", "model.base_url")
+    if "11434" not in base_url:  # not Ollama yet: a new Hermes, or one set up for something else
+        sets += [("model.provider", "custom"), ("model.base_url", f"http://host.docker.internal:{OLLAMA_PORT}/v1"),
+                 ("model.api_mode", "chat_completions")]
+    sets.append(("model.default", model))
     for key, item in (("platform_toolsets.email", TOOLS), ("platform_toolsets.webhook", TOOLS),
                       ("agent.disabled_toolsets", "mobile_device")):
         _, current = hermes_cli("config", "get", key)
@@ -362,13 +666,9 @@ def setup_config(data_dir, calendar_ip, pc_ip):
     for key, value in sets:
         code, out = hermes_cli("config", "set", key, value)
         if code != 0:
-            fail(f"Couldn't set {key} in Hermes' config.yaml: {out.splitlines()[-1] if out else ''}")
-    say(f"  [ok] Hermes' config.yaml: the calendar's tools (at {url}), and email and "
+            fail(f"Couldn't set {key} in Hermes' config.yaml: {last_line(out)}")
+    say(f"  [ok] Hermes' config.yaml: the model {model}, the calendar's tools (at {url}), and email and "
         "webhooks limited to them")
-    _, base_url = hermes_cli("config", "get", "model.base_url")
-    if "11434" not in base_url:
-        say("  [!!] Hermes' model doesn't look like Ollama's. Set it with  docker exec -it hermes hermes model  "
-            f"(provider: custom, base URL http://host.docker.internal:{OLLAMA_PORT}/v1, model {MODEL})")
 
 
 def setup_routes(data_dir):
@@ -393,7 +693,7 @@ def setup_routes(data_dir):
             secret = secrets.token_hex(32)
             code, out = hermes_cli("webhook", "subscribe", name, *args, "--secret", secret)
             if code != 0:
-                fail(f"Couldn't make the {name} route: {out.splitlines()[-1] if out else ''}")
+                fail(f"Couldn't make the {name} route: {last_line(out)}")
             say(f"  [ok] Made the {name} route")
         found[name] = secret
     return found[EMAIL_ROUTE], found[PLAN_ROUTE]
@@ -417,69 +717,136 @@ def restart_hermes():
     say(f"  [!!] Hermes' webhooks didn't come up. See  docker logs {HERMES}")
 
 
-def firewall_help():
-    if os.name != "nt":
-        return say(f"       Let the calendar reach this computer on ports {OLLAMA_PORT} and {WEBHOOK_PORT}.")
-    rule = (f"New-NetFirewallRule -DisplayName 'Highlight Calendar AI' -Direction Inbound -Protocol TCP "
-            f"-LocalPort {OLLAMA_PORT},{WEBHOOK_PORT} -Action Allow -Profile Private")
-    if ask("The calendar can't reach this PC: probably Windows Firewall. Add a rule for your home network "
-           "(Windows asks to allow it)?"):
-        run("powershell", "-NoProfile", "-Command",
-            f"Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile','-Command',\"{rule}\"",
-            timeout=300)
-        return True
-    say(f"       In PowerShell as administrator:  {rule}")
-    say("       Your home network must also be set to Private (Settings > Network & internet).")
+FIREWALL_RULE = "Highlight Calendar AI"
+
+
+def open_firewall(ports, calendar_ip):
+    """Lets the calendar in on these ports, after it couldn't reach them. Windows: a rule for devices on the home
+    network only (LocalSubnet), whatever Windows calls the network, made as administrator (Windows asks). Docker
+    Desktop usually has a rule of its own, so this is only needed when it hasn't. Linux: ufw, when it's on.
+    True when something was changed, so it's worth checking again."""
+    port_list = ",".join(str(p) for p in ports)
+    if WINDOWS:
+        rule = (f"Remove-NetFirewallRule -DisplayName '{FIREWALL_RULE}' -ErrorAction SilentlyContinue; "
+                f"New-NetFirewallRule -DisplayName '{FIREWALL_RULE}' -Direction Inbound -Protocol TCP "
+                f"-LocalPort {port_list} -RemoteAddress LocalSubnet -Action Allow")
+        if ask(f"Probably Windows Firewall. Let devices on your home network in on ports {port_list}? Windows asks "
+               "to allow it."):
+            run("powershell", "-NoProfile", "-Command",
+                f"Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile','-Command',\"{rule}\"",
+                timeout=300)
+            return True
+        say(f"       In PowerShell as administrator:  {rule}")
+        return False
+    code, out = run("ufw", "status", timeout=20)
+    if code == 0 and out and "inactive" not in out.lower():
+        say(f"       The firewall (ufw) is on. Let the calendar in with:\n"
+            f"         sudo ufw allow from {calendar_ip} proto tcp to any port {port_list}")
     return False
 
 
-def tell_calendar(base, pc_ip, has_ollama, email_secret, plan_secret, allowed):
-    changes = {"hermes_url": f"http://{pc_ip}:{WEBHOOK_PORT}", "hermes_email_secret": email_secret,
-               "hermes_meal_plan_secret": plan_secret}
+def tell_calendar(base, pc_ip, has_ollama, model, gpu, hermes_secrets):
+    """Saves the addresses (and secrets) in the calendar's Settings. False when there was nothing to tell it."""
+    changes = {}
     if has_ollama:
-        changes.update(ollama_url=f"http://{pc_ip}:{OLLAMA_PORT}", ollama_model=MODEL)
-    status, answer = calendar_call(base, "PATCH", "/api/settings/ai", changes)
+        changes.update(ollama_url=f"http://{pc_ip}:{OLLAMA_PORT}", ollama_model=model,
+                       ai_speed="fast" if gpu else "slow")
+    if hermes_secrets:
+        changes.update(hermes_url=f"http://{pc_ip}:{WEBHOOK_PORT}", hermes_email_secret=hermes_secrets[0],
+                       hermes_meal_plan_secret=hermes_secrets[1])
+    if not changes:
+        return False
+    status, answer = http(base, "PATCH", "/api/settings/ai", changes)
     if status != 200:
         fail(f"The calendar didn't take the settings: {(answer or {}).get('error', status)}")
-    say(f"  [ok] The calendar's Settings > AI & email now point at this PC ({pc_ip})")
+    say(f"  [ok] The calendar's Settings > AI & email now point at this computer ({pc_ip})")
+    return True
 
-    for attempt in range(2):
-        checks = [("Hermes", "test-hermes")] + ([("Ollama", "test-ollama")] if has_ollama else [])
-        failed = False
+
+def calendar_reaches(base, has_ollama, has_hermes, tries=1):
+    """Whether the calendar reaches Ollama and Hermes here, from the calendar's own checks, said as it goes."""
+    checks = ([("Ollama", "test-ollama")] if has_ollama else []) + ([("Hermes", "test-hermes")] if has_hermes else [])
+    for attempt in range(tries):  # a firewall rule just made can take a moment
+        results = []
         for label, path in checks:
-            _, result = calendar_call(base, "POST", f"/api/settings/ai/{path}", {}, timeout=30)
-            ok = bool(result and result.get("ok"))
-            failed = failed or not ok
-            say(f"  [{'ok' if ok else '!!'}] From the calendar: {(result or {}).get('message', label + ' check failed')}")
-        if not failed or attempt or not firewall_help():
+            _, result = http(base, "POST", f"/api/settings/ai/{path}", {}, timeout=30)
+            results.append((bool(result and result.get("ok")), (result or {}).get("message", f"{label} check failed")))
+        if all(ok for ok, _ in results) or attempt == tries - 1:
             break
+        time.sleep(5)
+    for ok, message in results:
+        say(f"  [{'ok' if ok else '!!'}] From the calendar: {message}")
+    return all(ok for ok, _ in results)
 
+
+def test_email(base, allowed):
     to = ask_text("Send a test email to", allowed[0] if allowed else "",
                   lambda a: None if EMAIL.match(a) else "That isn't an email address.")
-    _, result = calendar_call(base, "POST", "/api/settings/ai/test-email", {"to": to}, timeout=60)
+    _, result = http(base, "POST", "/api/settings/ai/test-email", {"to": to}, timeout=60)
     say(f"  [{'ok' if result and result.get('ok') else '!!'}] {(result or {}).get('message', 'No answer')}")
 
 
-def main():
-    say("\nHighlight Calendar: set up Hermes and Ollama on this PC\n")
-    check_docker()
-    data_dir = check_hermes()
-    has_ollama = check_ollama()
-    calendar_ip, base = find_calendar()
+def main(argv=None):
+    options = argparse.ArgumentParser(description="Set up Highlight Calendar's AI on this computer.")
+    options.add_argument("--calendar", default="", help="the calendar's address, e.g. http://192.168.1.50:5000")
+    args = options.parse_args(argv)
+
+    say("\nHighlight Calendar: set up the AI on this computer")
+    heading("Docker and the calendar")
+    compose = check_docker()
+    calendar_ip, base = find_calendar(args.calendar)
+    calendar_port = int(base.rsplit(":", 1)[1])
     pc_ip = local_ip_towards(calendar_ip)
-    allowed = setup_email(data_dir)
-    setup_config(data_dir, calendar_ip, pc_ip)
-    email_secret, plan_secret = setup_routes(data_dir)
-    restart_hermes()
-    tell_calendar(base, pc_ip, has_ollama, email_secret, plan_secret, allowed)
+    say(f"  [ok] This computer is {pc_ip} on that network")
+
+    heading("Ollama, the AI model")
+    gpu = choose_speed()
+    hermes = inspect(HERMES)
+    want_hermes = bool(hermes) or ask(
+        "Also set up Hermes, for emailing flyers and questions, reward emails and Plan with AI? It needs a Gmail "
+        "account of its own, made by you (the next part says how).")
+    gpu, new_data_dir = make_stack(compose, want_hermes, gpu, model_for(gpu), base)
+    model = model_for(gpu)
+    has_ollama = check_ollama(model)
+
+    hermes_secrets, allowed = None, []
+    if want_hermes:
+        heading("Hermes, the AI assistant")
+        data_dir = check_hermes(new_data_dir)
+        if not new_data_dir:
+            refresh_tools(base)  # one made just now has them already
+        allowed = setup_email(data_dir)
+        setup_config(data_dir, calendar_ip, pc_ip, calendar_port, model)
+        hermes_secrets = setup_routes(data_dir)
+        restart_hermes()
+
+    heading("Telling the calendar")
+    reached = False
+    if tell_calendar(base, pc_ip, has_ollama, model, gpu, hermes_secrets):
+        reached = calendar_reaches(base, has_ollama, bool(hermes_secrets))
+        if not reached:
+            say("       The calendar can't reach this computer.")
+            ports = ([OLLAMA_PORT] if has_ollama else []) + ([WEBHOOK_PORT] if hermes_secrets else [])
+            if open_firewall(ports, calendar_ip):
+                reached = calendar_reaches(base, has_ollama, bool(hermes_secrets), tries=4)
+        if not reached:
+            say("       Once the calendar can reach this computer, run this again: what's set up is kept.")
+    if hermes_secrets and reached:
+        test_email(base, allowed)
+
+    starts = ("Docker Desktop starts when you sign in to Windows (its Settings > General): keep this PC on and "
+              "signed in" if WINDOWS else "Docker starts by itself when this computer starts: keep it on")
     say(f"""
 Done. Next:
-  - Email a flyer photo to Hermes from {allowed[0] if allowed else 'an allowed address'}: the events show up under
-    To review in the calendar's phone app. Put names in the subject (Emma, Jack) to say who they're for.
+  - Try Scan event in the calendar's phone app.{' The first photo takes a few minutes here.' if not gpu else ''}""")
+    if want_hermes:
+        say(f"""  - Email a flyer photo to Hermes from {allowed[0] if allowed else 'an allowed address'}: the events show up under
+    To review. Put names in the subject (Emma, Jack) to say who they're for.
   - Email Hermes a question: "what's on Saturday?", "send me the grocery list".
-  - Try Meals > + > Plan with AI.
-  - Give this PC ({pc_ip}) and the Pi ({calendar_ip}) fixed addresses in your router (a "DHCP reservation"): if
-    either changes, run this again.
+  - Try Meals > + > Plan with AI.""")
+    say(f"""  - {starts}.
+  - Give this computer ({pc_ip}) and the calendar ({calendar_ip}) fixed addresses in your router (a "DHCP
+    reservation"). If either changes, or after a calendar update, run this again: what's set up is kept.
 """)
 
 

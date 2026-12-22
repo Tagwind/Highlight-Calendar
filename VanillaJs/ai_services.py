@@ -7,6 +7,9 @@ looked for in this order:
      (email), HERMES_MEAL_PLAN_URL / HERMES_MEAL_PLAN_SECRET (Plan with AI),
   3. the default (Ollama only; Hermes has none, so it is off until set).
 
+How fast the AI computer is (ai_speed): "fast" with a graphics card, "slow" without one (a second Pi, a NAS). A slow
+one gets longer to answer before the app gives up (ollama_timeout, meal_plan_wait_minutes). The setup script sets it.
+
 Hermes is set as one address (e.g. http://192.168.1.20:8644). The app's two routes on it have fixed names, made with
 `hermes webhook subscribe` (docs/SETUP_NOTES.md, section 5): highlight-email and highlight-meal-plan. Each route has
 its own secret. The secrets are stored encrypted (token_crypto, like the calendar sign-ins) and never sent back to
@@ -33,9 +36,17 @@ OLLAMA_MODEL = "ollama_model"
 HERMES_URL = "hermes_url"
 EMAIL_SECRET = "hermes_email_secret"
 MEAL_PLAN_SECRET = "hermes_meal_plan_secret"
+AI_SPEED = "ai_speed"
 SECRETS = (EMAIL_SECRET, MEAL_PLAN_SECRET)
-KEYS = (OLLAMA_URL, OLLAMA_MODEL, HERMES_URL, *SECRETS)
+KEYS = (OLLAMA_URL, OLLAMA_MODEL, HERMES_URL, AI_SPEED, *SECRETS)
 MAX_LENGTH = 300
+
+SPEEDS = ("fast", "slow")
+# How long one Ollama request may take. Fast: a model on a graphics card answers in seconds, after a ~30s first load.
+# Slow: a model on a CPU takes minutes for a photo. (The server's threads have no time limit: gunicorn.conf.py.)
+OLLAMA_TIMEOUT_SECONDS = {"fast": 100, "slow": 600}
+# How long Plan with AI waits for Hermes before calling it failed
+MEAL_PLAN_WAIT_MINUTES = {"fast": 15, "slow": 60}
 
 
 def _saved():
@@ -81,6 +92,21 @@ def ollama_model(saved=None):
     return saved.get(OLLAMA_MODEL) or _env("OLLAMA_VISION_MODEL") or DEFAULT_OLLAMA_MODEL
 
 
+def ai_speed(saved=None):
+    """'fast' (the AI computer has a graphics card) or 'slow' (it hasn't): how long the app waits for the AI."""
+    saved = _saved() if saved is None else saved
+    speed = saved.get(AI_SPEED)
+    return speed if speed in SPEEDS else "fast"
+
+
+def ollama_timeout():
+    return OLLAMA_TIMEOUT_SECONDS[ai_speed()]
+
+
+def meal_plan_wait_minutes():
+    return MEAL_PLAN_WAIT_MINUTES[ai_speed()]
+
+
 def hermes_url(saved=None):
     """Hermes' address (scheme, host and port), or '' when it isn't set anywhere."""
     saved = _saved() if saved is None else saved
@@ -123,6 +149,7 @@ def summary():
         "ollama_url_source": _source(saved, OLLAMA_URL, "OLLAMA_URL"),
         "ollama_model": ollama_model(saved),
         "ollama_model_source": _source(saved, OLLAMA_MODEL, "OLLAMA_VISION_MODEL"),
+        "ai_speed": ai_speed(saved),
         "hermes_url": hermes_url(saved),
         "hermes_url_source": _source(saved, HERMES_URL, "HERMES_WEBHOOK_URL", "HERMES_MEAL_PLAN_URL"),
         "email_secret_set": bool(email_secret),
@@ -151,9 +178,15 @@ def clean_url(raw, what):
 
 
 def save(changes):
-    """Saves the given settings: ollama_url, ollama_model, hermes_url, hermes_email_secret, hermes_meal_plan_secret.
-    An empty value clears one, so .env (or the default) is used again. Raises ValueError for a bad value."""
+    """Saves the given settings: ollama_url, ollama_model, ai_speed, hermes_url, hermes_email_secret,
+    hermes_meal_plan_secret. An empty value clears one, so .env (or the default) is used again. Raises ValueError for a
+    bad value."""
     values = {}
+    if AI_SPEED in changes:
+        speed = (changes[AI_SPEED] or "").strip()
+        if speed and speed not in SPEEDS:
+            raise ValueError("ai_speed must be fast or slow")
+        values[AI_SPEED] = "" if speed == "fast" else speed  # fast is the default: nothing saved
     for key in (OLLAMA_URL, HERMES_URL):
         if key in changes:
             values[key] = clean_url(changes[key], "The Ollama address" if key == OLLAMA_URL else "Hermes' address")

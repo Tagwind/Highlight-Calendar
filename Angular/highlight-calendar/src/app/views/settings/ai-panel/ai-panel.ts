@@ -1,5 +1,6 @@
 import { Component, inject, output, signal, WritableSignal } from '@angular/core';
-import { TextInput } from '../../../base-components';
+import { Button, TextInput, Toggle } from '../../../base-components';
+import { AiSetupWizard } from '../../../complex/wizards/ai-setup-wizard/ai-setup-wizard';
 import { AiSettings, AiSettingsChanges, ConnectionTest, SettingSource } from '../../../models';
 import { AiSettingsService, LiveUpdatesService, SetupService } from '../../../services';
 
@@ -24,7 +25,7 @@ const SOURCE_KEYS: Record<AddressKey, keyof AiSettings> = {
  */
 @Component({
   selector: 'hl-ai-panel',
-  imports: [TextInput],
+  imports: [AiSetupWizard, Button, TextInput, Toggle],
   templateUrl: './ai-panel.html',
   styleUrl: './ai-panel.scss',
 })
@@ -40,6 +41,9 @@ export class AiPanel {
 
   protected readonly settings = signal<AiSettings | null>(null);
   protected readonly loadError = signal<string | null>(null);
+  /** The "Set up the AI" wizard, which has a script on the AI computer fill these in. */
+  protected readonly wizardOpen = signal(false);
+  protected readonly speedError = signal<string | null>(null);
 
   /** The boxes hold only what is saved in Settings; a value from .env or the default shows as the placeholder. */
   protected readonly boxes: Record<AddressKey, WritableSignal<string>> = {
@@ -143,6 +147,21 @@ export class AiPanel {
     const pending = keys.filter((key) => this.timers.has(key));
     const results = await Promise.all(pending.map((key) => this.saveAddress(key)));
     return results.every(Boolean);
+  }
+
+  /** The AI computer has no graphics card: the app waits longer for it (the setup script sets this). */
+  protected async setSlow(slow: boolean) {
+    try {
+      await this.save({ ai_speed: slow ? 'slow' : 'fast' });
+      this.speedError.set(null);
+    } catch (err) {
+      this.speedError.set(err instanceof Error ? err.message : 'Could not save');
+    }
+  }
+
+  protected onWizardClosed() {
+    this.wizardOpen.set(false);
+    void this.load(); // what the script saved
   }
 
   protected async saveSecret(key: SecretKey) {

@@ -14,7 +14,8 @@ or removes them (the meals.suggested column, db.py _v21_meal_plans).
      /api/meals/suggestions/keep and /clear for a range of days.
 
 Only empty cells get suggestions: a cell with any meal, a suggested one included, is left alone. A request still
-'sent' after STALE_AFTER is taken as unanswered. A newer request replaces one still waiting: a late answer to the
+'sent' after ai_services.meal_plan_wait_minutes() (longer on an AI computer without a graphics card) is taken as
+unanswered. A newer request replaces one still waiting: a late answer to the
 old one is refused.
 
 Where: Hermes' address and the highlight-meal-plan route's secret, set in Settings > AI & email (or
@@ -45,8 +46,6 @@ log = logging.getLogger(__name__)
 
 MAX_DAYS = 14
 MAX_NOTES = 1000
-# Hermes may have to load the model first, and a long answer from a small model takes a while
-STALE_AFTER = timedelta(minutes=15)
 # How far back "what was eaten lately" goes, before the first day planned
 RECENT_DAYS = 7
 
@@ -113,10 +112,13 @@ def _finish(db, plan_id, status, message, suggested=0):
 
 def _expire_stale(db):
     """Requests Hermes never answered are failed, so the screen stops waiting and a late answer is refused."""
-    cutoff = (datetime.now(timezone.utc) - STALE_AFTER).strftime("%Y-%m-%d %H:%M:%S")
+    # Hermes may have to load the model first, and a long answer from a small model takes a while
+    wait = timedelta(minutes=ai_services.meal_plan_wait_minutes())
+    cutoff = (datetime.now(timezone.utc) - wait).strftime("%Y-%m-%d %H:%M:%S")
     db.execute(
         "UPDATE meal_plan_requests SET status='failed', finished_at=datetime('now'), "
-        "message='Hermes didn''t answer in time. Is the PC with Hermes on?' WHERE status='sent' AND created_at < ?",
+        "message='Hermes didn''t answer in time. Is the computer with Hermes on?' WHERE status='sent' "
+        "AND created_at < ?",
         (cutoff,),
     )
 

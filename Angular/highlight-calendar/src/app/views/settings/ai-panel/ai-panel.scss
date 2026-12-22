@@ -12,6 +12,35 @@ p {
   margin-bottom: 16px;
 }
 
+// The wizard, before the boxes it fills in
+.setup-ai {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+
+  p {
+    flex: 1;
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+    line-height: 1.45;
+  }
+
+  hl-button {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .setup-ai {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 // What a connection test found, under its button
 .test-result {
   margin-top: 6px;

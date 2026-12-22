@@ -3,6 +3,7 @@ import { Button, Chip, Drawer, DrawerSide } from '../../base-components';
 import { Icon } from '../../icon';
 import { CalendarEvent, EventDraft, PendingEvent } from '../../models';
 import {
+  AiSettingsService,
   ApiClient,
   ApiError,
   AppSettingsService,
@@ -50,7 +51,10 @@ export class PhotoEvents {
   private readonly profiles = inject(ProfileService).profiles.value;
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('file');
 
+  private readonly ai = inject(AiSettingsService);
   protected readonly stage = signal<Stage>('closed');
+  /** The AI computer has no graphics card, so reading takes minutes (Settings > AI & email). */
+  protected readonly slowAi = signal(false);
   protected readonly sheetOpen = computed(() => this.stage() !== 'closed');
   protected readonly items = this.pending.items;
   /** The batch the last scan found, marked as new in the list. */
@@ -94,6 +98,10 @@ export class PhotoEvents {
     this.request?.abort();
     const request = (this.request = new AbortController());
     this.stage.set('reading');
+    this.ai.get().then(
+      (s) => this.slowAi.set(s.ai_speed === 'slow'),
+      () => undefined, // only for the hint
+    );
     try {
       const found = await this.pending.scanPhoto(photo, todayIn(this.settings.effectiveTimeZone()), request.signal);
       if (request.signal.aborted) return;

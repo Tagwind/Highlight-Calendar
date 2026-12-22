@@ -96,14 +96,18 @@ git pull
 
 ## Local AI (optional)
 
-With a PC that has a graphics card, the calendar can:
+With another computer at home running the AI, the calendar can:
 - read events from a photo of a flyer
 - take flyers by email
 - answer questions by email ("what's on Saturday?", "send me the grocery list")
 - send reward emails
 - plan meals
 
-It all runs at home, with no cloud AI. **[docs/LOCAL_AI.md](docs/LOCAL_AI.md)** walks through it step by step, and says what goes in each box of Settings → AI & email. Once Docker, Ollama and Hermes are installed, a setup script on the PC (`integrations/hermes-setup/setup_hermes.py`) does the rest and fills in the calendar's settings itself.
+It all runs at home, with no cloud AI. That computer can be:
+- **a PC with an NVIDIA graphics card** (fast: a photo takes seconds), or
+- **a second Raspberry Pi, a NAS or a mini PC** with no graphics card (always on and low power, but slow: a photo takes a few minutes).
+
+In the calendar, **Settings → AI & email → Set up the AI** walks you through it. You install Docker on that computer and make a Gmail account for the assistant. Then you paste one command there, and a setup script does the rest: it installs the AI, downloads the model and fills in the calendar's settings by itself. **[docs/LOCAL_AI.md](docs/LOCAL_AI.md)** is the same by hand.
 
 ## More
 

@@ -29,8 +29,7 @@ DEFAULT_MODEL = ai_services.DEFAULT_OLLAMA_MODEL
 # onto the CPU and runs several times slower). Asking for it per request leaves Ollama's own default alone for
 # other users of the same server (Hermes needs a long one).
 NUM_CTX = 8192
-# Loading the model onto the GPU first can take ~30s. Kept under gunicorn's 120s worker timeout (gunicorn.conf.py).
-TIMEOUT_SECONDS = 100
+# How long one request may take is ai_services.ollama_timeout(): longer on an AI computer without a graphics card.
 # Most events taken from one photo: a month on a wall calendar fits, a runaway answer doesn't
 MAX_EVENTS = 60
 
@@ -172,7 +171,7 @@ def ask_ollama(prompt, schema, image_bytes=None, *, what="the photo"):
         "messages": [message],
     }
     try:
-        response = requests.post(url, json=payload, timeout=TIMEOUT_SECONDS)
+        response = requests.post(url, json=payload, timeout=ai_services.ollama_timeout())
     except requests.ConnectionError:
         logger.warning("Ollama unreachable at %s", url)
         raise AiError(f"Couldn't reach Ollama at {ollama_url()}. Check that the computer running it is on "

@@ -11,7 +11,13 @@
     <div class="reading" role="status">
       <span class="spinner" aria-hidden="true"></span>
       <p>Looking for events…</p>
-      <p class="hint">This can take up to half a minute the first time.</p>
+      <p class="hint">
+        {{
+          slowAi()
+            ? 'The AI computer has no graphics card: this takes a few minutes.'
+            : 'This can take up to half a minute the first time.'
+        }}
+      </p>
       <p class="hint">You can close this: what it finds will wait under To review.</p>
     </div>
   } @else {

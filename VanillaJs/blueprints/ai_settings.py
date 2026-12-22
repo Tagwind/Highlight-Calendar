@@ -1,18 +1,23 @@
 """Settings > AI & email: where Ollama and Hermes are (ai_services.py), and checking that they answer.
 
     GET   /api/settings/ai              what is in use, where each value came from, and whether each secret is set
-    PATCH /api/settings/ai              {ollama_url?, ollama_model?, hermes_url?, hermes_email_secret?,
-                                         hermes_meal_plan_secret?}; "" clears one (back to .env, or the default)
+    PATCH /api/settings/ai              {ollama_url?, ollama_model?, ai_speed? (fast|slow), hermes_url?,
+                                         hermes_email_secret?, hermes_meal_plan_secret?}; "" clears one (back to
+                                         .env, or the default)
     POST  /api/settings/ai/test-ollama  {url?, model?}: is Ollama there, and does it have the model?
     POST  /api/settings/ai/test-hermes  {url?}: is Hermes' webhook listener there?
     POST  /api/settings/ai/test-email   {to}: has Hermes email a test to that address, with the saved secret
+    GET   /api/settings/ai/setup-script    the script that sets up the AI computer (integrations/hermes-setup)
+    GET   /api/settings/ai/calendar-tools  Hermes' tools for the calendar (integrations/hermes-mcp), which the script
+                                           fetches, so the AI computer needs no copy of the repository
 The tests check the address given (not saved yet, as the setup wizard does before saving), or the one in use.
 They answer 200 with {ok, message}: a failed check is an answer, not an error.
 """
 import logging
+import os
 
 import requests
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, send_file
 
 import ai_services
 import mailer
@@ -28,6 +33,27 @@ TEST_TIMEOUT_SECONDS = 5
 # Settings has "Send a test email" for that.)
 HERMES_PROBE_ROUTE = "highlight-connection-check"
 
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SETUP_SCRIPT = os.path.join(REPO, "integrations", "hermes-setup", "setup_hermes.py")
+CALENDAR_TOOLS = os.path.join(REPO, "integrations", "hermes-mcp", "highlight_calendar_mcp.py")
+
+
+def _python_file(path, name):
+    """A file from the repository, as a download. Both are public (they're on GitHub), so they need no sign-in."""
+    if not os.path.isfile(path):
+        return jsonify({"error": f"{name} isn't on this calendar: update it from Settings > System"}), 404
+    return send_file(path, mimetype="text/x-python", as_attachment=True, download_name=name, max_age=0)
+
+
+@ai_settings_bp.route("/api/settings/ai/setup-script")
+def setup_script():
+    return _python_file(SETUP_SCRIPT, "setup_ai.py")
+
+
+@ai_settings_bp.route("/api/settings/ai/calendar-tools")
+def calendar_tools():
+    return _python_file(CALENDAR_TOOLS, "highlight_calendar_mcp.py")
+
 
 @ai_settings_bp.route("/api/settings/ai")
 def get_ai_settings():
@@ -37,7 +63,8 @@ def get_ai_settings():
 @ai_settings_bp.route("/api/settings/ai", methods=["PATCH"])
 def update_ai_settings():
     data = json_object()
-    allowed = {ai_services.OLLAMA_URL, ai_services.OLLAMA_MODEL, ai_services.HERMES_URL, *ai_services.SECRETS}
+    allowed = {ai_services.OLLAMA_URL, ai_services.OLLAMA_MODEL, ai_services.HERMES_URL, ai_services.AI_SPEED,
+               *ai_services.SECRETS}
     changes = {k: v for k, v in data.items() if k in allowed}
     if any(v is not None and not isinstance(v, str) for v in changes.values()):
         return jsonify({"error": "Each setting must be text"}), 400
@@ -97,8 +124,8 @@ def test_hermes():
     try:
         answer = requests.post(f"{url}/webhooks/{HERMES_PROBE_ROUTE}", json={}, timeout=TEST_TIMEOUT_SECONDS)
     except requests.RequestException:
-        return jsonify({"ok": False, "message": f"Couldn't reach Hermes at {url}. Is the PC with Hermes on, and is "
-                                                "its webhook port published (docs/SETUP_NOTES.md, section 5)?"})
+        return jsonify({"ok": False, "message": f"Couldn't reach Hermes at {url}. Is the computer with Hermes on? "
+                                                "Running the AI setup script on it again fixes most problems."})
     if answer.status_code in (404, 401, 403, 405):
         return jsonify({"ok": True, "message": f"Hermes' webhook listener answers at {url}. Use \"Send a test "
                                                "email\" to check the email secret."})

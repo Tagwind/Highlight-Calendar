@@ -49,8 +49,9 @@ IMAGE_DIRS = [
 MAX_FILE_BYTES = 30 * 1024 * 1024
 # The app reads photos at this size: smaller is faster, and text still reads well
 MAX_SIDE = 1280
-# The app waits up to 100s for the AI (the model may have to load first)
-SCAN_TIMEOUT = 115
+# The calendar waits up to 100s for the AI, or 10 minutes when the AI computer has no graphics card
+# (ai_services.OLLAMA_TIMEOUT_SECONDS); its own answer says when it gave up, so this only covers a calendar that is off
+SCAN_TIMEOUT = 660
 API_TIMEOUT = 15
 # Most names a subject may list, and how long each may be (the calendar's own limits, pending_events.py)
 MAX_SUBJECT_NAMES = 20

@@ -2,6 +2,8 @@
 
 This guide sets up the calendar's optional AI features on a computer in your home. Nothing goes to a cloud AI service. It takes about an hour, most of it waiting for downloads.
 
+> **The easy way: the wizard.** In the calendar, open **Settings → AI & email → Set up the AI**. It asks which computer will run the AI, says how to install Docker on it and make Hermes' Gmail account, and gives you one command to paste on that computer. That command downloads a setup script from the calendar, which does everything below by itself: it makes Ollama and Hermes, downloads the model, sets up Hermes, and fills in the calendar's settings. The wizard then checks it all works. The rest of this guide is the same, by hand.
+
 ## What you get
 
 | Feature | What it does | Needs |
@@ -27,15 +29,17 @@ Start with Part 1: Scan event works on its own. Do Part 2 only if you want the e
                                                 Hermes  ◀──▶  Gmail (its own account)
 ```
 
-- The **Pi** is small and can't run an AI model. Your **PC** does that, and the two talk over your home network.
-- **Ollama** runs the AI model, `qwen3.5:9b`. It reads photos and writes text.
+- The **Pi** is busy running the screen, so the AI runs on another computer, and the two talk over your home network.
+- **Ollama** runs the AI model, `qwen3.5:9b` (or `qwen3.5:4b` on a computer with no graphics card). It reads photos and writes text.
 - **Hermes** is an AI agent. It checks its own Gmail inbox, sends email, and plans meals. It uses Ollama's model, and adds events through the calendar's own tools.
 - The PC has to be **on** for these features. Everything else in the calendar works without it.
 
 ## What you need
 
-- A Windows PC with an **NVIDIA graphics card with 8 GB or more** (an RTX 3060 or 3070, for example). It can work without one, but very slowly.
-- **Docker Desktop** ([docker.com](https://www.docker.com/products/docker-desktop/)). Install it with the WSL 2 option, which is the default.
+- A computer that stays on, one of:
+  - **A Windows PC with an NVIDIA graphics card with 8 GB or more** (an RTX 3060 or 3070, for example). Fast: a photo takes seconds. This guide is written for it.
+  - **A computer with no graphics card**: a second Raspberry Pi 5 with 8 GB or more, a NAS that runs Docker, or a mini PC. It uses little power and is always on, but it's slow: it runs the smaller `qwen3.5:4b`, a photo takes a few minutes, and an emailed question or a meal plan can take 10 minutes or more. Use the wizard for this one: the script sets it up, and tells the calendar to wait longer (Settings → AI & email → **No graphics card**). Not the calendar's own Pi.
+- **Docker**. On Windows, **Docker Desktop** ([docker.com](https://www.docker.com/products/docker-desktop/)), with the WSL 2 option, which is the default. On a Pi: `curl -fsSL https://get.docker.com | sh`.
 - About **10 GB** of free disk space.
 - For Part 2: **a new Gmail account just for the calendar**, not your own. Hermes reads its whole inbox.
 
@@ -113,18 +117,14 @@ Press **Test Ollama**. It should say Ollama answers and has the model.
 
 ## Part 2: Hermes (email a flyer, ask by email, reward emails, Plan with AI)
 
-> **The quick way.** Do step 4 (Hermes' Gmail account and app password) and step 5 (add Hermes next to Ollama). Then, on the PC, from the calendar's folder, run:
+> **The quick way.** Do step 4 (Hermes' Gmail account and app password). Then run the setup script on the PC, as **Settings → AI & email → Set up the AI** shows (or, from a copy of the calendar's repository: `python integrations/hermes-setup/setup_hermes.py`).
 >
-> ```
-> python integrations/hermes-setup/setup_hermes.py
-> ```
->
-> It does steps 6 to 9 for you, asking for the Gmail address, the app password and who may email flyers:
-> - It finds the calendar on the network and sets up Hermes' email, config and both connections with their secrets.
+> It does steps 5 to 9 for you, asking for the Gmail address, the app password and who may email flyers:
+> - It finds the calendar on the network, makes Hermes if it isn't there (with the calendar's tools, taken from the calendar), and sets up Hermes' email, config and both connections with their secrets.
 > - It fills in **Settings → AI & email** on the calendar (Ollama's and Hermes' addresses, and both secrets), so there's nothing to copy.
-> - It checks from the calendar that both can be reached, offers to add the firewall rule if not, and sends a test email.
+> - It checks from the calendar that both can be reached, offers a firewall rule if not, and sends a test email.
 >
-> It keeps anything already set up, copies each file before changing it, and can be run again any time, for example after the Pi or the PC gets a new address. The steps below are what it does, for doing it by hand.
+> It keeps anything already set up, copies each file before changing it, and can be run again any time, for example after the Pi or the PC gets a new address, or after a calendar update. The steps below are what it does, for doing it by hand.
 
 ### 4. Make Hermes its Gmail account
 
