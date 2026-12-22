@@ -107,4 +107,20 @@ ss.setup_service(interactive=True, wanted=False)
 assert calls == []
 print("3 ok: the service is added only when agreed to, a hand-made one is kept unless replaced, and an update restarts it")
 
+# --- labwc: the touchscreen scrolls instead of acting as a mouse -------------------------------------------------
+rc = os.path.join(home, ".config", "labwc", "rc.xml")
+os.makedirs(os.path.dirname(rc), exist_ok=True)
+with open(rc, "w", encoding="utf-8") as f:
+    f.write('<?xml version="1.0"?>\n<openbox_config>\n'
+            '\t<touch deviceName="wch.cn TouchScreen (USB 1-1.2)" mapToOutput="HDMI-A-2" mouseEmulation="yes"/>\n'
+            '\t<mouse><doubleClickTime>400</doubleClickTime></mouse>\n</openbox_config>\n')
+assert ss.touch_scrolls() is True
+text = open(rc, encoding="utf-8").read()
+assert 'mouseEmulation="no"' in text and 'mapToOutput="HDMI-A-2"' in text and "<doubleClickTime>" in text, text
+assert 'mouseEmulation="yes"' in open(rc + ".bak", encoding="utf-8").read()
+assert ss.touch_scrolls() is False  # already done: nothing to change
+os.remove(rc)
+assert ss.touch_scrolls() is False  # no rc.xml of the user's: left alone
+print("4 ok: labwc's touch-as-mouse is turned off in the user's rc.xml, once")
+
 print("ALL PASSED")

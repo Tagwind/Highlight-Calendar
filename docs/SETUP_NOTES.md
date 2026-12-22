@@ -44,7 +44,9 @@ Needs a Raspberry Pi with **Raspberry Pi OS with desktop** (Bookworm or newer, 6
 
 **Getting to the desktop** (the kiosk reopens Chromium if it closes): from another computer, `ssh` in and run `pkill -f kiosk.sh; pkill chromium`. It comes back at the next restart. To turn it off for good: `./install.sh --remove-kiosk`.
 
-**Touch scrolling:** dragging should scroll lists and Settings. If it selects text instead, Chromium is getting the touchscreen as a mouse. `kiosk.sh` runs Chromium on Wayland itself (`--ozone-platform=wayland`) whenever the desktop is Wayland, and turns touch events on; a change to `kiosk.sh` takes effect after a restart of the Pi. If it still happens, check that labwc doesn't turn touch into a mouse: in `~/.config/labwc/rc.xml` (or `/etc/xdg/labwc/rc.xml`), a `<touch ... mouseEmulation="yes"/>` line must say `"no"`.
+**Touch scrolling:** dragging scrolls lists and Settings. Raspberry Pi OS's screen settings can tell labwc to hand a touchscreen to apps as a mouse (`mouseEmulation="yes"` on the `<touch>` line in `~/.config/labwc/rc.xml`); a drag then selects text instead of scrolling. `install.py` (and so every update) sets it to `"no"` when the kiosk is set up, keeping a copy as `rc.xml.bak`; it applies from the next restart. `kiosk.sh` also runs Chromium on Wayland itself (`--ozone-platform=wayland`) with touch events on. If changing the display settings turns it back on, the next update turns it off again, or run `python3 install.py`.
+
+**Updates and power cuts:** after an update the app saves the new files to the SD card at once (`os.sync`). Before 2026-12-21 a power cut within a minute or so of an update could leave updated files empty (0 bytes); an empty `kiosk.sh` means the calendar doesn't open at boot. To check: `git status` in the app folder lists them as changed; `git checkout -- <file>` brings them back.
 
 **Options:** `./install.sh --service --kiosk` answers yes without asking, `--no-service` / `--no-kiosk` no. Without a terminal (as `deploy.sh` runs it) nothing new is set up, but an existing service is restarted so an update runs.
 

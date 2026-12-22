@@ -330,6 +330,10 @@ def _install():
                 log.write(f"\ninstall.py failed; went back to {old}: {'ok' if undo.returncode == 0 else undo.stderr}\n")
                 raise UpdateError("Installing the new version failed, so the calendar stays on the version it was "
                                   "on. The details are in update.log.")
+        # The new files onto the SD card now. Linux writes them out up to a minute later; the power going off
+        # before then left updated files empty (0 bytes), and an empty kiosk.sh means no calendar on the screen
+        if hasattr(os, "sync"):
+            os.sync()
         _notify(None)
         _set_state("restarting")
         time.sleep(1)  # lets the screens hear it before the server goes

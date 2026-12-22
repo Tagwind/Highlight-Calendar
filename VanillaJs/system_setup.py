@@ -3,7 +3,8 @@
   - the service: a systemd unit (highlight.service) that starts the app when the Pi starts, and restarts it if it
     stops. It runs as the user who ran the install, from this folder.
   - the kiosk: the Pi's desktop opens the calendar full-screen in Chromium when it logs in (kiosk.sh), with screen
-    blanking off and the on-screen keyboard on for a touchscreen.
+    blanking off, the on-screen keyboard on, and (labwc) a touchscreen that scrolls by dragging instead of acting
+    as a mouse.
 
 Each asks first when install.py is run by a person (in a terminal). Run without one (deploy.sh), nothing new is set
 up: a service that is already there is updated and restarted, so the new code runs. Standard library only, like
@@ -11,6 +12,7 @@ install.py.
 """
 import getpass
 import os
+import re
 import shutil
 import subprocess
 
@@ -205,6 +207,30 @@ def remove_kiosk():
     return True
 
 
+_MOUSE_EMULATION = re.compile(r'(mouseEmulation\s*=\s*["\'])yes(["\'])', re.IGNORECASE)
+
+
+def touch_scrolls(path=None):
+    """labwc can hand a touchscreen to apps as a mouse (mouseEmulation="yes" on its <touch> line, which Raspberry Pi
+    OS's screen settings write). In the calendar a drag then selects text instead of scrolling. Turns that off in the
+    user's rc.xml (a copy is kept as rc.xml.bak). True when something changed: it applies from the next login."""
+    path = path or os.path.join(HOME, ".config", "labwc", "rc.xml")
+    lines = _read(path)
+    if not lines:
+        return False
+    fixed = [_MOUSE_EMULATION.sub(r"\1no\2", line) if "<touch" in line else line for line in lines]
+    if fixed == lines:
+        return False
+    shutil.copyfile(path, path + ".bak")
+    _write(path, fixed)
+    return True
+
+
+def _touch(kind):
+    if kind == "labwc" and touch_scrolls():
+        say("  [ok] The touchscreen scrolls by dragging (it no longer acts as a mouse); restart the Pi to apply")
+
+
 def setup_kiosk(interactive, wanted=None):
     """Adds the kiosk to the desktop's autostart. wanted: True/False from --kiosk/--no-kiosk, None to ask."""
     if os.name == "nt" or wanted is False:
@@ -219,6 +245,7 @@ def setup_kiosk(interactive, wanted=None):
     if already:
         add_kiosk(kind)  # brings the line up to date, e.g. after the folder moved
         say("  [ok] The kiosk is set up: the calendar opens full-screen when the desktop starts")
+        _touch(kind)
         return
     if wanted is None and not (interactive and ask("Show the calendar full-screen on this computer's screen "
                                                    "when it starts (kiosk)?")):
@@ -233,6 +260,7 @@ def setup_kiosk(interactive, wanted=None):
             return
     path = add_kiosk(kind)
     say(f"  [ok] The calendar opens full-screen when the desktop starts ({path})")
+    _touch(kind)
     if shutil.which("raspi-config"):
         # 1 turns blanking off: the wall display stays on (its own Sleep screen dims it instead)
         if sudo(["raspi-config", "nonint", "do_blanking", "1"], interactive):
