@@ -263,6 +263,8 @@ def main(args):
     if keys_new:
         say("  - Back up .env somewhere safe (not in git). TOKEN_ENCRYPTION_KEY can't be recovered if it's lost.")
     say("")
+    if "--no-restart" not in args:
+        system_setup.finish_on_screen(interactive)
 
 
 if __name__ == "__main__":

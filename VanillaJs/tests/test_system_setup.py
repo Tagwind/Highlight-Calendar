@@ -190,4 +190,44 @@ ss.setup_reboot(interactive=True)  # already allowed
 assert calls == [], calls
 print("8 ok: the restart permission is added with the service without asking, unless --no-auto-restart")
 
+# --- the end of an install shows the calendar: a restart when one is waiting, else the kiosk started now -------------
+events = []
+ss.kiosk_installed = lambda: True
+ss.RESTART_COUNTDOWN = 2
+real_sleep = ss.time.sleep
+ss.time.sleep = lambda seconds: events.append("tick")
+ss.reboot_now = lambda: events.append("reboot") or True
+ss.restart_kiosk = lambda: events.append("kiosk") or True
+ss._kiosk_pids = lambda: []
+boot[0] = "boot-3"
+ss.restart_needed("the touchscreen setting")
+ss.finish_on_screen(interactive=False)  # an update: the updater restarts things itself
+assert events == [], events
+ss.finish_on_screen(interactive=True)  # a new Pi: counts down, then restarts
+assert events == ["tick", "tick", "reboot"], events
+
+events.clear()
+
+
+def stopped(seconds):
+    raise KeyboardInterrupt
+
+
+ss.time.sleep = stopped
+ss.finish_on_screen(interactive=True)  # Ctrl+C: no restart
+assert events == [], events
+
+ss.clear_restart()
+ss.finish_on_screen(interactive=True)  # nothing waits for a restart: the calendar starts on screen now
+assert events == ["kiosk"], events
+events.clear()
+ss._kiosk_pids = lambda: [1234]
+ss.finish_on_screen(interactive=True)  # already on screen
+ss.kiosk_installed = lambda: False
+ss._kiosk_pids = lambda: []
+ss.finish_on_screen(interactive=True)  # no kiosk wanted
+assert events == [], events
+ss.time.sleep = real_sleep
+print("9 ok: an install at the Pi ends with the calendar on screen: a counted-down restart (Ctrl+C stops it) or the kiosk")
+
 print("ALL PASSED")

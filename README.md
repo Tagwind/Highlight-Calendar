@@ -38,11 +38,7 @@ Run it as your normal user, not with `sudo`. It asks for your password when it n
 
 It also lets the calendar restart the Pi by itself when an update needs that, so updates never need you at the Pi.
 
-Then restart the Pi:
-
-```
-sudo reboot
-```
+When it's done, it restarts the Pi by itself after a 15-second countdown (press Ctrl+C to restart later yourself with `sudo reboot`), and the calendar comes up full-screen.
 
 ## First start
 

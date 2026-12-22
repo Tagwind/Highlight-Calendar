@@ -177,6 +177,45 @@ def can_reboot():
     return result.returncode == 0 and '"yes"' in result.stdout
 
 
+RESTART_COUNTDOWN = 15  # seconds the installer waits before restarting the Pi, so Ctrl+C can stop it
+
+
+def reboot_now():
+    """Restarts this computer: through logind (allowed by the polkit rule, or for the user at the desktop), else
+    with sudo, which may ask for the password. True when the restart was started."""
+    if has_systemd() and subprocess.run(["systemctl", "reboot"], capture_output=True).returncode == 0:
+        return True
+    return shutil.which("sudo") is not None and subprocess.run(["sudo", "reboot"]).returncode == 0
+
+
+def finish_on_screen(interactive):
+    """The end of an install at the Pi: shows the calendar on the screen now, instead of leaving people at the
+    desktop. When something still applies only from the next boot (on a new Pi, the touchscreen setting), it counts
+    down and restarts the Pi; Ctrl+C stops it. Otherwise it starts the kiosk straight away, if it isn't running.
+    Not for updates (not interactive): blueprints/updates.py does its own restarting."""
+    if not interactive or not kiosk_installed():  # no desktop (Windows, Pi OS Lite): no kiosk either
+        return
+    waiting = pending_restart()
+    if not waiting:
+        if not _kiosk_pids():
+            if restart_kiosk():
+                say("  [ok] The calendar is opening full-screen on this computer's screen now")
+            else:
+                say("  [!!] Restart the Pi to show the calendar on its screen:  sudo reboot")
+        return
+    say(f"The calendar starts on this screen once the Pi restarts ({', '.join(waiting)} needs it).")
+    try:
+        for left in range(RESTART_COUNTDOWN, 0, -1):
+            print(f"\r  Restarting in {left:2d} seconds. Press Ctrl+C to restart later yourself.", end="", flush=True)
+            time.sleep(1)
+    except KeyboardInterrupt:
+        say("\n  [--] Not restarting now. When you're ready:  sudo reboot\n")
+        return
+    say("\n  [..] Restarting the Pi now")
+    if not reboot_now():
+        say("  [!!] Couldn't restart it. Restart it yourself:  sudo reboot\n")
+
+
 def reboot_rule_text():
     user = getpass.getuser()
     return f"""// {MARKER}: made by install.py in {HERE}. Lets the calendar's service (user {user}) restart this
