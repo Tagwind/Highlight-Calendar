@@ -3,11 +3,19 @@
 }
 
 <div class="setup-ai">
-  <p>
-    The AI runs on a computer in your home: a PC with a graphics card, or a second Raspberry Pi or a NAS (slower). The
-    wizard walks you through it, and a script on that computer fills in the boxes below.
-  </p>
-  <hl-button label="Set up the AI" (click)="wizardOpen.set(true)" />
+  @if (setUp()) {
+    <p>
+      The AI is set up. To move it to another computer or start again, run the wizard again: the script on the new
+      computer replaces the boxes below. The test buttons below check that it still answers.
+    </p>
+    <hl-button label="Set up again" (click)="wizardOpen.set(true)" />
+  } @else {
+    <p>
+      The AI runs on a computer in your home: a PC with a graphics card, or a second Raspberry Pi or a NAS (slower).
+      The wizard walks you through it, and a script on that computer fills in the boxes below.
+    </p>
+    <hl-button label="Set up the AI" (click)="wizardOpen.set(true)" />
+  }
 </div>
 @if (wizardOpen()) {
   <hl-ai-setup-wizard (closed)="onWizardClosed()" (finished)="onWizardClosed()" />

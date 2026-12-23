@@ -1,4 +1,4 @@
-import { Component, inject, output, signal, WritableSignal } from '@angular/core';
+import { Component, computed, inject, output, signal, WritableSignal } from '@angular/core';
 import { Button, TextInput, Toggle } from '../../../base-components';
 import { AiSetupWizard } from '../../../complex/wizards/ai-setup-wizard/ai-setup-wizard';
 import { AiSettings, AiSettingsChanges, ConnectionTest, SettingSource } from '../../../models';
@@ -44,6 +44,11 @@ export class AiPanel {
   /** The "Set up the AI" wizard, which has a script on the AI computer fill these in. */
   protected readonly wizardOpen = signal(false);
   protected readonly speedError = signal<string | null>(null);
+  /** Ollama or Hermes has an address (saved here or in .env), so the wizard offers to set it up again instead. */
+  protected readonly setUp = computed(() => {
+    const saved = this.settings();
+    return !!saved && (saved.ollama_url_source !== 'default' || !!saved.hermes_url);
+  });
 
   /** The boxes hold only what is saved in Settings; a value from .env or the default shows as the placeholder. */
   protected readonly boxes: Record<AddressKey, WritableSignal<string>> = {

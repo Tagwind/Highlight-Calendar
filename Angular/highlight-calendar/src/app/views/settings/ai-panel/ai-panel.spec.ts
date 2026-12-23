@@ -101,10 +101,28 @@ describe('AiPanel', () => {
       this.open = false;
     };
     (
-      [...el().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Set up the AI') as HTMLElement
+      [...el().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Set up again') as HTMLElement
     ).click();
     await settle();
     expect(el().querySelector('hl-ai-setup-wizard')).not.toBeNull();
+  });
+
+  it('offers to set the AI up, or to set it up again once it has an address', async () => {
+    const intro = () => el().querySelector('.setup-ai p')!.textContent!;
+    expect(intro()).toContain('The AI is set up');
+    expect(button('Set up again')).toBeTruthy();
+
+    saved = {
+      ...saved,
+      ollama_url: 'http://localhost:11434',
+      ollama_url_source: 'default',
+      hermes_url: '',
+      hermes_url_source: 'default',
+    };
+    fixture = TestBed.createComponent(AiPanel);
+    await settle();
+    expect(intro()).toContain('The AI runs on a computer in your home');
+    expect(button('Set up the AI')).toBeTruthy();
   });
 
   it('leaves the boxes empty for values from .env or the default, and says where they come from', () => {
