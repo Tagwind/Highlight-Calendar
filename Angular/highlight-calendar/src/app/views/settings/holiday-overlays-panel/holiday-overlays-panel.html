@@ -24,7 +24,7 @@
     <div class="setting-row">
       <div class="setting-row__text">
         <div class="setting-row__label">{{ o.label }}</div>
-        <div class="setting-row__desc">{{ o.dates }}. {{ o.description }}</div>
+        <div class="setting-row__desc">{{ o.dates(today) }}. {{ o.description }}</div>
         @if (!overlays.reducedMotion()) {
           @if (overlays.preview() === o.name) {
             <button type="button" class="link-button" (click)="overlays.stopPreview()">Stop the preview</button>

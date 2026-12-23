@@ -372,9 +372,10 @@ def update_countdown_settings():
 
 # --- Holiday overlays ----------------------------------------------------------------------------------------------
 # Decorations over Home and the calendar on the wall display around a holiday: snow and lights for Christmas,
-# fireworks and confetti for the New Year. The frontend decides when each one's dates are (holiday-overlays.ts); here
-# are the switches: all of them (overlays_enabled), and each one (overlay_<name>). All on unless switched off.
-OVERLAYS = ("christmas", "new_year")
+# fireworks and confetti for the New Year, hearts for Valentine's Day, and so on. The frontend decides each one's
+# dates and look (utils/holiday-overlays.ts, complex/holiday-overlay); here are the switches: all of them
+# (overlays_enabled), and each one (overlay_<name>). All on unless switched off.
+OVERLAYS = ("new_year", "valentines", "st_patricks", "easter", "july_4", "halloween", "thanksgiving", "christmas")
 
 
 def _read_overlay_settings(db):
@@ -399,7 +400,7 @@ def get_overlay_settings():
 
 @settings_bp.route("/api/settings/overlays", methods=["PATCH"])
 def update_overlay_settings():
-    """{enabled?: bool, overlays?: {christmas?: bool, new_year?: bool}}: only what is sent changes."""
+    """{enabled?: bool, overlays?: {<name>?: bool}}: only what is sent changes."""
     data = json_object()
     changes = {}
     if "enabled" in data:

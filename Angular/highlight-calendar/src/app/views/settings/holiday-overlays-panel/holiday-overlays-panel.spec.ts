@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HolidayOverlayService, OverlaySettings } from '../../../services/holiday-overlay.service';
+import { OVERLAYS } from '../../../utils/holiday-overlays';
 import { HolidayOverlaysPanel } from './holiday-overlays-panel';
 
 describe('HolidayOverlaysPanel', () => {
@@ -20,7 +21,10 @@ describe('HolidayOverlaysPanel', () => {
     [...el().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
 
   beforeEach(async () => {
-    saved = { enabled: true, overlays: { christmas: true, new_year: true } };
+    saved = {
+      enabled: true,
+      overlays: Object.fromEntries(OVERLAYS.map((o) => [o.name, true])) as OverlaySettings['overlays'],
+    };
     patches = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       if (url === '/api/settings/overlays' && init?.method === 'PATCH') {
@@ -43,6 +47,8 @@ describe('HolidayOverlaysPanel', () => {
   it('lists each overlay with its dates, and switches one off', async () => {
     expect(el().textContent).toContain('Dec 1 – 26');
     expect(el().textContent).toContain('Dec 31 – Jan 1');
+    expect(el().textContent).toContain("Valentine's Day");
+    expect(el().textContent).toContain('Thanksgiving');
     expect(toggle('Christmas overlay').getAttribute('aria-checked')).toBe('true');
 
     toggle('Christmas overlay').click();
@@ -62,9 +68,9 @@ describe('HolidayOverlaysPanel', () => {
 
   it('previews an overlay on this screen, and stops it', async () => {
     const service = TestBed.inject(HolidayOverlayService);
-    button('Preview')!.click();
+    button('Preview')!.click(); // the first in the list: New Year
     await settle();
-    expect(service.preview()).toBe('christmas');
+    expect(service.preview()).toBe('new_year');
     button('Stop the preview')!.click();
     await settle();
     expect(service.preview()).toBeNull();

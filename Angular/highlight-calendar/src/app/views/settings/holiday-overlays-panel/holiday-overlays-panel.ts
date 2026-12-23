@@ -16,4 +16,6 @@ import { OVERLAYS } from '../../../utils/holiday-overlays';
 export class HolidayOverlaysPanel {
   protected readonly overlays = inject(HolidayOverlayService);
   protected readonly list = OVERLAYS;
+  /** For the dates of the holidays that move: this year's, or next year's once they're past. */
+  protected readonly today = new Date();
 }

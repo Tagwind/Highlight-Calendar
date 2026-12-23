@@ -8,7 +8,11 @@
   pointer-events: none;
 }
 
-// ── Christmas ─────────────────────────────────────────────────────────────────────────────────────────────────
+.defs {
+  position: absolute;
+}
+
+// ── A string of lights along the top (Christmas) ──────────────────────────────────────────────────────────────
 .lights {
   position: absolute;
   inset: 0 0 auto;
@@ -58,20 +62,64 @@
   }
 }
 
-// Something falling from above the screen to below it, drifting a little to one side on the way
-.fall {
+// ── A cobweb in the top right corner (Halloween), under the header's controls ─────────────────────────────────
+.web {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 150px;
+  height: 150px;
+  opacity: 0.4;
+
+  path {
+    fill: none;
+    stroke: #455a64;
+    stroke-width: 0.6;
+  }
+}
+
+// ── Falling and rising things ─────────────────────────────────────────────────────────────────────────────────
+// From above the screen to below it, drifting a little to one side on the way; or from below to above
+.move {
   position: absolute;
   top: 0;
   animation: fall linear infinite;
   will-change: transform;
 }
+.move--rise {
+  animation-name: rise;
+}
 
 @keyframes fall {
   from {
-    transform: translate(0, -5vh);
+    transform: translate(0, -8vh);
   }
   to {
     transform: translate(var(--drift, 0), 105vh);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translate(0, 105vh);
+  }
+  to {
+    transform: translate(var(--drift, 0), -8vh);
+  }
+}
+
+// ...swaying from side to side as it goes
+.sway {
+  display: block;
+  animation: sway ease-in-out infinite alternate;
+}
+
+@keyframes sway {
+  from {
+    transform: translateX(-8px);
+  }
+  to {
+    transform: translateX(8px);
   }
 }
 
@@ -84,46 +132,62 @@
     0 0 0 1px rgb(130 170 215 / 0.7),
     0 0 5px rgb(90 135 190 / 0.45);
   opacity: 0.9;
-  animation: sway ease-in-out infinite alternate;
 }
 
-.flake--shape {
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  color: #8db7e2;
+.snowflake {
+  display: block;
   line-height: 1;
+  opacity: 0.9;
   text-shadow:
     0 0 1px #4f7fb3,
     0 0 4px #fff;
 }
 
-@keyframes sway {
-  from {
-    transform: translateX(-8px);
-  }
-  to {
-    transform: translateX(8px);
-  }
-}
-
-// ── New Year ──────────────────────────────────────────────────────────────────────────────────────────────────
 .confetti {
   display: block;
   width: 7px;
   height: 11px;
   border-radius: 1px;
   opacity: 0.85;
-  animation: spin linear infinite;
+  animation: tumble linear infinite;
 }
 
-@keyframes spin {
+@keyframes tumble {
   to {
     transform: rotate3d(1, 0.4, 0.2, 360deg);
   }
 }
 
-// A firework: its sparks fly out from one spot, fade as they fall, and it goes off again a few seconds later
+.shape {
+  display: block;
+  fill: currentColor;
+  opacity: 0.85;
+  // a soft white edge, so a dark shape still shows on the dark theme and a light one on the light theme
+  filter: drop-shadow(0 0 1.5px rgb(255 255 255 / 0.8));
+}
+
+.shape--spin {
+  animation: turn linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// A bat's wings beat
+.shape--flap {
+  animation: flap ease-in-out infinite alternate;
+}
+
+@keyframes flap {
+  to {
+    transform: scaleY(0.7);
+  }
+}
+
+// ── Fireworks: sparks fly out from one spot, fade as they fall, and it goes off again a few seconds later ──────
 .burst {
   position: absolute;
   width: 0;

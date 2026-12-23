@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { OverlayName, overlayOn } from '../utils/holiday-overlays';
+import { OverlayName, OVERLAYS, overlayOn } from '../utils/holiday-overlays';
 import { ApiClient } from './api-client';
 import { LiveUpdatesService } from './live-updates.service';
 
@@ -9,7 +9,11 @@ export interface OverlaySettings {
   overlays: Record<OverlayName, boolean>;
 }
 
-const DEFAULTS: OverlaySettings = { enabled: true, overlays: { christmas: true, new_year: true } };
+/** All on, until the server says otherwise. */
+const DEFAULTS: OverlaySettings = {
+  enabled: true,
+  overlays: Object.fromEntries(OVERLAYS.map((o) => [o.name, true])) as Record<OverlayName, boolean>,
+};
 /** How long Settings' Preview shows an overlay for. */
 export const PREVIEW_MS = 12_000;
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
