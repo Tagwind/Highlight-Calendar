@@ -1,6 +1,4 @@
 :host {
-  // A small lift so events don't look flat. Set to `none` to turn it off.
-  --event-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 2px 5px rgb(0 0 0 / 0.14);
   // The line marking the current time in the day and week views
   --now-line: var(--danger);
   display: flex;
@@ -172,17 +170,20 @@
   color: var(--bg-surface);
 }
 
-.event-chip {
-  background: var(--event-color, var(--accent));
-  box-shadow: var(--event-shadow);
-  color: white;
+// Events match the home screen's week view: a soft card in the event's
+// color, with a solid edge on the left and dark text
+.event-chip,
+.event-block {
+  --tone: var(--event-color, var(--accent));
+  box-sizing: border-box;
+  border: 0;
+  border-left: 4px solid var(--tone);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tone) 28%, var(--bg-surface));
+  color: var(--text-primary);
   font-size: 0.75rem;
-  padding: 2px 6px;
-  border-radius: var(--radius-md);
-  margin-top: 2px;
+  font-weight: 700;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .event-chip {
@@ -190,6 +191,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  margin-top: 3px;
+  padding: 3px 6px;
+  white-space: nowrap;
 }
 .event-chip__title {
   flex: 1;
@@ -201,7 +205,8 @@
 .event-chip__time {
   flex-shrink: 0;
   font-size: 0.7rem;
-  opacity: 0.9;
+  font-weight: 400;
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -213,44 +218,37 @@
 }
 
 .event-block {
-  background: var(--event-color, var(--accent));
-  color: white;
-  font-size: 0.75rem;
-  padding: 2px 4px;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  box-sizing: border-box;
   position: absolute;
-  border: 1px solid var(--bg-surface);
+  padding: 2px 6px;
+  // a thin gap from the next column and from overlapping events
+  box-shadow: 0 0 0 1px var(--bg-surface);
 }
 
-// An event with no color (a local event for nobody) is drawn as an outline
+// An event with no color (a local event for nobody) is outlined
 .event--outline {
+  border-left-color: var(--text-secondary);
   background: var(--bg-surface);
-  color: var(--text-primary);
-  box-shadow:
-    inset 0 0 0 1.5px var(--text-secondary),
-    var(--event-shadow);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
 
-// Events in the day and week views are buttons: they open the event in the form
+// Events are buttons (except in the phone's month view): they open the event in the form
 button.event-chip,
 button.event-block {
   font-family: inherit;
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
 
   &:hover {
-    filter: brightness(1.08);
+    filter: brightness(1.04);
   }
   &:focus-visible {
-    outline: 2px solid var(--text-primary);
+    outline: 2px solid var(--tone);
     outline-offset: 1px;
   }
 }
 button.event-chip {
   width: 100%;
-  border: 0;
 }
 
 .time-allday {

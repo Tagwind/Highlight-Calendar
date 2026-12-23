@@ -230,7 +230,11 @@ export class Calendar {
     const colors = ev.colors ?? [];
     if (colors.length < 2) return null;
     const step = 100 / colors.length;
-    const stops = colors.map((c, i) => `${c} ${+(i * step).toFixed(2)}% ${+((i + 1) * step).toFixed(2)}%`);
+    // Each band is the same soft tint as a one-color event
+    const stops = colors.map(
+      (c, i) =>
+        `color-mix(in srgb, ${c} 28%, var(--bg-surface)) ${+(i * step).toFixed(2)}% ${+((i + 1) * step).toFixed(2)}%`,
+    );
     // 135deg makes the bands meet along a / line
     return `linear-gradient(135deg, ${stops.join(', ')})`;
   }
