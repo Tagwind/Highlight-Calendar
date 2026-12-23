@@ -1,7 +1,7 @@
 """Recipe pictures kept in the database, so they are in the nightly backups and outlive a site that takes its
 picture down (the recipe_images table, db.py _v24_recipe_images).
 
-Settings > General > Recipes > "Keep recipe pictures" (app_settings.keep_recipe_pictures, on unless set to '0'):
+Settings > Meals > Recipes > "Keep recipe pictures" (app_settings.keep_recipe_pictures, on unless set to '0'):
 
   * A recipe saved with a picture address (image_url) has the picture downloaded in the background, shrunk to
     MAX_SIDE pixels and kept as a JPEG; recipes.image_id points at it. The address stays as well. When the address

@@ -72,7 +72,7 @@ export interface RecipeInput extends RecipeDraft {
   pending_id?: number;
 }
 
-/** Settings › General › Recipes, from /api/settings/recipes. */
+/** Settings › Meals › Recipes, from /api/settings/recipes. */
 export interface RecipeSettings {
   /** Recipe pictures are kept in the calendar's database (and so in its backups), not only linked to. */
   keep_pictures: boolean;

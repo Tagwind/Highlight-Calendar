@@ -7,7 +7,7 @@ import { SlideshowService } from '../../../services/slideshow.service';
 /**
  * Connects the sleep slideshow to a photo share on a NAS or another computer: the share's address and a login, then a
  * folder picked from it. The server reads the share itself over SMB (photo_share.py), so there's nothing to mount or
- * set up on the Pi. Opened from Settings › General › Sleep screen.
+ * set up on the Pi. Opened from Settings › Sleep screen.
  *
  * finished: the slideshow now uses the share (with how many photos it found).
  */

@@ -1,6 +1,6 @@
 """The slideshow's photos straight from a network share (a NAS or a PC's shared folder), without mounting it.
 
-Settings > General > Sleep screen > "Connect a photo share" opens a wizard that asks for the share
+Settings > Sleep screen > "Connect a photo share" opens a wizard that asks for the share
 (\\\\192.168.1.5\\photos), a username and a password, checks them, and lets people pick a folder in it. The app then
 reads the photos itself (smb_share.py): nothing to mount or set up on the Pi. The slideshow's folder setting holds
 smb://host/share/folder (blueprints/slideshow.py tells it from a local folder by that), and the login is kept as

@@ -54,7 +54,18 @@ import {
 /** How long typing in the reward email box pauses before it is saved. */
 const EMAIL_SAVE_DELAY_MS = 800;
 
-type SectionId = 'general' | 'profiles' | 'calendar' | 'events' | 'wordgame' | 'smarthome' | 'ai' | 'system';
+type SectionId =
+  | 'general'
+  | 'profiles'
+  | 'calendar'
+  | 'events'
+  | 'tasks'
+  | 'meals'
+  | 'sleep'
+  | 'wordgame'
+  | 'smarthome'
+  | 'ai'
+  | 'system';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Days in each month of a year that isn't a leap year (a season can't start on Feb 29). */
@@ -273,6 +284,9 @@ export class Settings {
     { id: 'profiles', label: 'Profiles', icon: '👤' },
     { id: 'calendar', label: 'Calendars', icon: '📅' },
     { id: 'events', label: 'Major events', icon: '🎉' },
+    { id: 'tasks', label: 'Tasks & rewards', icon: '✅' },
+    { id: 'meals', label: 'Meals', icon: '🍽️' },
+    { id: 'sleep', label: 'Sleep screen', icon: '🌙' },
     { id: 'wordgame', label: 'Daily Word', icon: '🔤' },
     { id: 'smarthome', label: 'Smart Home', icon: '🏠' },
     { id: 'ai', label: 'AI & email', icon: '✨' },

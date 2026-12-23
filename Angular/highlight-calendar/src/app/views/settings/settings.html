@@ -12,47 +12,15 @@
     @case ('general') {
       <div class="section active">
         <div class="section__title">General</div>
-        <div class="section__subtitle">Manage your app preferences and appearance.</div>
+        <div class="section__subtitle">The calendar's name and look, its time zone, and the weather.</div>
         <hl-basics-panel />
-        <h3 class="setting-heading">Countdowns</h3>
-        <div class="setting-group">
-          <div class="setting-row">
-            <div class="setting-row__text">
-              <div class="setting-row__label">Countdown cycling</div>
-              <div class="setting-row__desc">When several events are counting down, how often the header switches</div>
-            </div>
-            <div class="setting-row__control">
-              <hl-drop-down
-                [options]="countdownCycleOptions"
-                [value]="'' + appSettings.countdownCycleSeconds()"
-                (valueChange)="onCountdownCycle($event)"
-              />
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-row__text">
-              <div class="setting-row__label">"Today is the day" pop-up time</div>
-              <div class="setting-row__desc">
-                On the day of a countdown event the pop-up waits until this time, so it doesn't go off while everyone is
-                asleep
-              </div>
-            </div>
-            <div class="setting-row__control">
-              <hl-date-picker
-                view="time"
-                ariaLabel="Pop-up time"
-                [showButtonBar]="false"
-                [hourFormat]="appSettings.timeFormat()"
-                [stepMinute]="5"
-                [value]="popupTimePicked()"
-                (valueChange)="onPopupTime($event)"
-              />
-              @if (appSettings.countdownSaveError(); as error) {
-                <p class="time-zone__error">{{ error }}</p>
-              }
-            </div>
-          </div>
-        </div>
+        <hl-weather-panel />
+      </div>
+    }
+    @case ('tasks') {
+      <div class="section active">
+        <div class="section__title">Tasks &amp; rewards</div>
+        <div class="section__subtitle">How the task screen works, the shared lists, and who hears about rewards.</div>
         <h3 class="setting-heading">Tasks</h3>
         <div class="setting-group">
           <div class="setting-row">
@@ -236,9 +204,19 @@
             </div>
           </div>
         </div>
+      </div>
+    }
+    @case ('meals') {
+      <div class="section active">
+        <div class="section__title">Meals</div>
+        <div class="section__subtitle">The meal plan and the recipe box.</div>
         <hl-recipe-pictures-panel />
-        <hl-holiday-overlays-panel />
-        <h3 class="setting-heading">Sleep screen</h3>
+      </div>
+    }
+    @case ('sleep') {
+      <div class="section active">
+        <div class="section__title">Sleep screen</div>
+        <div class="section__subtitle">The photo slideshow, and when the calendar goes to sleep by itself.</div>
         <div class="setting-group">
           <div class="setting-row">
             <div class="setting-row__text">
@@ -346,7 +324,6 @@
             </div>
           </div>
         </div>
-        <hl-weather-panel />
       </div>
     }
     @case ('system') {
@@ -392,6 +369,46 @@
           Holidays, birthdays and other big days. Home counts down to the next one. Birthdays come from the profiles.
         </div>
         <hl-major-events-panel />
+        <h3 class="setting-heading">Countdowns</h3>
+        <div class="setting-group">
+          <div class="setting-row">
+            <div class="setting-row__text">
+              <div class="setting-row__label">Countdown cycling</div>
+              <div class="setting-row__desc">When several events are counting down, how often the header switches</div>
+            </div>
+            <div class="setting-row__control">
+              <hl-drop-down
+                [options]="countdownCycleOptions"
+                [value]="'' + appSettings.countdownCycleSeconds()"
+                (valueChange)="onCountdownCycle($event)"
+              />
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-row__text">
+              <div class="setting-row__label">"Today is the day" pop-up time</div>
+              <div class="setting-row__desc">
+                On the day of a countdown event the pop-up waits until this time, so it doesn't go off while everyone is
+                asleep
+              </div>
+            </div>
+            <div class="setting-row__control">
+              <hl-date-picker
+                view="time"
+                ariaLabel="Pop-up time"
+                [showButtonBar]="false"
+                [hourFormat]="appSettings.timeFormat()"
+                [stepMinute]="5"
+                [value]="popupTimePicked()"
+                (valueChange)="onPopupTime($event)"
+              />
+              @if (appSettings.countdownSaveError(); as error) {
+                <p class="time-zone__error">{{ error }}</p>
+              }
+            </div>
+          </div>
+        </div>
+        <hl-holiday-overlays-panel />
       </div>
     }
     @case ('wordgame') {

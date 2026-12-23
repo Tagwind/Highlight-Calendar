@@ -282,7 +282,7 @@ def _safe_relative(rel):
 
 
 # ---------------------------------------------------------------------------
-# The photo share wizard (Settings > General > Sleep slideshow > Connect a photo share)
+# The photo share wizard (Settings > Sleep screen > Connect a photo share)
 # ---------------------------------------------------------------------------
 
 def _share_status():

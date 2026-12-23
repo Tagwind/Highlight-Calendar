@@ -75,4 +75,13 @@ describe('HolidayOverlaysPanel', () => {
     await settle();
     expect(service.preview()).toBeNull();
   });
+
+  it('stops the preview when Settings is left', async () => {
+    const service = TestBed.inject(HolidayOverlayService);
+    button('Preview')!.click();
+    await settle();
+    expect(service.preview()).toBe('new_year');
+    fixture.destroy();
+    expect(service.preview()).toBeNull();
+  });
 });

@@ -279,7 +279,7 @@ Reward redeemed in the app
 
 - **Why it is instant:** the route is `deliver_only`, so Hermes never starts the model (no Ollama, no GPU, no cold load). It is a signature check and one SMTP send, about a second. It works even when the model is unloaded or busy.
 - **What stays local:** everything up to the send. Flask and Hermes talk over the home network (or `localhost` on the same PC), and no AI service, local or cloud, sees the message. The email itself has to leave the house: Hermes hands it to Gmail's servers, which deliver it to the recipient, like any email you send. Google sees the message, as it sees all mail from that account.
-- **Who it goes to:** whatever is saved in Settings → General → Reward emails (`app_settings.reward_email`). The route's `{to}` comes from the request, so changing the addresses needs no change in Hermes.
+- **Who it goes to:** whatever is saved in Settings → Tasks & rewards → Reward emails (`app_settings.reward_email`). The route's `{to}` comes from the request, so changing the addresses needs no change in Hermes.
 - **What triggers it:** redeeming a reward (`POST /api/rewards/<id>/redeem`), and the Settings test button (`POST /api/settings/rewards/test-email`, which sends right away and shows the error). Any future feature that needs to email can call `mailer.send_email` / `mailer.send_in_background` the same way.
 - **When it fails:** redeeming still works (the stars are spent, the celebration shows) and a "Reward email not sent" notification appears in the notification center with the reason. Nothing retries.
 
@@ -298,7 +298,7 @@ These happen outside the app, so they need instructions (or a setup script), not
 
 These happen in the app (🧙 wizard candidates):
 
-5. **Who gets emails:** Settings → General → Reward emails. Until step 4 is done, the setting says email isn't set up, with a link to AI & email (`GET /api/settings/rewards` → `email_ready: false`).
+5. **Who gets emails:** Settings → Tasks & rewards → Reward emails. Until step 4 is done, the setting says email isn't set up, with a link to AI & email (`GET /api/settings/rewards` → `email_ready: false`).
 6. **Test:** "Send a test email" under the same setting. It should arrive within seconds.
 
 The setup script does steps 1 to 4 (section 4), and the AI wizard's last step sends the test email.
@@ -366,7 +366,7 @@ Send to Hermes (meals screen)
 
 The Sleep button in the sidebar shows a full-screen slideshow (with the time) of every photo in one folder **and all the folders inside it**. The backend reads the photos, not the browser, so the folder has to be one **the machine running Flask** can open.
 
-**A photo share on a NAS or another computer (the usual way):** Settings → General → Sleep screen → **Connect a photo share** opens a wizard:
+**A photo share on a NAS or another computer (the usual way):** Settings → Sleep screen → **Connect a photo share** opens a wizard:
 1. What you need, and where to find the share's address on a Synology, Windows or a Mac.
 2. The share's address (`\\192.168.1.5\photos`, a folder inside it may follow), a username and a password. The calendar signs in right away and says plainly what's wrong (wrong password, no such share, the NAS can't be reached, the account can't open the folder).
 3. A folder picker: open the folder with the photos (Up goes back).
@@ -393,11 +393,20 @@ Settings → General:
 - Calendar name: shown in the header and the companion app.
 - Time zone (blank = the device's), time format (12/24h), theme.
 - Weather: on/off, city, units.
-- Countdown cycling; the time the "today is the day" pop-up starts.
+
+Settings → Tasks & rewards:
 - Completed tasks behavior; "Up for grabs" and "Honey do" list names.
-- Sleep slideshow: the photo share or folder (section 6, with a wizard), the time per photo, and Auto sleep (Never, or after 5 minutes up to 4 hours untouched the calendar goes to the sleep screen by itself). Tapping the sleep screen wakes it back to the page it was on. Phones never auto-sleep.
-- Recipes: **Keep recipe pictures** (on by default). A recipe's picture is downloaded in the background after it is saved, shrunk to 800 pixels (about 100 KB) and kept in the database, and a recipe read from a photo keeps that photo. Kept pictures are in the backups and stay when a site removes its picture. Switching it on also fetches the pictures of recipes already in the box; the app also catches up 2 minutes after starting and then daily, for pictures that couldn't be fetched before. Switching it off keeps no new ones but deletes none (`recipe_pictures.py`). A photo added in the recipe form is kept whatever this says.
 - Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Sent through Hermes (section 5, "Sending email through Hermes"); until that is set up the setting says so. A failed reward email shows in the notification center.
+
+Settings → Meals:
+- Recipes: **Keep recipe pictures** (on by default). A recipe's picture is downloaded in the background after it is saved, shrunk to 800 pixels (about 100 KB) and kept in the database, and a recipe read from a photo keeps that photo. Kept pictures are in the backups and stay when a site removes its picture. Switching it on also fetches the pictures of recipes already in the box; the app also catches up 2 minutes after starting and then daily, for pictures that couldn't be fetched before. Switching it off keeps no new ones but deletes none (`recipe_pictures.py`). A photo added in the recipe form is kept whatever this says.
+
+Settings → Sleep screen:
+- The photo share or folder (section 6, with a wizard), the time per photo, and Auto sleep (Never, or after 5 minutes up to 4 hours untouched the calendar goes to the sleep screen by itself). Tapping the sleep screen wakes it back to the page it was on. Phones never auto-sleep.
+
+Settings → Major events (beside the list of big days):
+- Countdown cycling; the time the "today is the day" pop-up starts.
+- Holiday overlays: decorations over Home and the calendar on the wall display around eight holidays, each with its own switch and a Preview (it stops when Settings is left). All on to start with; the main switch turns them all off. They never show on a screen set to reduce motion (`utils/holiday-overlays.ts` for the dates, `/api/settings/overlays`).
 
 Settings → System:
 - Updates: the version, what's new, Install update, and whether the Pi restarts by itself after an update that needs it (section 12).

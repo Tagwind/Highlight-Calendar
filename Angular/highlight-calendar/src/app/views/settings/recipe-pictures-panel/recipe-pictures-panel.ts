@@ -4,7 +4,7 @@ import { RecipeSettings } from '../../../models';
 import { LiveUpdatesService, MealService } from '../../../services';
 
 /**
- * Settings › General › Recipes: whether recipe pictures are kept in the calendar's database (recipe_pictures.py on
+ * Settings › Meals › Recipes: whether recipe pictures are kept in the calendar's database (recipe_pictures.py on
  * the server). Kept, they are in the backups and stay when a site takes its picture down; otherwise a recipe only
  * links to its picture on the site.
  */

@@ -19,7 +19,7 @@ export const PREVIEW_MS = 12_000;
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
 /**
- * Holiday overlays: which one is in season today, whether it is switched on (Settings › General › Holiday overlays,
+ * Holiday overlays: which one is in season today, whether it is switched on (Settings › Major events › Holiday overlays,
  * kept on the server), and Settings' preview of one. Where they show (Home and the calendar, on the wall display) is
  * the app shell's part (app.html).
  */
