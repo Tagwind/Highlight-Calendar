@@ -1,0 +1,65 @@
+@if (name() === 'christmas') {
+  <div class="lights">
+    <svg class="lights__wire" viewBox="0 0 1200 40" preserveAspectRatio="none">
+      <path [attr.d]="wire" vector-effect="non-scaling-stroke" />
+    </svg>
+    @for (b of bulbs(); track $index) {
+      <span
+        class="bulb"
+        [style.left.%]="b.x"
+        [style.top.px]="b.y"
+        [style.--bulb]="b.color"
+        [style.animation-delay.s]="b.delay"
+      ></span>
+    }
+  </div>
+  @for (f of flakes(); track $index) {
+    <span
+      class="fall"
+      [style.left.%]="f.x"
+      [style.--drift.px]="f.drift"
+      [style.animation-duration.s]="f.fall"
+      [style.animation-delay.s]="f.delay"
+    >
+      @if (f.shape) {
+        <span class="flake flake--shape" [style.font-size.px]="f.size * 2.2" [style.animation-duration.s]="f.sway"
+          >❄</span
+        >
+      } @else {
+        <span
+          class="flake"
+          [style.width.px]="f.size"
+          [style.height.px]="f.size"
+          [style.animation-duration.s]="f.sway"
+        ></span>
+      }
+    </span>
+  }
+} @else {
+  @for (b of bursts(); track $index) {
+    <span class="burst" [style.left.%]="b.x" [style.top.%]="b.y">
+      @for (s of b.sparks; track $index) {
+        <span
+          class="spark"
+          [style.--dx.px]="s.dx"
+          [style.--dy.px]="s.dy"
+          [style.--turn.rad]="s.turn"
+          [style.--spark]="s.color"
+          [style.animation-duration.s]="b.every"
+          [style.animation-delay.s]="b.delay"
+        ></span>
+      }
+    </span>
+  }
+  @for (c of confetti(); track $index) {
+    <span
+      class="fall"
+      [style.left.%]="c.x"
+      [style.--drift.px]="c.drift"
+      [style.animation-duration.s]="c.fall"
+      [style.animation-delay.s]="c.delay"
+    >
+      <span class="confetti" [style.background]="c.color" [style.animation-duration.s]="c.spin"></span>
+    </span>
+  }
+}

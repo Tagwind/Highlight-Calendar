@@ -370,6 +370,63 @@ def update_countdown_settings():
     return jsonify(result)
 
 
+# --- Holiday overlays ----------------------------------------------------------------------------------------------
+# Decorations over Home and the calendar on the wall display around a holiday: snow and lights for Christmas,
+# fireworks and confetti for the New Year. The frontend decides when each one's dates are (holiday-overlays.ts); here
+# are the switches: all of them (overlays_enabled), and each one (overlay_<name>). All on unless switched off.
+OVERLAYS = ("christmas", "new_year")
+
+
+def _read_overlay_settings(db):
+    keys = ["overlays_enabled", *(f"overlay_{name}" for name in OVERLAYS)]
+    marks = ",".join("?" * len(keys))
+    rows = {r["key"]: r["value"] for r in db.execute(
+        f"SELECT key, value FROM app_settings WHERE key IN ({marks})", keys)}
+    return {
+        "enabled": rows.get("overlays_enabled") != "0",
+        "overlays": {name: rows.get(f"overlay_{name}") != "0" for name in OVERLAYS},
+    }
+
+
+@settings_bp.route("/api/settings/overlays")
+def get_overlay_settings():
+    db = get_db()
+    try:
+        return jsonify(_read_overlay_settings(db))
+    finally:
+        db.close()
+
+
+@settings_bp.route("/api/settings/overlays", methods=["PATCH"])
+def update_overlay_settings():
+    """{enabled?: bool, overlays?: {christmas?: bool, new_year?: bool}}: only what is sent changes."""
+    data = json_object()
+    changes = {}
+    if "enabled" in data:
+        if not isinstance(data["enabled"], bool):
+            return jsonify({"error": "enabled must be true or false"}), 400
+        changes["overlays_enabled"] = data["enabled"]
+    overlays = data.get("overlays", {})
+    if not isinstance(overlays, dict):
+        return jsonify({"error": "overlays must be an object"}), 400
+    for name, on in overlays.items():
+        if name not in OVERLAYS:
+            return jsonify({"error": f"overlays has no {name!r}; the overlays are {', '.join(OVERLAYS)}"}), 400
+        if not isinstance(on, bool):
+            return jsonify({"error": f"overlays.{name} must be true or false"}), 400
+        changes[f"overlay_{name}"] = on
+
+    db = get_db()
+    try:
+        for key, on in changes.items():
+            db.execute("INSERT INTO app_settings (key, value) VALUES (?, ?) "
+                       "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, "1" if on else "0"))
+        db.commit()
+        return jsonify(_read_overlay_settings(db))
+    finally:
+        db.close()
+
+
 # What happens to a task on the task screen once it is completed: 'hide' it, 'keep' it in the list (shown as
 # done), or move it to a 'list' of completed tasks under the others.
 COMPLETED_TASKS_MODES = ("hide", "keep", "list")

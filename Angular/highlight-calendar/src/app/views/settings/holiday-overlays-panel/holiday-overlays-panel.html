@@ -1,0 +1,49 @@
+<h3 class="setting-heading">Holiday overlays</h3>
+<div class="setting-group">
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <div class="setting-row__label">Holiday overlays</div>
+      <div class="setting-row__desc">
+        Decorations over Home and the calendar on the wall display, only around each holiday. Taps go straight through
+        them. They never show on a screen set to reduce motion.
+      </div>
+      @if (overlays.saveError(); as e) {
+        <p class="name-input__error" role="alert">{{ e }}</p>
+      }
+    </div>
+    <div class="setting-row__control">
+      <hl-toggle
+        ariaLabel="Holiday overlays"
+        [disabled]="!overlays.loaded()"
+        [checked]="overlays.settings().enabled"
+        (checkedChange)="overlays.setEnabled($event)"
+      />
+    </div>
+  </div>
+  @for (o of list; track o.name) {
+    <div class="setting-row">
+      <div class="setting-row__text">
+        <div class="setting-row__label">{{ o.label }}</div>
+        <div class="setting-row__desc">{{ o.dates }}. {{ o.description }}</div>
+        @if (!overlays.reducedMotion()) {
+          @if (overlays.preview() === o.name) {
+            <button type="button" class="link-button" (click)="overlays.stopPreview()">Stop the preview</button>
+          } @else {
+            <button type="button" class="link-button" (click)="overlays.showPreview(o.name)">Preview</button>
+          }
+        }
+      </div>
+      <div class="setting-row__control">
+        <hl-toggle
+          [ariaLabel]="o.label + ' overlay'"
+          [disabled]="!overlays.loaded() || !overlays.settings().enabled"
+          [checked]="overlays.settings().enabled && overlays.settings().overlays[o.name]"
+          (checkedChange)="overlays.setOverlay(o.name, $event)"
+        />
+      </div>
+    </div>
+  }
+  @if (overlays.reducedMotion()) {
+    <p class="setting-row__desc reduced">This screen is set to reduce motion, so it can't show a preview.</p>
+  }
+</div>

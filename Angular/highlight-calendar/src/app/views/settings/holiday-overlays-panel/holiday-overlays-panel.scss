@@ -1,0 +1,13 @@
+@use '../setting-rows';
+
+:host {
+  display: block;
+}
+
+p {
+  margin: 0;
+}
+
+.reduced {
+  padding: 0 0 14px;
+}

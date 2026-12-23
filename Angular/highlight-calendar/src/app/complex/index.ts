@@ -2,6 +2,7 @@ export * from './calendar-header/calendar-header';
 export * from './date-label/date-label';
 export * from './day-card/day-card';
 export * from './header-bar/header-bar';
+export * from './holiday-overlay/holiday-overlay';
 export * from './notification-center/notification-center';
 export * from './photo-events/photo-events';
 export * from './reminder-dialog/reminder-dialog';

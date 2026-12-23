@@ -1,0 +1,172 @@
+// Over the whole screen, above the pages and the + button's page but under dialogs (they're in the top layer).
+// Taps go through to what's underneath.
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+// ── Christmas ─────────────────────────────────────────────────────────────────────────────────────────────────
+.lights {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 40px;
+}
+
+.lights__wire {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+
+  path {
+    fill: none;
+    stroke: #2e5e3a;
+    stroke-width: 2;
+  }
+}
+
+// A bulb hangs from the wire: a little cap, then the glass
+.bulb {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  margin-left: -4px;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: var(--bulb);
+  box-shadow: 0 0 6px 1px var(--bulb);
+  animation: twinkle 3s ease-in-out infinite;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -3px;
+    left: 2px;
+    width: 4px;
+    height: 4px;
+    border-radius: 1px;
+    background: #4a4a4a;
+  }
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: 0.45;
+    box-shadow: none;
+  }
+}
+
+// Something falling from above the screen to below it, drifting a little to one side on the way
+.fall {
+  position: absolute;
+  top: 0;
+  animation: fall linear infinite;
+  will-change: transform;
+}
+
+@keyframes fall {
+  from {
+    transform: translate(0, -5vh);
+  }
+  to {
+    transform: translate(var(--drift, 0), 105vh);
+  }
+}
+
+// Near-white with an icy blue edge, so it shows on the light theme's white cards too
+.flake {
+  display: block;
+  border-radius: 50%;
+  background: #f1f7fd;
+  box-shadow:
+    0 0 0 1px rgb(130 170 215 / 0.7),
+    0 0 5px rgb(90 135 190 / 0.45);
+  opacity: 0.9;
+  animation: sway ease-in-out infinite alternate;
+}
+
+.flake--shape {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #8db7e2;
+  line-height: 1;
+  text-shadow:
+    0 0 1px #4f7fb3,
+    0 0 4px #fff;
+}
+
+@keyframes sway {
+  from {
+    transform: translateX(-8px);
+  }
+  to {
+    transform: translateX(8px);
+  }
+}
+
+// ── New Year ──────────────────────────────────────────────────────────────────────────────────────────────────
+.confetti {
+  display: block;
+  width: 7px;
+  height: 11px;
+  border-radius: 1px;
+  opacity: 0.85;
+  animation: spin linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate3d(1, 0.4, 0.2, 360deg);
+  }
+}
+
+// A firework: its sparks fly out from one spot, fade as they fall, and it goes off again a few seconds later
+.burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.spark {
+  position: absolute;
+  width: 3px;
+  height: 11px;
+  margin: -5.5px 0 0 -1.5px;
+  border-radius: 2px;
+  background: var(--spark);
+  box-shadow: 0 0 6px 1px var(--spark);
+  opacity: 0;
+  animation: spark ease-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes spark {
+  0% {
+    transform: translate(0, 0) rotate(var(--turn)) scale(0.3);
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  30% {
+    transform: translate(var(--dx), var(--dy)) rotate(var(--turn)) scale(1);
+    opacity: 1;
+  }
+  45% {
+    transform: translate(calc(var(--dx) * 1.08), calc(var(--dy) * 1.08 + 24px)) rotate(var(--turn)) scale(0.6);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+// The app doesn't show it to a screen that asks for less motion; should it get here anyway, it isn't drawn
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    display: none;
+  }
+}

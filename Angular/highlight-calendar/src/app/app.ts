@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { HeaderBar } from './complex/header-bar/header-bar';
+import { HolidayOverlay } from './complex/holiday-overlay/holiday-overlay';
 import { NotificationCenter } from './complex/notification-center/notification-center';
 import { PhotoEvents } from './complex/photo-events/photo-events';
 import { ReminderDialog } from './complex/reminder-dialog/reminder-dialog';
@@ -12,10 +13,12 @@ import { TimerPanel } from './complex/timer-panel/timer-panel';
 import { ToastHost } from './complex/toast-host/toast-host';
 import { Icon } from './icon';
 import { AutoSleepService } from './services/auto-sleep.service';
+import { HolidayOverlayService } from './services/holiday-overlay.service';
 import { MealService } from './services/meal.service';
 import { NotificationService } from './services/notification.service';
 import { ThemeService } from './services/theme.service';
 import { OPEN_UPDATES_ACTION, UpdateService } from './services/update.service';
+import { SetupService } from './services/setup.service';
 import { SmartHomeService } from './services/smart-home.service';
 import { WordGameService } from './services/word-game.service';
 import { ConfirmDialog } from './base-components';
@@ -49,6 +52,7 @@ interface NavItem {
     RouterLink,
     RouterLinkActive,
     HeaderBar,
+    HolidayOverlay,
     ConfirmDialog,
     Icon,
     NotificationCenter,
@@ -155,6 +159,22 @@ export class App {
     void this.router.navigate(['/companion'], { queryParams: { review: 1 } });
     return true;
   }
+
+  private readonly holidayOverlays = inject(HolidayOverlayService);
+  private readonly setup = inject(SetupService);
+
+  /**
+   * The holiday overlay to show: one Settings is previewing, on any screen; otherwise the one in season, if it is
+   * switched on, over Home and the calendar (route data `holidayOverlay`) on the wall display only. Never on a
+   * screen that asks for less motion.
+   */
+  protected readonly holidayOverlay = computed(() => {
+    if (this.holidayOverlays.reducedMotion()) return null;
+    const preview = this.holidayOverlays.preview();
+    if (preview) return preview;
+    if (!this.setup.status()?.wall_display || this.routeData()['holidayOverlay'] !== true) return null;
+    return this.holidayOverlays.inSeason();
+  });
 
   /** True when the sidebar is hidden: in the companion app, and on screens that ask (route data `bare`, e.g. Sleep). */
   protected bare = computed(() => this.companion() || this.routeData()['bare'] === true);

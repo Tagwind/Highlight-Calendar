@@ -96,10 +96,14 @@ export const routes: Routes = [
   {
     path: 'home',
     loadComponent: () => import('./views/home/home').then((m) => m.Home),
+    // A holiday overlay shows over this screen in its season (app.html)
+    data: { holidayOverlay: true },
   },
   {
     path: 'calendar',
     loadComponent: () => import('./views/calendar/calendar').then((m) => m.Calendar),
+    // A holiday overlay shows over this screen in its season (app.html)
+    data: { holidayOverlay: true },
   },
   {
     path: 'tasks',
