@@ -21,10 +21,23 @@ smb://host/share/folder, and the login is kept as backup_share_host, backup_shar
 fill the SD card. A failed backup leaves a
 notification until one works.
 
-Restoring (docs/SETUP_NOTES.md, "Backups"): stop the app, copy a backup over calendar.db, delete calendar.db-wal and
-calendar.db-shm, start the app. Calendar sign-ins in it need the same TOKEN_ENCRYPTION_KEY (.env), which isn't in
-the backup: back up .env once, separately.
+Restoring (Settings > System > Backups, also in the setup wizard's Backups step): one of the backups kept in the
+backup folder, or a backup file uploaded from a computer or phone (a new install has no backups of its own yet). The
+file is checked first (a calendar database, not damaged, not from a newer version of the app). Then a copy of the
+calendar as it is now is kept beside it (calendar.db.before-restore-<time>.bak, the newest KEEP_BEFORE_RESTORE), and
+the backup is copied into the live database with SQLite's backup API, so nothing has to be stopped. This machine's
+backup folder and its login are kept, not the backup's: they belong to this machine. Older backups are brought up
+to date by the migrations, and the app restarts (as the highlight service) so everything starts afresh.
+
+Calendar sign-ins and other saved secrets in it need the same TOKEN_ENCRYPTION_KEY (.env) as when the backup was
+made, which isn't in the backup: the restore says so when they can't be read, and those accounts are connected
+again in Settings. Back up .env once, separately.
+
+    GET   /api/settings/backup       ...
+    POST  /api/settings/backup/restore          {name}: restores a backup from the backup folder
+    POST  /api/settings/backup/restore-upload   the backup file itself as the body: restores it
 """
+import glob
 import logging
 import os
 import re
@@ -32,12 +45,13 @@ import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, current_app, jsonify, request
 
 import smb_share
 from api_utils import json_object
 from blueprints.notifications import remove_notification, send_notification
 from changes import publish
+import db as dbmod
 from db import DB_PATH, get_db
 
 logger = logging.getLogger(__name__)
@@ -56,6 +70,15 @@ LAST_ERROR_KEY = "backup_last_error"
 _running = threading.Lock()
 LOGIN = smb_share.SavedLogin("backup_share")
 UPLOAD_COPY = os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), ".backup-upload.db")
+# A backup being restored is put here first (from the network folder, or as uploaded), and checked
+RESTORE_COPY = os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), ".restore.db")
+KEEP_BEFORE_RESTORE = 3
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
+# This machine's backup settings, kept through a restore (the backup's would point at another machine's folder, with
+# a login encrypted for another machine's key)
+MACHINE_KEYS = (FOLDER_KEY, LAST_AT_KEY, LAST_ERROR_KEY, *LOGIN.keys)
+# Tables a calendar database always has; a file without them isn't one
+NEEDED_TABLES = {"app_settings", "events", "profiles"}
 
 
 class BackupError(Exception):
@@ -317,6 +340,173 @@ def backup_overdue(now=None):
     except ValueError:
         return True
     return (now or datetime.now(timezone.utc)) - when > timedelta(hours=26)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Restoring
+# ---------------------------------------------------------------------------------------------------------------
+
+def _check_restorable(path):
+    """Raises BackupError when the file isn't a calendar backup this version can use."""
+    try:
+        src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            check = src.execute("PRAGMA quick_check").fetchone()[0]
+            tables = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            version = src.execute("PRAGMA user_version").fetchone()[0]
+        finally:
+            src.close()
+    except sqlite3.DatabaseError:
+        raise BackupError("That file isn't a calendar backup.") from None
+    if not NEEDED_TABLES <= tables:
+        raise BackupError("That file isn't a calendar backup.")
+    if check != "ok":
+        raise BackupError(f"That backup is damaged ({check}). Try an older one.")
+    if version > len(dbmod.MIGRATIONS):
+        raise BackupError("That backup was made by a newer version of the calendar. Update this one first "
+                          "(Settings > System > Updates), then restore it.")
+
+
+def _keep_current():
+    """A copy of the calendar as it is now, beside it, before a restore replaces it; the newest few are kept."""
+    path = f"{DB_PATH}.before-restore-{datetime.now().strftime('%Y%m%d-%H%M%S')}.bak"
+    _copy_database(path)
+    for old in sorted(glob.glob(f"{DB_PATH}.before-restore-*.bak"), reverse=True)[KEEP_BEFORE_RESTORE:]:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+    return path
+
+
+def _sign_ins_readable(db):
+    """False when the restored database holds secrets this machine's TOKEN_ENCRYPTION_KEY can't read."""
+    import token_crypto
+    row = db.execute("SELECT refresh_token, access_token FROM calendar_accounts "
+                     "WHERE refresh_token IS NOT NULL OR access_token IS NOT NULL LIMIT 1").fetchone()
+    if not row:
+        return True
+    try:
+        token_crypto.decrypt_token(row["refresh_token"] or row["access_token"])
+        return True
+    except Exception:
+        return False
+
+
+def restore_from(path):
+    """Replaces the calendar's data with the backup at path. Answers {restored_at, kept, sign_ins_readable}; raises
+    BackupError (nothing changed then)."""
+    _check_restorable(path)
+    if not _running.acquire(blocking=False):
+        raise BackupError("A backup is being made. Try again in a minute.")
+    try:
+        kept = _keep_current()
+        db = get_db()
+        try:
+            machine = {k: _get(db, k) for k in MACHINE_KEYS}
+            src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                src.backup(db)
+            finally:
+                src.close()
+            for key, value in machine.items():
+                _set(db, key, value)
+            db.commit()
+        except sqlite3.Error as exc:
+            raise BackupError(f"Couldn't restore it: {exc}. The calendar is as it was (a copy is in {kept}).") \
+                from None
+        finally:
+            db.close()
+        dbmod.init_db()  # brings an older backup up to date
+        db = get_db()
+        try:
+            readable = _sign_ins_readable(db)
+        finally:
+            db.close()
+    finally:
+        _running.release()
+    logger.info("Restored the database from a backup; the calendar before it is kept as %s", kept)
+    return {"restored_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kept": kept,
+            "sign_ins_readable": readable}
+
+
+def _after_restore(result):
+    """Every screen reloads; as the highlight service the app restarts too, so nothing from before stays in
+    memory (scheduled jobs, saved logins)."""
+    from blueprints.updates import under_service
+    publish(*current_app.blueprints.keys())
+    result["restarting"] = under_service()
+    if result["restarting"]:
+        def restart():
+            import signal
+            import time
+            time.sleep(2)  # the answer gets to the browser first
+            logger.info("Restarting after the restore")
+            os.kill(os.getppid(), signal.SIGTERM)  # the gunicorn master: systemd starts it again (Restart=always)
+        threading.Thread(target=restart, daemon=True).start()
+    return jsonify(result)
+
+
+def _remove_restore_copy():
+    if os.path.exists(RESTORE_COPY):
+        try:
+            os.remove(RESTORE_COPY)
+        except OSError:
+            pass
+
+
+@backups_bp.route("/api/settings/backup/restore", methods=["POST"])
+def restore_backup():
+    """{name}: one of the backups listed in the backup folder."""
+    name = json_object().get("name")
+    if not isinstance(name, str) or not NAME.match(name):
+        return jsonify({"error": "Pick one of the backups listed"}), 400
+    db = get_db()
+    try:
+        saved = _get(db, FOLDER_KEY)
+    finally:
+        db.close()
+    try:
+        if (share := _share(saved)) is not None:
+            login, host, share_name, path = share
+            try:
+                data = smb_share.read(login, host, share_name, path, name)
+            except smb_share.ShareError as exc:
+                raise BackupError(str(exc)) from None
+            with open(RESTORE_COPY, "wb") as f:
+                f.write(data)
+            source = RESTORE_COPY
+        else:
+            source = os.path.join(saved or DEFAULT_FOLDER, name)
+            if not os.path.isfile(source):
+                raise BackupError("That backup isn't in the backup folder any more.")
+        result = restore_from(source)
+    except BackupError as exc:
+        return jsonify({"error": str(exc)}), 400
+    finally:
+        _remove_restore_copy()
+    return _after_restore(result)
+
+
+@backups_bp.route("/api/settings/backup/restore-upload", methods=["POST"])
+def restore_uploaded_backup():
+    """The body is a backup file (calendar-....db), e.g. copied off the NAS onto a computer."""
+    size = 0
+    try:
+        with open(RESTORE_COPY, "wb") as f:
+            while chunk := request.stream.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_UPLOAD_BYTES:
+                    raise BackupError("That file is too big to be a calendar backup.")
+                f.write(chunk)
+        if not size:
+            raise BackupError("Send the backup file.")
+        result = restore_from(RESTORE_COPY)
+    except BackupError as exc:
+        return jsonify({"error": str(exc)}), 400
+    finally:
+        _remove_restore_copy()
+    return _after_restore(result)
 
 
 @backups_bp.route("/api/settings/backup")

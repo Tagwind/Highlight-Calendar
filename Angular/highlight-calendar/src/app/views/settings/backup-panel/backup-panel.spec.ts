@@ -1,5 +1,7 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BackupStatus } from '../../../models';
+import { ConfirmService, SetupService } from '../../../services';
 import { BackupPanel } from './backup-panel';
 
 describe('BackupPanel', () => {
@@ -155,5 +157,118 @@ describe('BackupPanel', () => {
     expect(el().textContent).toContain(`Can't reach ${SHARE} right now`);
     expect(el().querySelector('#backup-folder')).toBeNull();
     expect(button('Disconnect')).toBeDefined();
+  });
+});
+
+describe('BackupPanel restoring', () => {
+  let fixture: ComponentFixture<BackupPanel>;
+  let calls: { url: string; body: unknown }[];
+  let answer: Response | null;
+  let confirmed: boolean;
+  let reloads: number;
+  const wall = signal<{ wall_display: boolean } | null>({ wall_display: false });
+  const backups = Array.from({ length: 7 }, (_, i) => ({
+    name: `calendar-2026122${i}-030000.db`,
+    size: 1_500_000,
+    at: `2026-12-2${i}T09:00:00Z`,
+  })).reverse();
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+    await fixture.whenStable();
+  };
+  const button = (text: string) =>
+    Array.from(el().querySelectorAll<HTMLButtonElement>('button')).filter((b) => b.textContent!.trim() === text);
+
+  beforeEach(async () => {
+    calls = [];
+    answer = null;
+    confirmed = true;
+    reloads = 0;
+    wall.set({ wall_display: false });
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.includes('/restore')) {
+        calls.push({ url, body: init?.body });
+        return answer ?? Response.json({ restored_at: '', kept: '/x.bak', sign_ins_readable: true, restarting: false });
+      }
+      return Response.json({
+        folder: 'smb://nas/backups',
+        default_folder: '/d',
+        folder_in_use: 'smb://nas/backups',
+        on_this_machine: false,
+        keep: 14,
+        hour: 3,
+        last_at: backups[0].at,
+        last_error: null,
+        backups,
+        network: { share: '\\nas\backups', error: null },
+      });
+    });
+    await TestBed.configureTestingModule({
+      imports: [BackupPanel],
+      providers: [
+        { provide: ConfirmService, useValue: { ask: async () => confirmed } },
+        { provide: SetupService, useValue: { status: wall } },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(BackupPanel);
+    vi.spyOn(fixture.componentInstance as unknown as { reload(): void }, 'reload').mockImplementation(() => reloads++);
+    await settle();
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lists the newest backups, then all of them', async () => {
+    expect(button('Restore')).toHaveLength(5);
+    expect(el().textContent).toContain('1.4 MB');
+    button('Show all 7 backups')[0].click();
+    await settle();
+    expect(button('Restore')).toHaveLength(7);
+  });
+
+  it('restores one once confirmed, then reloads the calendar', async () => {
+    confirmed = false;
+    button('Restore')[0].click();
+    await settle();
+    expect(calls).toEqual([]);
+
+    confirmed = true;
+    button('Restore')[0].click();
+    await settle();
+    expect(calls).toEqual([{ url: '/api/settings/backup/restore', body: JSON.stringify({ name: backups[0].name }) }]);
+    expect(reloads).toBe(1);
+  });
+
+  it("says when sign-ins can't be used here, and waits to reload until that is read", async () => {
+    answer = Response.json({ restored_at: '', kept: '/x.bak', sign_ins_readable: false, restarting: false });
+    button('Restore')[1].click();
+    await settle();
+    expect(el().textContent).toContain('connect those accounts again');
+    expect(reloads).toBe(0);
+    button('Reload the calendar')[0].click();
+    expect(reloads).toBe(1);
+  });
+
+  it('uploads a backup file, and shows why one is refused', async () => {
+    answer = Response.json({ error: "That file isn't a calendar backup." }, { status: 400 });
+    const file = new File(['x'], 'calendar-20261222-030000.db');
+    const input = { files: [file], value: 'calendar-20261222-030000.db' };
+    await (fixture.componentInstance as unknown as { restoreFile(i: unknown): Promise<void> }).restoreFile(input);
+    await settle();
+    expect(calls).toEqual([{ url: '/api/settings/backup/restore-upload', body: file }]);
+    expect(el().textContent).toContain("That file isn't a calendar backup.");
+    expect(reloads).toBe(0);
+  });
+
+  it('offers no file upload on the wall display', async () => {
+    expect(button('Restore from a file…')).toHaveLength(1);
+    wall.set({ wall_display: true });
+    await settle();
+    expect(button('Restore from a file…')).toHaveLength(0);
+    expect(button('Restore')).toHaveLength(5);
   });
 });

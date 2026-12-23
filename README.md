@@ -13,7 +13,7 @@ It runs on a Raspberry Pi on your home network. There are no accounts and no clo
 - Weather
 - A photo slideshow when the screen sleeps, straight from a NAS or a shared folder on another computer (a wizard connects it; nothing to mount)
 - Optional extras: a daily word game, Home Assistant controls, and AI that reads photos of flyers into events and answers questions by email
-- Nightly backups, to a NAS you connect from Settings with its address and login
+- Nightly backups, to a NAS you connect from Settings with its address and login, and restoring one from Settings or the setup wizard (a new calendar can start from an old one's backup)
 - Updates from GitHub with one tap: the calendar checks by itself and says so in its notifications
 
 ## Install on a Raspberry Pi

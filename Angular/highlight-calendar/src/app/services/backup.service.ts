@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { BackupStatus } from '../models/backup';
+import { BackupStatus, RestoreResult } from '../models/backup';
 import { ApiClient } from './api-client';
 
 /** The nightly copy of the calendar's database (Settings › System › Backups). */
@@ -24,6 +24,20 @@ export class BackupService {
   /** Disconnects it; the backups go back to the default folder. */
   disconnectNetworkFolder(): Promise<BackupStatus> {
     return this.api.send<BackupStatus>('DELETE', '/api/settings/backup/network');
+  }
+
+  /** Replaces everything in the calendar with one of the backups in the backup folder. */
+  restore(name: string): Promise<RestoreResult> {
+    return this.api.send<RestoreResult>('POST', '/api/settings/backup/restore', { name });
+  }
+
+  /** ...or with a backup file copied onto this phone or computer. */
+  restoreFile(file: Blob): Promise<RestoreResult> {
+    return this.api.request<RestoreResult>('/api/settings/backup/restore-upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+    });
   }
 
   /** Makes a backup now. Rejects with what went wrong. */

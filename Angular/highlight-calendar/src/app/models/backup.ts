@@ -28,6 +28,17 @@ export interface BackupStatus {
   network: NetworkFolderStatus;
 }
 
+/** What restoring a backup did (POST /api/settings/backup/restore, /restore-upload). */
+export interface RestoreResult {
+  restored_at: string;
+  /** Where the calendar as it was before is kept, on the server. */
+  kept: string;
+  /** False when calendar sign-ins in it were made with another TOKEN_ENCRYPTION_KEY: connect those accounts again. */
+  sign_ins_readable: boolean;
+  /** The server restarts to start afresh (on the Pi); the page reloads once it answers again. */
+  restarting: boolean;
+}
+
 /** The network folder the backups go to (VanillaJs/smb_share.py: written over SMB, nothing mounted). */
 export interface NetworkFolderStatus {
   /** The connected share, such as \\nas\backups\calendar; null when none is. */

@@ -511,7 +511,15 @@ Before version 1.0.7, "Connect a network folder" mounted the share through `sudo
 
 **When it fails:** a "Backup failed" notification stays in the notification center until a backup works, and Settings shows why.
 
-**Restore:**
+**Restore (in the app):** Settings → System → Backups → **Restore a backup** (also in the setup wizard's Backups step, for a new calendar: connect the network folder with the backups, then pick one). The newest 5 backups are listed (**Show all** for the rest), each with **Restore**; on a phone or computer, **Restore from a file…** takes a backup file copied there (e.g. off the NAS). It asks first, then:
+- checks the file: a calendar database, not damaged, and not from a newer version of the app (update first);
+- keeps a copy of the calendar as it is now beside it (`calendar.db.before-restore-<time>.bak`, the newest 3);
+- copies the backup into the live database (SQLite's backup API, nothing stopped), keeping this machine's backup folder and its login rather than the backup's;
+- brings an older backup up to date (the migrations), and restarts the app on the Pi. Every screen reloads.
+
+If the calendar sign-ins in it were made with another `TOKEN_ENCRYPTION_KEY` (a new Pi with a new `.env`), it says so: connect those accounts again in Settings → Calendars. To restore the sign-ins too, put the old `.env`'s key on the new Pi first.
+
+**Restore by hand** (when the app won't start):
 1. Stop the app: `sudo systemctl stop highlight`.
 2. Keep the current one aside: `mv calendar.db calendar.db.broken`, and delete `calendar.db-wal` and `calendar.db-shm` if they're there.
 3. Copy a backup in as `calendar.db`. From a NAS, the easiest way is from a computer: copy the file out of `\\nas\backups`, then `scp calendar-20261220-030000.db pi@highlight-calendar.local:~/highlight-calendar/VanillaJs/calendar.db`. From a local folder: `cp /media/pi/USB/backups/calendar-20261220-030000.db calendar.db`.

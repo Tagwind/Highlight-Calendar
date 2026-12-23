@@ -98,6 +98,9 @@ def _allowed_origins():
     return {o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()}
 
 
+RAW_UPLOADS = {"/api/settings/backup/restore-upload"}
+
+
 @app.before_request
 def same_origin_only():
     if request.method not in UNSAFE_METHODS or not request.path.startswith(("/api/", "/auth/")):
@@ -111,6 +114,12 @@ def same_origin_only():
         abort(403, description="Requests from other sites aren't allowed")
     # A body must be JSON. A form or plain-text body is what a cross-site page can send without the browser asking
     # first, so refusing it closes the gap for browsers that send neither header above.
+    # The one upload of a whole file (restoring a backup) is sent as application/octet-stream: not a type a page
+    # can send without asking first either, so the same protection holds.
+    if request.path in RAW_UPLOADS:
+        if request.mimetype != "application/octet-stream":
+            abort(415, description="Send the file as application/octet-stream")
+        return None
     if request.path.startswith("/api/") and request.content_length and not request.is_json:
         abort(415, description="Send the body as JSON (Content-Type: application/json)")
     return None

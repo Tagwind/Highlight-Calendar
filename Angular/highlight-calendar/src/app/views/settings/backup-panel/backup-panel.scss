@@ -50,3 +50,33 @@ p {
   font-size: 0.88rem;
   overflow-wrap: anywhere;
 }
+
+// The backups that can be restored, newest first
+.restore-list {
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+
+  &__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
+.show-all {
+  margin-bottom: 8px;
+}
+
+.restored {
+  margin-top: 8px;
+  color: var(--text-primary);
+
+  .warning {
+    display: block;
+    margin: 4px 0;
+  }
+}

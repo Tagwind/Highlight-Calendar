@@ -140,4 +140,66 @@
       </button>
     </div>
   </div>
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <span class="setting-row__label">Restore a backup</span>
+      <div class="setting-row__desc">
+        Puts the calendar back as it was when a backup was made: everything in it is replaced. A copy of the calendar as
+        it is now is kept first. Setting up a new calendar? Connect the network folder with your backups above, then
+        pick one below{{ canUpload() ? ', or restore a backup file copied to this phone or computer' : '' }}.
+      </div>
+      @if (restored(); as r) {
+        <p class="restored" role="status">
+          @if (restoring()) {
+            Restored. The calendar is restarting…
+          } @else {
+            Restored.
+          }
+          @if (!r.sign_ins_readable) {
+            <span class="warning">
+              The calendar sign-ins in it were made on a calendar with a different encryption key, so they can't be used
+              here: connect those accounts again in Settings › Calendars.
+            </span>
+            @if (!restoring()) {
+              <button type="button" class="link-button" (click)="reload()">Reload the calendar</button>
+            }
+          }
+        </p>
+      }
+      @if (restoreError(); as error) {
+        <p class="name-input__error" role="alert">{{ error }}</p>
+      }
+    </div>
+    @if (canUpload()) {
+      <div class="setting-row__control">
+        <input
+          #backupFile
+          type="file"
+          accept=".db,application/octet-stream"
+          hidden
+          (change)="restoreFile(backupFile)"
+        />
+        <button type="button" class="link-button" [disabled]="!!restoring()" (click)="backupFile.click()">
+          {{ restoring() === 'file' ? 'Restoring…' : 'Restore from a file…' }}
+        </button>
+      </div>
+    }
+  </div>
+  @if (shownBackups().length) {
+    <ul class="restore-list" aria-label="Backups to restore">
+      @for (b of shownBackups(); track b.name) {
+        <li class="restore-list__item">
+          <span class="setting-row__desc">{{ backupLabel(b) }}</span>
+          <button type="button" class="link-button" [disabled]="!!restoring()" (click)="restore(b)">
+            {{ restoring() === b.name ? 'Restoring…' : 'Restore' }}
+          </button>
+        </li>
+      }
+    </ul>
+    @if (!showAllBackups() && (status()?.backups?.length ?? 0) > shownBackups().length) {
+      <button type="button" class="link-button show-all" (click)="showAllBackups.set(true)">
+        Show all {{ status()?.backups?.length }} backups
+      </button>
+    }
+  }
 </div>

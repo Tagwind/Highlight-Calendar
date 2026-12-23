@@ -1,11 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { TextInput } from '../../../base-components';
-import { BackupStatus } from '../../../models';
-import { AppSettingsService, BackupService, ConfirmService, LiveUpdatesService } from '../../../services';
+import { BackupFile, BackupStatus, RestoreResult } from '../../../models';
+import { AppSettingsService, BackupService, ConfirmService, LiveUpdatesService, SetupService } from '../../../services';
 import { deviceTimeZone, formatWhen, timeFormatter } from '../../../utils/time-utils';
 
 /** How long typing in the folder box pauses before it is saved. */
 const SAVE_DELAY_MS = 800;
+/** Backups listed to restore before "Show all". */
+const SHOWN_BACKUPS = 5;
+/** How long to wait for the server to come back after a restore restarts it. */
+const RESTART_WAIT_MS = 90_000;
 
 /**
  * Settings › System › Backups: every night the server copies the calendar's database into a folder and keeps the
@@ -22,6 +26,7 @@ export class BackupPanel {
   private readonly backups = inject(BackupService);
   private readonly appSettings = inject(AppSettingsService);
   private readonly confirm = inject(ConfirmService);
+  private readonly setup = inject(SetupService);
 
   protected readonly status = signal<BackupStatus | null>(null);
   protected readonly folder = signal('');
@@ -35,6 +40,17 @@ export class BackupPanel {
   protected readonly password = signal('');
   protected readonly connecting = signal(false);
   protected readonly connectError = signal<string | null>(null);
+  /** Restoring: which one (a backup's name, or 'file'), what went wrong, and what it did. */
+  protected readonly restoring = signal<string | null>(null);
+  protected readonly restoreError = signal<string | null>(null);
+  protected readonly restored = signal<RestoreResult | null>(null);
+  protected readonly showAllBackups = signal(false);
+  /** A backup file can be picked on a phone or computer; the wall display has none to pick. */
+  protected readonly canUpload = computed(() => !this.setup.status()?.wall_display);
+  protected readonly shownBackups = computed(() => {
+    const all = this.status()?.backups ?? [];
+    return this.showAllBackups() ? all : all.slice(0, SHOWN_BACKUPS);
+  });
   private timer: ReturnType<typeof setTimeout> | undefined;
   private editing = false;
 
@@ -112,6 +128,83 @@ export class BackupPanel {
     }
   }
 
+  /** "Monday, Dec 22 at 3:00 AM · 1.2 MB" */
+  protected backupLabel(b: BackupFile): string {
+    return `${formatWhen(new Date(b.at), this.appSettings.timeFormat())} · ${fileSize(b.size)}`;
+  }
+
+  protected async restore(b: BackupFile) {
+    const ok = await this.confirm.ask({
+      title: 'Restore this backup?',
+      message:
+        `Everything in the calendar is replaced with the backup from ${formatWhen(new Date(b.at), this.appSettings.timeFormat())}: ` +
+        'anything added or changed since then is lost. A copy of the calendar as it is now is kept on the server first.',
+      confirmLabel: 'Restore',
+      danger: true,
+    });
+    if (ok) await this.runRestore(b.name, () => this.backups.restore(b.name));
+  }
+
+  protected async restoreFile(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const ok = await this.confirm.ask({
+      title: 'Restore this backup file?',
+      message:
+        `Everything in the calendar is replaced with ${file.name}: anything added or changed since it was made is ` +
+        'lost. A copy of the calendar as it is now is kept on the server first.',
+      confirmLabel: 'Restore',
+      danger: true,
+    });
+    if (ok) await this.runRestore('file', () => this.backups.restoreFile(file));
+  }
+
+  private async runRestore(which: string, restore: () => Promise<RestoreResult>) {
+    this.restoring.set(which);
+    this.restoreError.set(null);
+    this.restored.set(null);
+    let result: RestoreResult;
+    try {
+      result = await restore();
+    } catch (err) {
+      this.restoreError.set(err instanceof Error ? err.message : "Couldn't restore the backup");
+      this.restoring.set(null);
+      return;
+    }
+    this.restored.set(result);
+    // Every screen shows what was restored once the server is back. With sign-ins to connect again, the message
+    // stays until it is read ("Reload the calendar").
+    if (await this.serverBack(result.restarting)) {
+      this.restoring.set(null);
+      if (result.sign_ins_readable) this.reload();
+    } else {
+      this.restoring.set(null);
+      this.restoreError.set('The calendar is taking a long time to restart. Reload the page in a minute.');
+    }
+  }
+
+  /** Waits for the server to answer again after it restarts (at once when it doesn't). */
+  private async serverBack(restarting: boolean): Promise<boolean> {
+    if (!restarting) return true;
+    const until = Date.now() + RESTART_WAIT_MS;
+    await sleep(4000); // it stops a moment after answering
+    while (Date.now() < until) {
+      try {
+        const res = await fetch('/api/system/version', { cache: 'no-store' });
+        if (res.ok) return true;
+      } catch {
+        // still restarting
+      }
+      await sleep(1500);
+    }
+    return false;
+  }
+
+  protected reload() {
+    location.reload();
+  }
+
   protected openConnect() {
     this.connectError.set(null);
     this.connectOpen.set(true);
@@ -158,4 +251,13 @@ export class BackupPanel {
       this.runError.set(err instanceof Error ? err.message : "Couldn't disconnect the folder");
     }
   }
+}
+
+function fileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
