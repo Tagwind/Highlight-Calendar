@@ -67,13 +67,6 @@ describe('AiPanel', () => {
         }
       }
       if (url === '/api/settings/ai/test-ollama') return Response.json({ ok: true, message: 'Ollama is there.' });
-      if (url === '/api/settings/ai/test-email') {
-        return Response.json(
-          body.to === 'grownup@example.com'
-            ? { ok: true, message: 'Hermes took the email for grownup@example.com.' }
-            : { ok: false, message: 'Hermes refused the request: check its address and the email secret' },
-        );
-      }
       if (url === '/api/settings/ai/test-hermes')
         return Response.json({ ok: false, message: "Couldn't reach Hermes." });
       return Response.json(saved);
@@ -183,24 +176,5 @@ describe('AiPanel', () => {
     await settle();
     expect(calls.at(-1)!.body).toEqual({ hermes_meal_plan_secret: '' });
     expect(status('ai-plan-secret')).toBe('Not set');
-  });
-
-  it('sends a test email, saving a secret typed just before', async () => {
-    expect(button('Send a test email').disabled).toBe(true); // no address yet
-    type('ai-email-secret', 'new-secret');
-    type('ai-test-email', 'grownup@example.com');
-    button('Send a test email').click();
-    await settle();
-    const sent = calls.filter((c) => c.method === 'PATCH' || c.url.endsWith('/test-email')).map((c) => c.body);
-    expect(sent).toEqual([{ hermes_email_secret: 'new-secret' }, { to: 'grownup@example.com' }]);
-    expect(el().textContent).toContain('Hermes took the email for grownup@example.com');
-    expect(input('ai-email-secret').value).toBe('');
-  });
-
-  it('shows why the test email was refused', async () => {
-    type('ai-test-email', 'someone@example.com');
-    button('Send a test email').click();
-    await settle();
-    expect(el().querySelector('.test-result--failed')!.textContent).toContain('check its address and the email secret');
   });
 });

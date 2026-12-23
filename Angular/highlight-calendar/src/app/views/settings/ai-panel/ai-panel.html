@@ -191,42 +191,6 @@
     </div>
     <div class="setting-row">
       <div class="setting-row__text">
-        <label class="setting-row__label" for="ai-test-email">Test email</label>
-        <div class="setting-row__desc">
-          Hermes sends a short email to this address. It's the only way to check the email secret: Hermes doesn't say
-          whether a secret is right without sending something
-        </div>
-      </div>
-      <div class="name-input setting-row__control setting-row__control--wide">
-        <hl-text-input
-          inputId="ai-test-email"
-          type="email"
-          autocomplete="email"
-          placeholder="you@example.com"
-          [maxlength]="254"
-          [(value)]="testAddress"
-        />
-        <div class="secret-actions">
-          <button
-            type="button"
-            class="link-button"
-            [disabled]="
-              testing() !== null ||
-              !testAddress().trim() ||
-              (!s.email_secret_set && !secrets.hermes_email_secret().trim())
-            "
-            (click)="testEmail()"
-          >
-            {{ testing() === 'email' ? 'Sending…' : 'Send a test email' }}
-          </button>
-        </div>
-        @if (emailTest(); as test) {
-          <p class="test-result" [class.test-result--failed]="!test.ok" role="status">{{ test.message }}</p>
-        }
-      </div>
-    </div>
-    <div class="setting-row">
-      <div class="setting-row__text">
         <label class="setting-row__label" for="ai-plan-secret">Plan with AI secret</label>
         <div class="setting-row__desc">
           The secret of the highlight-meal-plan route.

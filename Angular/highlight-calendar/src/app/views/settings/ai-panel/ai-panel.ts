@@ -74,10 +74,7 @@ export class AiPanel {
 
   protected readonly ollamaTest = signal<ConnectionTest | null>(null);
   protected readonly hermesTest = signal<ConnectionTest | null>(null);
-  protected readonly testing = signal<'ollama' | 'hermes' | 'email' | null>(null);
-  /** Where "Send a test email" sends it. */
-  protected readonly testAddress = signal('');
-  protected readonly emailTest = signal<ConnectionTest | null>(null);
+  protected readonly testing = signal<'ollama' | 'hermes' | null>(null);
 
   constructor() {
     void this.load();
@@ -221,24 +218,6 @@ export class AiPanel {
       this.hermesTest.set(await this.ai.testHermes());
     } catch (err) {
       this.hermesTest.set({ ok: false, message: err instanceof Error ? err.message : "Couldn't test Hermes" });
-    } finally {
-      this.testing.set(null);
-    }
-  }
-
-  /** Sends a test email through Hermes, saving a secret that was typed but not saved yet first. */
-  protected async testEmail() {
-    this.testing.set('email');
-    this.emailTest.set(null);
-    try {
-      if (!(await this.flush(['hermes_url']))) return;
-      if (this.secrets.hermes_email_secret().trim()) {
-        await this.saveSecret('hermes_email_secret');
-        if (this.errors.hermes_email_secret()) return; // shown under the secret
-      }
-      this.emailTest.set(await this.ai.testEmail(this.testAddress()));
-    } catch (err) {
-      this.emailTest.set({ ok: false, message: err instanceof Error ? err.message : "Couldn't send the test email" });
     } finally {
       this.testing.set(null);
     }

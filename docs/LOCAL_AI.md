@@ -247,7 +247,7 @@ Back in **Settings → AI & email**:
 | **Email secret** | The first secret from step 8; press **Save secret** | `3f9c…` (64 letters and numbers) |
 | **Plan with AI secret** | The second secret from step 8; press **Save secret** | `a71e…` |
 
-Press **Test Hermes**: it checks the calendar can reach Hermes. Then type your own address under **Test email** and press **Send a test email**. That's the only check of the email secret, because Hermes doesn't say whether a secret is right without sending something. The email should arrive within a minute.
+Press **Test Hermes**: it checks the calendar can reach Hermes. Then check the email secret with **Settings → General → Reward emails → Send a test email**. Sending something is the only check of the email secret, because Hermes doesn't say whether a secret is right otherwise. The email should arrive within a minute.
 
 Then:
 - **Settings → General → Reward emails:** enter who should get reward emails.
