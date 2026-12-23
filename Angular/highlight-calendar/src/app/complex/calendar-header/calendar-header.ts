@@ -1,11 +1,11 @@
 import { Component, computed, inject } from '@angular/core';
 import { Button, DropDown, DropDownOption, Toggle } from '../../base-components';
-import { CalendarState, ViewMode } from '../../services/calendar-state';
+import { CalendarState, ViewMode, ZOOM_MAX, ZOOM_MIN } from '../../services/calendar-state';
 import { ProfileFilter } from '../../services/profile-filter.service';
 import { ProfileService } from '../../services/profile.service';
 import { DateLabel } from '../date-label/date-label';
 
-/** The calendar's controls: view, profile filter,
+/** The calendar's controls: view, profile filter, zoom,
  * and the date with its back and forward buttons.
  * Shown in the header bar. */
 @Component({
@@ -18,6 +18,9 @@ export class CalendarHeader {
   protected state = inject(CalendarState);
   private profiles = inject(ProfileService);
   private filter = inject(ProfileFilter);
+
+  protected readonly zoomMin = ZOOM_MIN;
+  protected readonly zoomMax = ZOOM_MAX;
 
   protected viewOptions: DropDownOption[] = [
     { value: 'month', label: 'Month' },

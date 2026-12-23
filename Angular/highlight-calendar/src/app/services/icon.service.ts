@@ -10,6 +10,8 @@ export class IconService {
       'chevron-left',
       'chevron-right',
       'chevron-down',
+      'zoom-in',
+      'zoom-out',
       'plus',
       'trash',
       'pencil',

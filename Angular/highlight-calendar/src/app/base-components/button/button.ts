@@ -14,4 +14,6 @@ export class Button {
   disabled = input(false, { transform: booleanAttribute });
   selected = input(false, { transform: booleanAttribute });
   danger = input(false, { transform: booleanAttribute });
+  /** What a screen reader says for an icon-only button. */
+  ariaLabel = input<string | null>(null);
 }

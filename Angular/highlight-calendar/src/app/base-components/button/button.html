@@ -2,6 +2,7 @@
   class="hl-button"
   type="button"
   [disabled]="disabled()"
+  [attr.aria-label]="ariaLabel()"
   [class.hl-button--icon-only]="icon() && !label()"
   [class.hl-button--selected]="selected()"
   [class.hl-button--danger]="danger()"

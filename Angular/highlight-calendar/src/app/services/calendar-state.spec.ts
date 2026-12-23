@@ -43,3 +43,49 @@ describe('CalendarState selection', () => {
     expect(state.view()).toBe('day');
   });
 });
+
+describe('CalendarState zoom', () => {
+  let state: CalendarState;
+
+  beforeEach(() => {
+    localStorage.removeItem('hl-calendar-zoom');
+    TestBed.resetTestingModule();
+    state = TestBed.inject(CalendarState);
+    state.view.set('month');
+  });
+
+  it('starts at normal size and steps in and out within the limits', () => {
+    expect(state.zoom()).toBe(1);
+    state.zoomBy(1);
+    expect(state.zoom()).toBe(1.25);
+    for (let i = 0; i < 10; i++) state.zoomBy(1);
+    expect(state.zoom()).toBe(2);
+    for (let i = 0; i < 10; i++) state.zoomBy(-1);
+    expect(state.zoom()).toBe(0.75);
+  });
+
+  it('steps from a pinch to the next whole step', () => {
+    state.setZoom(1.1);
+    expect(state.zoom()).toBe(1.1);
+    state.zoomBy(1);
+    expect(state.zoom()).toBe(1.25);
+    state.setZoom(1.1);
+    state.zoomBy(-1);
+    expect(state.zoom()).toBe(1);
+  });
+
+  it('keeps a zoom for each view, and remembers them', () => {
+    state.setZoom(1.5);
+    state.setView('day');
+    expect(state.zoom()).toBe(1);
+    state.setZoom(0.75);
+    expect(JSON.parse(localStorage.getItem('hl-calendar-zoom')!)).toEqual({ month: 1.5, week: 1, day: 0.75 });
+
+    TestBed.resetTestingModule();
+    const again = TestBed.inject(CalendarState);
+    expect(again.zoom()).toBe(1.5); // opens on the month view
+    again.view.set('day');
+    expect(again.zoom()).toBe(0.75);
+    localStorage.removeItem('hl-calendar-zoom');
+  });
+});

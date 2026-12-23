@@ -9,6 +9,10 @@
   (valueChange)="onFilterChange($event)"
 />
 <hl-drop-down fitLargest [options]="viewOptions" [value]="state.view()" (valueChange)="onViewChange($event)" />
+<div class="zoom" role="group" aria-label="Zoom">
+  <hl-button icon="zoom-out" ariaLabel="Zoom out" [disabled]="state.zoom() <= zoomMin" (click)="state.zoomBy(-1)" />
+  <hl-button icon="zoom-in" ariaLabel="Zoom in" [disabled]="state.zoom() >= zoomMax" (click)="state.zoomBy(1)" />
+</div>
 
 <hl-button icon="chevron-left" (click)="state.step(-1)" />
 <hl-date-label [mode]="state.view()" [value]="state.date()" (valueChange)="state.pick($event)" />

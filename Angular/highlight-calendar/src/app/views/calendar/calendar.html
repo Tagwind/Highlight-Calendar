@@ -1,4 +1,4 @@
-<div class="calendar-view">
+<div #view class="calendar-view" [style.--calendar-zoom]="textZoom()">
   <div class="chips">
     <hl-countdown />
     <hl-major-event-chip />
@@ -82,7 +82,12 @@
               }
             </div>
           }
-          <div #timeBody class="time-body" [style.--day-cols]="timeColumns().length">
+          <div
+            #timeBody
+            class="time-body"
+            [style.--day-cols]="timeColumns().length"
+            [style.--hour-height.px]="hourHeight()"
+          >
             <div class="time-gutter">
               @for (label of hourLabels; track $index) {
                 <div class="time-label">{{ label }}</div>

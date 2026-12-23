@@ -35,7 +35,8 @@
 }
 
 .day-header {
-  font-size: 0.9rem;
+  // Grows with the calendar's zoom, when it sets one
+  font-size: calc(0.9rem * var(--calendar-zoom, 1));
   font-weight: 600;
   color: var(--day-header-text);
   padding: 6px;

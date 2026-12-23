@@ -5,7 +5,7 @@ A family calendar for a screen on the wall. It shows everyone's events, tasks, r
 It runs on a Raspberry Pi on your home network. There are no accounts and no cloud service: your data stays on the Pi.
 
 **What it does**
-- Calendar events, including from Google Calendar (optional)
+- Calendar events, including from Google Calendar (optional), by month, week or day. Zoom in or out with the buttons, a pinch, or Ctrl and the mouse wheel
 - Chores with stars and rewards for the kids
 - A weekly meal plan and a recipe box. Recipe pictures are kept in the calendar (and so in its backups), so they stay when a website takes its picture down
 - Shared lists, such as groceries. A recipe's ingredients go on the grocery list with one tap, combined with what's already there (1 cup milk onto 2 cups milk makes 3 cups milk)

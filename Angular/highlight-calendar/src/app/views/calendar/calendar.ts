@@ -23,14 +23,14 @@ import { Countdown } from '../../complex/countdown/countdown';
 import { MajorEventChip } from '../../complex/major-event-chip/major-event-chip';
 import { FloatingActionButton } from '../../base-components';
 
-const HOUR_HEIGHT = 60; // px, must match .time-slot height in the SCSS
+const HOUR_HEIGHT = 60; // px at normal zoom; the SCSS sizes the hour rows from --hour-height
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const HOUR_LABELS = HOURS.map((h) => `${h === 0 ? 12 : h > 12 ? h - 12 : h} ${h < 12 ? 'am' : 'pm'}`);
 const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const GRID_GAP = 8; // must match .calendar-grid gap
-const CELL_CHROME = 62; // day card padding + date header + spacing, in px
-const CHIP_HEIGHT = 22; // one event chip including its margin, in px
+const CELL_CHROME = 62; // day card padding + date header + spacing, in px at normal zoom
+const CHIP_HEIGHT = 22; // one event chip including its margin, in px at normal zoom
 const MIN_BLOCK_MIN = 15; // shortest a block is drawn, in minutes
 const PHONE_QUERY = '(max-width: 600px)'; // at or below this width the month grid opens the day instead
 const RECENTER_IDLE_MS = 3 * 60_000; // the day and week views scroll back to the current time after this long untouched
@@ -55,10 +55,18 @@ export class Calendar {
   protected readonly hourLabels = HOUR_LABELS;
   /** The current time, ticking so the now line in the day and week views keeps moving. */
   private readonly now = signal(new Date());
+  /**
+   * How much bigger the text is drawn. Day and week zoom into the time only: the hours (and the events in them) grow
+   * or shrink, the text stays its normal size. In the month the text grows, but less than the weeks do, so a
+   * zoomed-in month shows more events a day, not just the same ones bigger.
+   */
+  protected readonly textZoom = computed(() => (this.state.view() === 'month' ? Math.sqrt(this.state.zoom()) : 1));
+  /** One hour of the day and week views, in px: taller as the calendar zooms in. */
+  protected readonly hourHeight = computed(() => HOUR_HEIGHT * this.state.zoom());
   /** How far down the time grid the now line sits, in px. */
   protected readonly nowTop = computed(() => {
     const n = this.now();
-    return ((n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60) / 60) * HOUR_HEIGHT;
+    return ((n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60) / 60) * this.hourHeight();
   });
 
   // ---- Month grid (same week-count rule as the original) ----
@@ -109,16 +117,32 @@ export class Calendar {
       equal: (a, b) => a.start.getTime() === b.start.getTime() && a.end.getTime() === b.end.getTime(),
     },
   );
+  private view = viewChild<ElementRef<HTMLElement>>('view');
   private grid = viewChild<ElementRef<HTMLElement>>('grid');
   private gridHeight = signal(0);
   private timeBody = viewChild<ElementRef<HTMLElement>>('timeBody');
   /** When someone last touched the time grid (scrolled, tapped, clicked), for the idle re-centre. */
   private lastGridTouch = 0;
+  /** The time of day in the middle of the time grid, in hours: kept there when zooming. */
+  private gridMiddle = 12;
+  /** What the time grid last showed, so a zoom (and only a zoom) keeps the same time in the middle. */
+  private shown = { el: null as HTMLElement | null, view: '', date: 0 };
+  /**
+   * A month week's height in px when zoomed in, so the weeks grow and the month scrolls; null at normal size or
+   * below, where the weeks share the room.
+   */
+  private monthRowHeight = computed(() => {
+    const zoom = this.state.zoom();
+    if (zoom <= 1 || !this.gridHeight()) return null;
+    const weeks = this.monthGrid().weeks;
+    return ((this.gridHeight() - (weeks - 1) * GRID_GAP) / weeks) * zoom;
+  });
   protected maxChips = computed(() => {
     if (!this.gridHeight()) return 99; // until the first measurement
+    const text = this.textZoom();
     const weeks = this.monthGrid().weeks;
-    const rowHeight = (this.gridHeight() - (weeks - 1) * GRID_GAP) / weeks;
-    return Math.max(1, Math.floor((rowHeight - CELL_CHROME) / CHIP_HEIGHT));
+    const rowHeight = this.monthRowHeight() ?? (this.gridHeight() - (weeks - 1) * GRID_GAP) / weeks;
+    return Math.max(1, Math.floor((rowHeight - CELL_CHROME * text) / (CHIP_HEIGHT * text)));
   });
 
   // ---- Events ----
@@ -170,12 +194,67 @@ export class Calendar {
     // Day and week views: scroll so the current time is in the middle (the browser stops at the top or bottom).
     // Runs when the time grid appears and on each move to another day or week, but not on the clock's tick, so it
     // never yanks the grid back while someone is scrolling it.
+    // A zoom alone keeps the time that was in the middle there instead.
     afterRenderEffect(() => {
-      const el = this.timeBody()?.nativeElement;
-      this.state.view();
-      this.state.date();
+      const el = this.timeBody()?.nativeElement ?? null;
+      const view = this.state.view();
+      const date = this.state.date().getTime();
+      const hour = this.hourHeight();
       if (!el) return;
-      untracked(() => this.centerOnNow('instant'));
+      untracked(() => {
+        const moved = el !== this.shown.el || view !== this.shown.view || date !== this.shown.date;
+        this.shown = { el, view, date };
+        if (moved) this.centerOnNow('instant');
+        else el.scrollTop = this.gridMiddle * hour - el.clientHeight / 2;
+      });
+    });
+
+    // Where the time grid is, for the zoom above. Any scroll counts here, the grid's own re-centring too.
+    effect((onCleanup) => {
+      const el = this.timeBody()?.nativeElement;
+      if (!el) return;
+      const note = () => (this.gridMiddle = (el.scrollTop + el.clientHeight / 2) / this.hourHeight());
+      el.addEventListener('scroll', note, { passive: true });
+      onCleanup(() => el.removeEventListener('scroll', note));
+    });
+
+    // Zoom by pinching on a touch screen, or with Ctrl and the mouse wheel (a laptop's touchpad pinch, too)
+    effect((onCleanup) => {
+      const el = this.view()?.nativeElement;
+      if (!el) return;
+      let startDistance = 0;
+      let startZoom = 1;
+      const distance = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      const onStart = (e: TouchEvent) => {
+        if (e.touches.length !== 2) return;
+        startDistance = distance(e.touches);
+        startZoom = this.state.zoom();
+      };
+      const onMove = (e: TouchEvent) => {
+        if (e.touches.length !== 2 || !startDistance) return;
+        if (e.cancelable) e.preventDefault(); // the pinch zooms the calendar, not the page
+        this.state.setZoom((startZoom * distance(e.touches)) / startDistance);
+      };
+      const onEnd = (e: TouchEvent) => {
+        if (e.touches.length < 2) startDistance = 0;
+      };
+      const onWheel = (e: WheelEvent) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault(); // not the browser's own zoom
+        this.state.setZoom(this.state.zoom() * Math.exp(-e.deltaY / 300));
+      };
+      el.addEventListener('touchstart', onStart, { passive: true });
+      el.addEventListener('touchmove', onMove, { passive: false });
+      el.addEventListener('touchend', onEnd, { passive: true });
+      el.addEventListener('touchcancel', onEnd, { passive: true });
+      el.addEventListener('wheel', onWheel, { passive: false });
+      onCleanup(() => {
+        el.removeEventListener('touchstart', onStart);
+        el.removeEventListener('touchmove', onMove);
+        el.removeEventListener('touchend', onEnd);
+        el.removeEventListener('touchcancel', onEnd);
+        el.removeEventListener('wheel', onWheel);
+      });
     });
 
     // Note when someone uses the time grid, so the idle re-centre leaves them alone. These are the user's own
@@ -258,9 +337,11 @@ export class Calendar {
   // ---- Template data ----
   protected gridClass = computed(() => `${this.state.view()}-view`);
 
-  protected monthRows = computed(() =>
-    this.state.view() === 'month' ? `repeat(${this.monthGrid().weeks}, minmax(0, 1fr))` : null,
-  );
+  protected monthRows = computed(() => {
+    if (this.state.view() !== 'month') return null;
+    const row = this.monthRowHeight();
+    return `repeat(${this.monthGrid().weeks}, ${row ? `${row}px` : 'minmax(0, 1fr)'})`;
+  });
 
   protected monthCells = computed(() => {
     const g = this.monthGrid();
@@ -353,10 +434,11 @@ export class Calendar {
     }
     if (cluster.length) layoutCluster();
 
+    const hour = this.hourHeight();
     return items.map(({ ev, startMin, endMin, col, cols }) => ({
       ev,
-      top: (startMin / 60) * HOUR_HEIGHT,
-      height: ((endMin - startMin) / 60) * HOUR_HEIGHT,
+      top: (startMin / 60) * hour,
+      height: ((endMin - startMin) / 60) * hour,
       left: (col / cols) * 100,
       width: 100 / cols,
     }));
