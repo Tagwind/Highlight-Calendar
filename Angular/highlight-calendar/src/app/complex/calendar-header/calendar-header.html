@@ -39,6 +39,14 @@
 <hl-button icon="chevron-right" (click)="state.step(1)" />
 
 <ng-template #profileRow let-opt let-selected="selected">
+  <!-- Their avatar, in their color: the color their events have on the calendar -->
+  @let p = profileById().get(opt.value);
+  <hl-avatar
+    size="xs"
+    [icon]="p?.icon ?? null"
+    [color]="p?.color ?? null"
+    [label]="opt.label.charAt(0).toUpperCase()"
+  />
   <span class="filter-row__name">{{ opt.label }}</span>
   <hl-toggle inert [checked]="selected" />
 </ng-template>

@@ -1,0 +1,18 @@
+@if (faces().length) {
+  <span class="faces" aria-hidden="true">
+    @for (f of faces(); track f.id) {
+      <span class="face" [style.background]="f.color">
+        @if (f.icon) {
+          <hl-icon [name]="f.icon" [size]="iconPx()" />
+        } @else {
+          {{ f.letter }}
+        }
+      </span>
+    }
+    @if (more()) {
+      <span class="more">+{{ more() }}</span>
+    }
+  </span>
+  <!-- The names, for screen readers only (the avatars are hidden from them) -->
+  <span class="names">For {{ names() }}:</span>
+}

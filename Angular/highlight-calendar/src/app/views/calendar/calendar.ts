@@ -18,7 +18,7 @@ import { CalendarState } from '../../services/calendar-state';
 import { ProfileFilter } from '../../services/profile-filter.service';
 import { CalendarEvent } from '../../models/calendar-event';
 import { isAllDay, parseEventDate, sameDay, stripTime, weekRange } from '../../utils/date-utils';
-import { DayCard, EventFormDialog } from '../../complex';
+import { DayCard, EventFormDialog, EventPeople } from '../../complex';
 import { Countdown } from '../../complex/countdown/countdown';
 import { MajorEventChip } from '../../complex/major-event-chip/major-event-chip';
 import { FloatingActionButton } from '../../base-components';
@@ -37,7 +37,7 @@ const RECENTER_IDLE_MS = 3 * 60_000; // the day and week views scroll back to th
 
 @Component({
   selector: 'hl-calendar',
-  imports: [Countdown, DayCard, EventFormDialog, FloatingActionButton, MajorEventChip],
+  imports: [Countdown, DayCard, EventFormDialog, EventPeople, FloatingActionButton, MajorEventChip],
   templateUrl: './calendar.html',
   styleUrl: './calendar.scss',
 })
@@ -169,6 +169,11 @@ export class Calendar {
   // What the Filter in the header lets through. Hidden events are still loaded, they just aren't drawn.
   private filter = inject(ProfileFilter);
   private visibleEvents = computed(() => this.events().filter((ev) => this.filter.isEventVisible(ev)));
+
+  /** Who each event is for, as avatars on it: day and week always, the month only once zoomed in (room). */
+  protected showFaces = computed(() => this.state.view() !== 'month' || this.state.zoom() > 1);
+  /** The size of a profile's icon on an event, following the zoom of its text. */
+  protected faceIconPx = computed(() => Math.round(11 * this.textZoom()));
 
   constructor() {
     // Added or changed on another screen, synced from Google, or recolored with a profile: shown within a second.

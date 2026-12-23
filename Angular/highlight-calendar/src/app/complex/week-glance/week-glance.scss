@@ -148,7 +148,23 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  // The time, with who it's for at the end of the line
+  &__meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+
+    hl-event-people {
+      margin-left: auto;
+      font-size: 0.72rem;
+    }
+  }
   &__time {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 0.72rem;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;

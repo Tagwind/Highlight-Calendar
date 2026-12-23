@@ -229,6 +229,9 @@
 
 .event-block {
   position: absolute;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35em;
   padding: 0.17em 0.5em;
   // a thin gap from the next column and from overlapping events
   box-shadow: 0 0 0 1px var(--bg-surface);
@@ -282,3 +285,9 @@ button.event-chip {
   min-width: 0;
   padding: 0 4px; // the grid has no gap, so space the chips here
 } // lets long titles truncate with an ellipsis
+
+.event-block__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}

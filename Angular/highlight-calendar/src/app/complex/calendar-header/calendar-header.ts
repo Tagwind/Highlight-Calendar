@@ -1,5 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import { Button, DropDown, DropDownOption, Toggle } from '../../base-components';
+import { AvatarComponent, Button, DropDown, DropDownOption, Toggle } from '../../base-components';
 import { CalendarState, ViewMode, ZOOM_MAX, ZOOM_MIN } from '../../services/calendar-state';
 import { ProfileFilter } from '../../services/profile-filter.service';
 import { ProfileService } from '../../services/profile.service';
@@ -10,7 +10,7 @@ import { DateLabel } from '../date-label/date-label';
  * Shown in the header bar. */
 @Component({
   selector: 'hl-calendar-header',
-  imports: [DropDown, Button, DateLabel, Toggle],
+  imports: [AvatarComponent, DropDown, Button, DateLabel, Toggle],
   templateUrl: './calendar-header.html',
   styleUrl: './calendar-header.scss',
 })
@@ -34,6 +34,8 @@ export class CalendarHeader {
   protected profileOptions = computed<DropDownOption[]>(() =>
     this.profiles.profiles.value().map((p) => ({ value: String(p.id), label: p.name })),
   );
+  /** Each profile by its id as a string (the option values), for its avatar in the Filter. */
+  protected profileById = computed(() => new Map(this.profiles.profiles.value().map((p) => [String(p.id), p])));
   protected visibleProfileIds = computed(() => this.filter.visibleIds().map(String));
 
   protected onFilterChange(v: string | string[] | null) {

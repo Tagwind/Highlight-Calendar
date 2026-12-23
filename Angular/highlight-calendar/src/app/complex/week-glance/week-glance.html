@@ -55,7 +55,11 @@
             (click)="edit(item.ev)"
           >
             <span class="event__title">{{ item.ev.title }}</span>
-            <span class="event__time">{{ item.time }}</span>
+            <!-- When it is, and who it's for -->
+            <span class="event__meta">
+              <span class="event__time">{{ item.time }}</span>
+              <hl-event-people [event]="item.ev" />
+            </span>
           </button>
         }
       </div>

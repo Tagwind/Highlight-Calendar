@@ -1,5 +1,6 @@
 export * from './calendar-header/calendar-header';
 export * from './date-label/date-label';
+export * from './event-people/event-people';
 export * from './day-card/day-card';
 export * from './header-bar/header-bar';
 export * from './holiday-overlay/holiday-overlay';

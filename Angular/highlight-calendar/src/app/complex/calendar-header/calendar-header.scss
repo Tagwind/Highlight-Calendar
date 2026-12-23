@@ -28,6 +28,12 @@ hl-drop-down {
   }
 }
 
+// A Filter row: the profile's avatar, its name, and its switch
+hl-avatar {
+  flex-shrink: 0;
+  margin-right: 0.625rem;
+}
+
 .filter-row__name {
   flex: 1;
   min-width: 0;

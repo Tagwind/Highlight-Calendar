@@ -12,6 +12,7 @@ import { WeatherService } from '../../services/weather.service';
 import { isAllDay, parseEventDate, sameDay } from '../../utils/date-utils';
 import { deviceTimeZone, timeFormatter } from '../../utils/time-utils';
 import { EventFormDialog } from '../event-form-dialog/event-form-dialog';
+import { EventPeople } from '../event-people/event-people';
 
 /** How many days get a tile of their own; the eighth tile sums up the days after. */
 const DAYS = 7;
@@ -38,7 +39,7 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
  */
 @Component({
   selector: 'hl-week-glance',
-  imports: [Chip, EventFormDialog, Icon, RouterLink],
+  imports: [Chip, EventFormDialog, EventPeople, Icon, RouterLink],
   templateUrl: './week-glance.html',
   styleUrl: './week-glance.scss',
 })
