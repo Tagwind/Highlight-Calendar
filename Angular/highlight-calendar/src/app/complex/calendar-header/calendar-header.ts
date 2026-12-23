@@ -21,6 +21,8 @@ export class CalendarHeader {
 
   protected readonly zoomMin = ZOOM_MIN;
   protected readonly zoomMax = ZOOM_MAX;
+  /** The zoom as a percentage, on the button that sets it back to 100%. */
+  protected readonly zoomPercent = computed(() => `${Math.round(this.state.zoom() * 100)}%`);
 
   protected viewOptions: DropDownOption[] = [
     { value: 'month', label: 'Month' },

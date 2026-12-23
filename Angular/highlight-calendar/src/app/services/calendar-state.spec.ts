@@ -89,3 +89,20 @@ describe('CalendarState zoom', () => {
     localStorage.removeItem('hl-calendar-zoom');
   });
 });
+
+describe('CalendarState zoom reset', () => {
+  it('sets only the view showing back to normal size', () => {
+    localStorage.removeItem('hl-calendar-zoom');
+    TestBed.resetTestingModule();
+    const state = TestBed.inject(CalendarState);
+    state.view.set('week');
+    state.setZoom(1.6);
+    state.view.set('day');
+    state.setZoom(2);
+    state.resetZoom();
+    expect(state.zoom()).toBe(1);
+    state.view.set('week');
+    expect(state.zoom()).toBe(1.6);
+    localStorage.removeItem('hl-calendar-zoom');
+  });
+});

@@ -8,12 +8,22 @@ hl-drop-down {
   width: auto;
 }
 
-// Zoom out and in, side by side. On a phone, pinch instead: there's no room for them.
+// Zoom out, the zoom (a tap sets it back to 100%), and zoom in. On a phone there's no room for out and in, so
+// pinch instead: only the way back to 100% shows, and only while zoomed.
 .zoom {
   display: flex;
   gap: 0.375rem;
+}
 
-  @media (max-width: 600px) {
+.zoom__reset {
+  display: grid; // so the button inside fills the width below
+  min-width: 4.25rem; // the same width from 75% to 200%, so + doesn't move during a pinch
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+  .zoom__step,
+  .zoom__reset:not(.zoom__reset--zoomed) {
     display: none;
   }
 }

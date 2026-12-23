@@ -95,6 +95,11 @@ export class CalendarState {
     }
   }
 
+  /** Back to the normal size, for the view showing. */
+  resetZoom() {
+    this.setZoom(1);
+  }
+
   /** One step in (1) or out (-1), to the next whole step: after a pinch to 1.1, in goes to 1.25 and out to 1. */
   zoomBy(dir: 1 | -1) {
     const steps = this.zoom() / ZOOM_STEP;
