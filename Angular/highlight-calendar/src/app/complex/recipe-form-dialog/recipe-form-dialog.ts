@@ -14,7 +14,7 @@ import {
   RecipeDuplicate,
   RecipeSource,
 } from '../../models';
-import { CHECKED_ELSEWHERE, isCheckedElsewhere, MealService, ToastService } from '../../services';
+import { CHECKED_ELSEWHERE, isCheckedElsewhere, MealService, SetupService, ToastService } from '../../services';
 import { toISO } from '../../utils/date-utils';
 import { recipePicture } from '../../utils/recipe-picture';
 
@@ -61,6 +61,7 @@ export class RecipeFormDialog {
 
   private readonly meals = inject(MealService);
   private readonly toast = inject(ToastService);
+  private readonly setup = inject(SetupService);
 
   protected readonly slots = MEAL_SLOTS;
   protected readonly slotLabels = MEAL_SLOT_LABELS;
@@ -88,6 +89,16 @@ export class RecipeFormDialog {
   protected readonly imageId = signal<number | null>(null);
   /** The kept picture wouldn't load: hidden, but kept (it isn't the site's to lose). */
   protected readonly keptImageFailed = signal(false);
+  /** A photo can be added everywhere but on the wall display, which has no camera or photos to pick from. */
+  protected readonly canAddPhoto = computed(() => !this.setup.status()?.wall_display);
+  /**
+   * "Paste photo" reads the clipboard itself, which browsers only allow on https and localhost. Ctrl+V works on
+   * every address (onPaste), so a computer is told about that instead.
+   */
+  protected readonly canReadClipboard = typeof navigator !== 'undefined' && !!navigator.clipboard?.read;
+  protected readonly onComputer = !isPhoneSized();
+  protected readonly addingPhoto = signal(false);
+  protected readonly photoError = signal<string | null>(null);
   protected readonly picture = computed(() =>
     this.keptImageFailed() ? null : recipePicture({ image_id: this.imageId(), image_url: this.imageUrl() }),
   );
@@ -153,6 +164,8 @@ export class RecipeFormDialog {
     this.imageUrl.set(r?.image_url ?? null);
     this.imageId.set(r?.image_id ?? null);
     this.keptImageFailed.set(false);
+    this.addingPhoto.set(false);
+    this.photoError.set(null);
     this.planDay.set(null);
     this.planSlot.set(this.slotFor(r?.category ?? null));
     this.submitted.set(false);
@@ -249,6 +262,67 @@ export class RecipeFormDialog {
   }
 
   /** A picture that won't load (moved, or the site won't share it) is left out rather than shown broken. */
+  /** A photo picked or taken (a phone offers the camera or its photos): kept on the server, saved with the recipe. */
+  protected async onPhoto(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = ''; // so picking the same file again still counts
+    if (file) await this.addPhoto(file);
+  }
+
+  /**
+   * Ctrl+V anywhere in the form with a picture copied (from a web page, a screenshot, a file). Text pasted into a
+   * box is left alone: a picture is only taken from the clipboard when it holds no text, or the paste isn't into a
+   * box.
+   */
+  protected onPaste(event: ClipboardEvent) {
+    if (!this.canAddPhoto() || this.saving() || this.addingPhoto() || !event.clipboardData) return;
+    const image = [...event.clipboardData.files].find((f) => f.type.startsWith('image/'));
+    if (!image) return;
+    const target = event.target as HTMLElement | null;
+    const intoBox = !!target?.closest('input, textarea, [contenteditable="true"]');
+    if (intoBox && event.clipboardData.getData('text/plain')) return;
+    event.preventDefault();
+    void this.addPhoto(image);
+  }
+
+  /** "Paste photo": the picture on the clipboard (https and localhost only, see canReadClipboard). */
+  protected async pastePhoto() {
+    this.photoError.set(null);
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((t) => t.startsWith('image/'));
+        if (type) {
+          await this.addPhoto(await item.getType(type));
+          return;
+        }
+      }
+      this.photoError.set('There is no picture copied. Copy one first, then paste it.');
+    } catch {
+      this.photoError.set("Couldn't read what you copied. Copy the picture again, then paste it.");
+    }
+  }
+
+  private async addPhoto(file: Blob) {
+    this.addingPhoto.set(true);
+    this.photoError.set(null);
+    try {
+      this.imageId.set(await this.meals.addRecipePhoto(file));
+      this.keptImageFailed.set(false);
+    } catch (err) {
+      this.photoError.set(err instanceof Error ? err.message : "Couldn't add the photo");
+    } finally {
+      this.addingPhoto.set(false);
+    }
+  }
+
+  /** No picture at all: the kept one and the website's (otherwise the website's would come back). */
+  protected removePhoto() {
+    this.imageId.set(null);
+    this.imageUrl.set(null);
+    this.keptImageFailed.set(false);
+    this.photoError.set(null);
+  }
+
   protected onImageError() {
     if (this.imageId()) this.keptImageFailed.set(true);
     else this.imageUrl.set(null);

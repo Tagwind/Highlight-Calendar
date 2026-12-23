@@ -320,6 +320,13 @@ export class MealService {
     return recipe;
   }
 
+  /** Keeps a photo added to a recipe in its form; answers the picture's id, which the recipe is saved with. */
+  async addRecipePhoto(photo: Blob): Promise<number> {
+    const image = await shrinkImage(photo, 1600);
+    const { image_id } = await this.api.send<{ image_id: number }>('POST', '/api/recipe-images', { image });
+    return image_id;
+  }
+
   // --- settings ---
 
   getRecipeSettings(): Promise<RecipeSettings> {

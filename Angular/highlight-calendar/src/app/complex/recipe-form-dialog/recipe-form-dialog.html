@@ -1,5 +1,5 @@
 <hl-dialog [(open)]="open" [animation]="'bottom'">
-  <form class="form" novalidate (submit)="onSubmit($event, titleInput)">
+  <form class="form" novalidate (submit)="onSubmit($event, titleInput)" (paste)="onPaste($event)">
     <div class="body">
       <h2 class="heading">{{ editing() ? 'Change recipe' : imported() ? 'Check the recipe' : 'New recipe' }}</h2>
       @if (imported()) {
@@ -26,6 +26,44 @@
 
       @if (picture(); as src) {
         <img class="picture" alt="" referrerpolicy="no-referrer" [src]="src" (error)="onImageError()" />
+      }
+      @if (canAddPhoto()) {
+        <div class="photo">
+          <input #photoInput type="file" accept="image/*" hidden (change)="onPhoto(photoInput)" />
+          <button
+            type="button"
+            class="photo__button"
+            [disabled]="saving() || addingPhoto()"
+            (click)="photoInput.click()"
+          >
+            {{ addingPhoto() ? 'Adding photo…' : picture() ? 'Change photo' : 'Add a photo' }}
+          </button>
+          @if (picture() && !addingPhoto()) {
+            <button
+              type="button"
+              class="photo__button photo__button--quiet"
+              [disabled]="saving()"
+              (click)="removePhoto()"
+            >
+              Remove photo
+            </button>
+          }
+          @if (canReadClipboard && !addingPhoto()) {
+            <button
+              type="button"
+              class="photo__button photo__button--quiet"
+              [disabled]="saving()"
+              (click)="pastePhoto()"
+            >
+              Paste photo
+            </button>
+          } @else if (onComputer && !addingPhoto()) {
+            <span class="hint">or copy a picture and press Ctrl+V</span>
+          }
+          @if (photoError(); as error) {
+            <p class="error" role="alert">{{ error }}</p>
+          }
+        </div>
       }
 
       <fieldset class="fields" [disabled]="saving()">
@@ -261,7 +299,7 @@
           Discard
         </button>
       }
-      <button type="submit" class="save" [disabled]="saving()">
+      <button type="submit" class="save" [disabled]="saving() || addingPhoto()">
         {{ saving() ? 'Saving…' : editing() ? 'Save' : planDay() ? 'Save and plan' : 'Save recipe' }}
       </button>
     </div>

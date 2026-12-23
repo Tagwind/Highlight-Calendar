@@ -190,4 +190,28 @@ assert c.get(f"/api/recipes/{soup['id']}").get_json()["image_id"], "switching on
 assert "https://cdn.example.com/gone.jpg" in fetched  # ... and tries the failed ones again
 print("7 ok: switched off, no new pictures are kept and none deleted; switched on, the missing ones are fetched")
 
+# --- a photo added in the form (kept even with the setting off) ---------------------------------------------
+assert c.post("/api/recipe-images", json={"image": "not base64!"}).status_code == 400
+assert c.post("/api/recipe-images", json={"image": base64.b64encode(bytes([0xFF, 0xD8]) + b"junk").decode()}).status_code == 400
+c.patch("/api/settings/recipes", json={"keep_pictures": False})
+r = c.post("/api/recipe-images", json={"image": photo})
+assert r.status_code == 201, r.get_json()
+added = r.get_json()["image_id"]
+assert Image.open(io.BytesIO(c.get(f"/api/recipe-images/{added}").data)).size == (800, 600)
+toast = c.post("/api/recipes", json={"title": "Toast", "image_id": added}).get_json()
+assert toast["image_id"] == added
+# Changed for another photo: the first one goes
+again = c.post("/api/recipe-images", json={"image": photo}).get_json()["image_id"]
+c.patch(f"/api/recipes/{toast['id']}", json={"image_id": again})
+assert added not in images() and again in images()
+# Removed (and a web picture removed too, with its address)
+c.patch(f"/api/recipes/{toast['id']}", json={"image_id": None, "image_url": None})
+assert c.get(f"/api/recipes/{toast['id']}").get_json()["image_id"] is None and again not in images()
+c.patch("/api/settings/recipes", json={"keep_pictures": True})
+soup = c.get(f"/api/recipes/{soup['id']}").get_json()
+c.patch(f"/api/recipes/{soup['id']}", json={"image_id": None, "image_url": None})
+assert c.get(f"/api/recipes/{soup['id']}").get_json()["image_id"] is None
+assert c.get("/api/settings/setup").get_json()["wall_display"] is False  # not running as the Pi's service
+print("8 ok: a photo added in the form is kept, replaced and removed; the test server isn't a wall display")
+
 print("ALL PASSED")

@@ -16,6 +16,9 @@ A picture no recipe or draft points at any more is deleted when its recipe is de
 the daily tidy (prune_orphans) deletes ones never used (a photo read but never saved) after a day.
 
     GET   /api/recipe-images/<id>     the picture (a JPEG; an id's picture never changes, so it is cached for good)
+    POST  /api/recipe-images          {image: base64 JPEG or PNG}: a photo added to a recipe in its form (a phone's
+                                      camera or library). Kept whatever the setting says: there is no web picture
+                                      to fall back on. Answers {image_id}, which the recipe is then saved with
     GET   /api/settings/recipes       {keep_pictures, saved_pictures, saved_bytes}
     PATCH /api/settings/recipes       {keep_pictures}
 """
@@ -323,6 +326,28 @@ def get_image(image_id):
     response = Response(row["data"], mimetype="image/jpeg")
     response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
+
+
+@recipe_pictures_bp.route("/api/recipe-images", methods=["POST"])
+def add_image():
+    from blueprints.events_ai import _BadRequest, _image_from
+
+    try:
+        photo = _image_from(json_object().get("image"))
+    except _BadRequest as exc:
+        return jsonify({"error": str(exc)}), 400
+    try:
+        data = shrink(photo)
+    except PictureError:
+        return jsonify({"error": "That photo couldn't be read. Try a JPEG or PNG photo."}), 400
+    db = get_db()
+    try:
+        image_id = save(db, data)
+        db.commit()
+    finally:
+        db.close()
+    # Nothing points at it until the recipe is saved; the daily tidy deletes it if that never happens
+    return jsonify({"image_id": image_id}), 201
 
 
 def _status(db):

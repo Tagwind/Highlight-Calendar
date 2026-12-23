@@ -63,6 +63,7 @@ def get_setup():
     return jsonify({
         "complete": bool(row and row["value"] == "1"),
         "on_server": _on_server(),
+        "wall_display": _on_wall_display(),
         "addresses": _phone_addresses(),
     })
 
@@ -70,6 +71,14 @@ def get_setup():
 def _on_server():
     import mdns
     return (request.remote_addr or "") in mdns.own_addresses()
+
+
+def _on_wall_display():
+    """This browser is the installed calendar's own screen (the kiosk): on the server's machine, and the server runs
+    as the highlight service. A PC running the backend for development isn't one, so its own browser gets what a
+    phone gets (adding a photo, for one)."""
+    from blueprints.updates import under_service
+    return under_service() and _on_server()
 
 
 def _phone_addresses():

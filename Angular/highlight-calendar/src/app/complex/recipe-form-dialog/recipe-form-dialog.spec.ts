@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PendingRecipe, RecipeDraft, RecipeInput } from '../../models';
-import { ApiError, IconService, MealService, ToastService } from '../../services';
+import { ApiError, IconService, MealService, SetupService, ToastService } from '../../services';
 import { RecipeFormDialog } from './recipe-form-dialog';
 
 const draft: RecipeDraft = {
@@ -167,5 +167,113 @@ describe('RecipeFormDialog reviewing a recipe that waits for review', () => {
     form.open.set(false);
     await settle();
     expect(toasts).toEqual(['Already checked on another screen']);
+  });
+});
+
+describe('RecipeFormDialog adding a photo', () => {
+  let fixture: ComponentFixture<RecipeFormDialog>;
+  let form: RecipeFormDialog;
+  let saved: RecipeInput[];
+  const status = signal<{ wall_display: boolean } | null>(null);
+
+  const settle = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  const buttons = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('.photo__button')].map((b) => b.textContent!.trim());
+  const inside = () =>
+    form as unknown as {
+      title: { set(value: string): void };
+      onPhoto(input: HTMLInputElement): Promise<void>;
+      removePhoto(): void;
+      onSubmit(event: Event, titleInput: HTMLInputElement): Promise<void>;
+    };
+
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+    };
+  });
+
+  beforeEach(async () => {
+    saved = [];
+    status.set({ wall_display: false });
+    await TestBed.configureTestingModule({
+      imports: [RecipeFormDialog],
+      providers: [
+        { provide: IconService, useValue: { icons: signal({}) } },
+        { provide: ToastService, useValue: { show: () => undefined } },
+        { provide: SetupService, useValue: { status } },
+        {
+          provide: MealService,
+          useValue: {
+            addRecipePhoto: async () => 42,
+            addRecipe: async (input: RecipeInput) => {
+              saved.push(input);
+              return { ...input, id: 1 };
+            },
+          },
+        },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(RecipeFormDialog);
+    form = fixture.componentInstance;
+    form.open.set(true);
+    await settle();
+  });
+
+  afterEach(() => fixture.destroy());
+
+  it('adds a photo to a new recipe, shows it, and saves the recipe with it', async () => {
+    expect(buttons()).toEqual(['Add a photo']);
+    const input = { files: [new Blob(['x'], { type: 'image/jpeg' })], value: 'pie.jpg' };
+    await inside().onPhoto(input as unknown as HTMLInputElement);
+    await settle();
+    expect(document.querySelector<HTMLImageElement>('img.picture')!.getAttribute('src')).toBe('/api/recipe-images/42');
+    expect(buttons()).toEqual(['Change photo', 'Remove photo']);
+    expect(input.value).toBe('');
+
+    inside().title.set('Pie');
+    await inside().onSubmit(new Event('submit'), document.createElement('input'));
+    expect(saved[0].image_id).toBe(42);
+  });
+
+  it('removes the photo, and the website picture with it', async () => {
+    await inside().onPhoto({ files: [new Blob(['x'])], value: '' } as unknown as HTMLInputElement);
+    inside().removePhoto();
+    await settle();
+    expect(document.querySelector('img.picture')).toBeNull();
+    expect(buttons()).toEqual(['Add a photo']);
+  });
+
+  it('takes a picture pasted with Ctrl+V, but leaves text pasted into a box alone', async () => {
+    const paste = (target: Element, text: string) => {
+      const event = {
+        clipboardData: { files: [new File(['x'], 'image.png', { type: 'image/png' })], getData: () => text },
+        target,
+        preventDefault: vi.fn(),
+      };
+      (form as unknown as { onPaste(e: unknown): void }).onPaste(event);
+      return event.preventDefault;
+    };
+    // Copied cells or text that come with a picture of themselves: pasted into the box as text
+    expect(paste(document.querySelector('#recipe-title')!, 'Pie')).not.toHaveBeenCalled();
+    expect(document.querySelector('img.picture')).toBeNull();
+    // A picture copied from a page: taken, wherever the form has focus
+    expect(paste(document.querySelector('#recipe-title')!, '')).toHaveBeenCalled();
+    await settle();
+    await settle();
+    expect(document.querySelector<HTMLImageElement>('img.picture')!.getAttribute('src')).toBe('/api/recipe-images/42');
+  });
+
+  it("doesn't offer it on the wall display", async () => {
+    status.set({ wall_display: true });
+    await settle();
+    expect(buttons()).toEqual([]);
   });
 });
