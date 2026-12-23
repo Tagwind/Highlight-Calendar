@@ -73,10 +73,18 @@
   }
 }
 
-// The page under the week bar; room at the bottom so the last row isn't under the + button
+// The page under the week bar; room at the bottom so the last row scrolls up clear of the + button. A spacer, not
+// bottom padding: some phone browsers drop the bottom padding of a scrolling flex column.
 .page {
   flex: 1;
   min-height: 0;
-  padding: 1rem 1rem max(6rem, calc(env(safe-area-inset-bottom) + 6rem));
+  padding: 1rem 1rem 0;
   overflow-y: auto;
+
+  &::after {
+    content: '';
+    display: block;
+    flex-shrink: 0;
+    height: calc(env(safe-area-inset-bottom, 0px) + 6.5rem);
+  }
 }

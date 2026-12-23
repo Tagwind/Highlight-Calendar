@@ -11,6 +11,15 @@
   flex-direction: column-reverse; // main button at the bottom, actions stack above it
   align-items: flex-end;
   z-index: var(--hl-fab-z, 20);
+  // The closed speed dial still takes up room above the button: let taps there reach the page underneath.
+  // Only the buttons (and the scrim, when open) take taps.
+  pointer-events: none;
+}
+
+.fab,
+.action,
+.scrim {
+  pointer-events: auto;
 }
 
 :host([data-size='sm']) {
