@@ -254,6 +254,38 @@ def setup_reboot(interactive, wanted=None):
         say(f"  [!!] Couldn't write {POLKIT_RULE} (sudo refused). Run ./install.sh again later.")
 
 
+
+# Raspberry Pi OS keeps the system log in memory only (40-rpi-volatile-storage.conf: Storage=volatile), so after the
+# power is cut, nothing says what the Pi was doing. This drop-in keeps it on the SD card, capped so it can't fill it.
+JOURNAL_CONF = "/etc/systemd/journald.conf.d/60-highlight-calendar.conf"
+
+
+def journal_conf_text():
+    return (f"# {MARKER}: made by install.py. Keeps the system log across restarts, so a freeze can be looked into.\n"
+            "[Journal]\nStorage=persistent\nSystemMaxUse=200M\n")
+
+
+def setup_logs(interactive, wanted=None):
+    """Keeps the system log on the SD card. Needs sudo, so only an install in a terminal adds it (an update has no
+    terminal for the password); wanted=False (--no-keep-logs) leaves it out."""
+    if wanted is False or not has_systemd():
+        return
+    try:
+        with open(JOURNAL_CONF, encoding="utf-8") as f:
+            if f.read() == journal_conf_text():
+                return
+    except OSError:
+        pass
+    if not interactive:
+        return  # nothing to say on every update; ./install.sh in a terminal adds it
+    if (sudo(["mkdir", "-p", os.path.dirname(JOURNAL_CONF)], interactive)
+            and sudo(["tee", JOURNAL_CONF], interactive, text=journal_conf_text())
+            and sudo(["systemctl", "restart", "systemd-journald"], interactive)):
+        say("  [ok] The system log is kept across restarts (at most 200 MB), so a freeze can be looked into "
+            "(install.py --no-keep-logs leaves it out)")
+    else:
+        say(f"  [!!] Couldn't write {JOURNAL_CONF} (sudo refused). Run ./install.sh again later.")
+
 # --- The kiosk ---------------------------------------------------------------------------------------------------
 
 def desktop():

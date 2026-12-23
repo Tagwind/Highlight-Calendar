@@ -249,6 +249,7 @@ def main(args):
     system_setup.setup_service(interactive, choice(args, "service"), restart="--no-restart" not in args)
     system_setup.setup_kiosk(interactive, choice(args, "kiosk"))
     system_setup.setup_reboot(interactive, choice(args, "auto-restart"))
+    system_setup.setup_logs(interactive, choice(args, "keep-logs"))
 
     say("\nDone. Next:")
     if os.path.isfile(system_setup.UNIT_PATH):

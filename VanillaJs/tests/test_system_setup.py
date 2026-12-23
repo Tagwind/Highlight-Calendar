@@ -190,6 +190,24 @@ ss.setup_reboot(interactive=True)  # already allowed
 assert calls == [], calls
 print("8 ok: the restart permission is added with the service without asking, unless --no-auto-restart")
 
+# --- the system log is kept across restarts: added in a terminal, left alone by updates -----------------------------
+ss.JOURNAL_CONF = os.path.join(etc, "systemd", "journald.conf.d", "60-highlight-calendar.conf")
+ss.has_systemd = lambda: True
+calls.clear()
+ss.setup_logs(interactive=False)  # an update: sudo would need the password
+ss.setup_logs(interactive=True, wanted=False)  # --no-keep-logs
+assert calls == [], calls
+ss.setup_logs(interactive=True)
+assert [c[0] for c in calls] == ["mkdir", "tee", "systemctl"] and calls[1] == ["tee", ss.JOURNAL_CONF], calls
+os.makedirs(os.path.dirname(ss.JOURNAL_CONF), exist_ok=True)
+with open(ss.JOURNAL_CONF, "w", encoding="utf-8") as f:
+    f.write(ss.journal_conf_text())
+calls.clear()
+ss.setup_logs(interactive=True)  # already there
+assert calls == [], calls
+assert "Storage=persistent" in ss.journal_conf_text() and "SystemMaxUse=" in ss.journal_conf_text()
+print("8b ok: the system log is kept on the SD card by an install in a terminal, not by updates")
+
 # --- the end of an install shows the calendar: a restart when one is waiting, else the kiosk started now -------------
 events = []
 ss.kiosk_installed = lambda: True
