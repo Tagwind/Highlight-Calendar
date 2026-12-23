@@ -9,11 +9,15 @@
   // The room inside the panel, after its border. A form that scrolls its own body should be no taller than
   // this (max-height: var(--hl-dialog-content-max-height)), or the panel gets a second scrollbar of its own.
   --hl-dialog-content-max-height: calc(var(--hl-dialog-max-height) - 2 * var(--hl-dialog-border));
+  // The same for width. Content wider than this is cut off on the right, so the page looks shifted right:
+  // size a dialog's content with width: min(var(--hl-dialog-content-max-width, 90vw), 560px), not a vw of its own.
+  --hl-dialog-max-width: 90vw;
+  --hl-dialog-content-max-width: calc(var(--hl-dialog-max-width) - 2 * var(--hl-dialog-border));
 
   border: none;
   padding: 0;
   background: transparent;
-  max-width: 90vw;
+  max-width: var(--hl-dialog-max-width);
   max-height: var(--hl-dialog-max-height);
 }
 
@@ -28,7 +32,7 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
   overflow: hidden;
-  max-width: 90vw;
+  max-width: var(--hl-dialog-max-width);
   max-height: var(--hl-dialog-max-height);
   overflow-y: auto;
 }

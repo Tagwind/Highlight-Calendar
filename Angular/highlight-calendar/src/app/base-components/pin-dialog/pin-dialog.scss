@@ -1,5 +1,5 @@
 .pin {
-  width: min(90vw, 340px);
+  width: min(var(--hl-dialog-content-max-width, 90vw), 340px);
   padding: 24px;
   display: grid;
   justify-items: center;

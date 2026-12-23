@@ -1,7 +1,7 @@
 // Sized to fill most of the screen inside your dialog; tune to taste.
 :host {
   display: block;
-  width: min(92vw, 720px);
+  width: min(var(--hl-dialog-content-max-width, 92vw), 720px);
   max-height: min(var(--hl-dialog-content-max-height, 90vh), 900px);
 }
 

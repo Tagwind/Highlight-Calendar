@@ -6,7 +6,7 @@
 .form {
   display: flex;
   flex-direction: column;
-  width: min(92vw, 480px);
+  width: min(var(--hl-dialog-content-max-width, 92vw), 480px);
   max-height: min(var(--hl-dialog-content-max-height, 90vh), 800px);
 }
 

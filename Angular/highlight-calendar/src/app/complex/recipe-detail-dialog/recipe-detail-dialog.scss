@@ -5,7 +5,7 @@
 .recipe {
   display: flex;
   flex-direction: column;
-  width: min(94vw, 760px);
+  width: min(var(--hl-dialog-content-max-width, 94vw), 760px);
   max-height: min(var(--hl-dialog-content-max-height, 90vh), 960px);
 }
 

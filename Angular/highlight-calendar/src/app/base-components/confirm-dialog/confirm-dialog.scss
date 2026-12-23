@@ -1,5 +1,5 @@
 .confirm {
-  width: min(90vw, 420px);
+  width: min(var(--hl-dialog-content-max-width, 90vw), 420px);
   padding: 24px;
   display: grid;
   gap: 12px;
