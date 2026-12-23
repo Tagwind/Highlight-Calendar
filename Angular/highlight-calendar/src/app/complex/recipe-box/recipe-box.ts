@@ -2,6 +2,7 @@ import { Component, computed, input, model, output, signal } from '@angular/core
 import { formatMinutes } from '../recipe-detail-dialog/recipe-detail-dialog';
 import { Icon } from '../../icon';
 import { Recipe, RECIPE_CATEGORIES, RECIPE_CATEGORY_LABELS, RecipeCategory } from '../../models';
+import { recipePicture } from '../../utils/recipe-picture';
 
 /** A section of the recipe box to show: one of them, the recipes in none, or all. */
 export type BoxSection = RecipeCategory | 'none' | 'all';
@@ -19,6 +20,8 @@ export type BoxSection = RecipeCategory | 'none' | 'all';
   templateUrl: './recipe-box.html',
 })
 export class RecipeBox {
+  /** The recipe's picture: the copy kept in the database, else its web address. */
+  protected readonly picture = recipePicture;
   readonly recipes = input<Recipe[]>([]);
   /** The section shown: one of them, those in none ('none'), or all of them, each under its heading. */
   readonly section = model<BoxSection>('all');

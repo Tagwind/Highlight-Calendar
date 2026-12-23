@@ -8,6 +8,7 @@ import { Icon } from '../../icon';
 import { Meal, MEAL_SLOT_LABELS, MEAL_SLOTS, MealPlanRequest, MealSlot, Recipe } from '../../models';
 import { CalendarState, FALLBACK_REFRESH_MS, LiveUpdatesService, MealService, ToastService } from '../../services';
 import { sameDay, toISO, weekRange } from '../../utils/date-utils';
+import { recipePicture } from '../../utils/recipe-picture';
 
 /** How often the plan is loaded again, for what was planned on the big screen. */
 /** How often it asks whether Hermes has answered, while it is planning. */
@@ -30,6 +31,8 @@ const MONTH_DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'num
   host: { '(document:visibilitychange)': 'onVisibility()' },
 })
 export class CompanionMeals {
+  /** The recipe's picture: the copy kept in the database, else its web address. */
+  protected readonly picture = recipePicture;
   private readonly mealService = inject(MealService);
   private readonly calendar = inject(CalendarState);
   private readonly toast = inject(ToastService);

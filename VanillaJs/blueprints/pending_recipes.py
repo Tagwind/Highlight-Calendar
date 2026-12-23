@@ -29,6 +29,7 @@ from flask import Blueprint, jsonify
 
 from api_utils import json_object
 from blueprints.notifications import remove_notification, upsert_notification
+import recipe_pictures
 from db import _json_list, get_db
 from recipe_import import clean_draft
 
@@ -281,9 +282,12 @@ def discard_pending_recipe(pending_id):
     """Discards one. 404 when it is already gone (e.g. checked on another screen), which the app treats as done."""
     db = get_db()
     try:
+        row = _get(db, pending_id)
         gone = db.execute("DELETE FROM pending_recipes WHERE id = ?", (pending_id,)).rowcount
         if gone:
             update_waiting(db)
+            # Its photo, unless something else uses it
+            recipe_pictures.drop_if_unused(db, _draft_of(row).get("image_id"))
         db.commit()
     finally:
         db.close()

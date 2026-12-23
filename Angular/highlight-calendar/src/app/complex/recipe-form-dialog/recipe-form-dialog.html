@@ -24,7 +24,7 @@
         </div>
       }
 
-      @if (imageUrl(); as src) {
+      @if (picture(); as src) {
         <img class="picture" alt="" referrerpolicy="no-referrer" [src]="src" (error)="onImageError()" />
       }
 

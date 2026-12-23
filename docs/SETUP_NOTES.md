@@ -396,6 +396,7 @@ Settings → General:
 - Countdown cycling; the time the "today is the day" pop-up starts.
 - Completed tasks behavior; "Up for grabs" and "Honey do" list names.
 - Sleep slideshow: the photo share or folder (section 6, with a wizard), the time per photo, and Auto sleep (Never, or after 5 minutes up to 4 hours untouched the calendar goes to the sleep screen by itself). Tapping the sleep screen wakes it back to the page it was on. Phones never auto-sleep.
+- Recipes: **Keep recipe pictures** (on by default). A recipe's picture is downloaded in the background after it is saved, shrunk to 800 pixels (about 100 KB) and kept in the database, and a recipe read from a photo keeps that photo. Kept pictures are in the backups and stay when a site removes its picture. Switching it on also fetches the pictures of recipes already in the box; the app also catches up 2 minutes after starting and then daily, for pictures that couldn't be fetched before. Switching it off keeps no new ones but deletes none (`recipe_pictures.py`).
 - Reward emails: who is emailed when a reward is redeemed (comma-separated, blank = nobody), with a "Send a test email" button. Sent through Hermes (section 5, "Sending email through Hermes"); until that is set up the setting says so. A failed reward email shows in the notification center.
 
 Settings → System:
@@ -492,7 +493,7 @@ A word-guessing game: guess the day's word in 6 tries. After each guess the lett
 
 ## 11. Backups
 
-Every night at 3:00 (the server's time) the app copies its database into the backup folder as `calendar-YYYYMMDD-HHMMSS.db` and keeps the newest 14 (`blueprints/backups.py`). The copy is made with SQLite's backup API while the app runs, checked (`PRAGMA quick_check`), and only then given its name, so a half-written copy never looks like a backup. If the Pi was off at 3:00, it backs up 10 minutes after starting once the last backup is more than a day old.
+Every night at 3:00 (the server's time) the app copies its database (everything it keeps, recipe pictures included, section 7) into the backup folder as `calendar-YYYYMMDD-HHMMSS.db` and keeps the newest 14 (`blueprints/backups.py`). The copy is made with SQLite's backup API while the app runs, checked (`PRAGMA quick_check`), and only then given its name, so a half-written copy never looks like a backup. If the Pi was off at 3:00, it backs up 10 minutes after starting once the last backup is more than a day old.
 
 **Where:** Settings → System → Backups. Empty means `backups/` next to the database, on the same SD card. That protects against mistakes, not a dead card, so the setting warns until a folder on another device is chosen.
 

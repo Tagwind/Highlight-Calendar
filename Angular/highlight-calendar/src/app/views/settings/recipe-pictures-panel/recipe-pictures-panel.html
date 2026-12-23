@@ -1,0 +1,27 @@
+<h3 class="setting-heading">Recipes</h3>
+<div class="setting-group">
+  <div class="setting-row">
+    <div class="setting-row__text">
+      <div class="setting-row__label">Keep recipe pictures</div>
+      <div class="setting-row__desc">
+        Saves a small copy of each recipe's picture in the calendar, and keeps the photo a recipe was read from. They
+        are then in the backups, and stay if the website removes or moves its picture. Switched off, a recipe only links
+        to the picture on the website. About 100 KB a picture.
+        @if (kept(); as k) {
+          {{ k }}.
+        }
+      </div>
+      @if (error(); as e) {
+        <p class="name-input__error" role="alert">{{ e }}</p>
+      }
+    </div>
+    <div class="setting-row__control">
+      <hl-toggle
+        ariaLabel="Keep recipe pictures"
+        [disabled]="!settings() || saving()"
+        [checked]="settings()?.keep_pictures ?? true"
+        (checkedChange)="setKeep($event)"
+      />
+    </div>
+  </div>
+</div>

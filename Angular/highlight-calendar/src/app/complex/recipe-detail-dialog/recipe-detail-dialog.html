@@ -2,14 +2,10 @@
   @if (recipe(); as r) {
     <article class="recipe">
       <div class="body">
-        @if (r.image_url && !imageFailed()) {
-          <img
-            class="picture"
-            alt=""
-            referrerpolicy="no-referrer"
-            [src]="r.image_url"
-            (error)="imageFailed.set(true)"
-          />
+        @if (picture(r); as src) {
+          @if (!imageFailed()) {
+            <img class="picture" alt="" referrerpolicy="no-referrer" [src]="src" (error)="imageFailed.set(true)" />
+          }
         }
         <h2 class="title">{{ r.title }}</h2>
         @if (details().length) {

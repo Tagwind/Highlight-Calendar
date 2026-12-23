@@ -54,8 +54,8 @@
                 [attr.aria-label]="(meal.suggested ? 'Suggested: ' : '') + slotLabels[meal.slot] + ', ' + meal.title"
                 (click)="editMeal(meal)"
               >
-                @if (recipe?.image_url) {
-                  <img class="meal__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="recipe!.image_url" />
+                @if (picture(recipe); as src) {
+                  <img class="meal__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="src" />
                 } @else {
                   <span class="meal__img meal__img--none" aria-hidden="true"><hl-icon name="meals" [size]="18" /></span>
                 }

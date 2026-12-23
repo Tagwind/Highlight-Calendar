@@ -2,8 +2,8 @@
   @for (p of items(); track p.id) {
     <li>
       <button type="button" class="row" (click)="picked.emit(p)">
-        @if (p.recipe.image_url) {
-          <img class="row__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="p.recipe.image_url" />
+        @if (picture(p.recipe); as src) {
+          <img class="row__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="src" />
         } @else {
           <span class="row__img row__img--blank"><hl-icon name="meals" [size]="22" /></span>
         }

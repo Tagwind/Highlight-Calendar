@@ -16,6 +16,7 @@ import {
 } from '../../models';
 import { CHECKED_ELSEWHERE, isCheckedElsewhere, MealService, ToastService } from '../../services';
 import { toISO } from '../../utils/date-utils';
+import { recipePicture } from '../../utils/recipe-picture';
 
 /** Lines of a text box, tidied, blank ones dropped. */
 const lines = (text: string) =>
@@ -83,6 +84,13 @@ export class RecipeFormDialog {
   protected readonly notes = signal('');
   protected readonly sourceUrl = signal('');
   protected readonly imageUrl = signal<string | null>(null);
+  /** The picture kept in the database, shown in place of imageUrl (utils/recipe-picture.ts). */
+  protected readonly imageId = signal<number | null>(null);
+  /** The kept picture wouldn't load: hidden, but kept (it isn't the site's to lose). */
+  protected readonly keptImageFailed = signal(false);
+  protected readonly picture = computed(() =>
+    this.keptImageFailed() ? null : recipePicture({ image_id: this.imageId(), image_url: this.imageUrl() }),
+  );
   /** For a new recipe: the day to put it on the plan (null: not now), and the slot. */
   protected readonly planDay = signal<Date | null>(null);
   protected readonly planSlot = signal<MealSlot>('dinner');
@@ -143,6 +151,8 @@ export class RecipeFormDialog {
     this.notes.set(r?.notes ?? '');
     this.sourceUrl.set(r?.source_url ?? '');
     this.imageUrl.set(r?.image_url ?? null);
+    this.imageId.set(r?.image_id ?? null);
+    this.keptImageFailed.set(false);
     this.planDay.set(null);
     this.planSlot.set(this.slotFor(r?.category ?? null));
     this.submitted.set(false);
@@ -168,6 +178,7 @@ export class RecipeFormDialog {
       prep_minutes: whole(this.prep()),
       cook_minutes: whole(this.cook()),
       image_url: this.imageUrl(),
+      image_id: this.imageId(),
       source_url: this.sourceUrl().trim() || null,
       notes: this.notes().trim() || null,
     };
@@ -239,7 +250,8 @@ export class RecipeFormDialog {
 
   /** A picture that won't load (moved, or the site won't share it) is left out rather than shown broken. */
   protected onImageError() {
-    this.imageUrl.set(null);
+    if (this.imageId()) this.keptImageFailed.set(true);
+    else this.imageUrl.set(null);
   }
 
   protected async onSubmit(event: Event, titleInput: HTMLInputElement) {
@@ -264,6 +276,7 @@ export class RecipeFormDialog {
       notes: this.notes().trim() || null,
       source_url: this.sourceUrl().trim() || null,
       image_url: this.imageUrl(),
+      image_id: this.imageId(),
     };
     this.saving.set(true);
     try {

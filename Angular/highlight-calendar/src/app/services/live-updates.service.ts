@@ -17,6 +17,7 @@ export type ChangeTopic =
   | 'meals'
   | 'meal_plans'
   | 'pending_recipes'
+  | 'recipe_pictures'
   | 'major_events'
   | 'notifications'
   | 'slideshow'

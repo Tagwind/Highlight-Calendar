@@ -41,6 +41,7 @@ from blueprints.lists import lists_bp
 from blueprints.meals import meals_bp
 from blueprints.meal_plans import meal_plans_bp
 from blueprints.pending_recipes import pending_recipes_bp
+from recipe_pictures import recipe_pictures_bp, scheduled as scheduled_recipe_pictures
 from blueprints.major_events import major_events_bp
 from blueprints.notifications import notifications_bp
 from blueprints.slideshow import slideshow_bp
@@ -67,6 +68,7 @@ app.register_blueprint(lists_bp)
 app.register_blueprint(meals_bp)
 app.register_blueprint(meal_plans_bp)
 app.register_blueprint(pending_recipes_bp)
+app.register_blueprint(recipe_pictures_bp)
 app.register_blueprint(major_events_bp)
 app.register_blueprint(notifications_bp)
 app.register_blueprint(slideshow_bp)
@@ -181,6 +183,10 @@ scheduler.add_job(scheduled_backup, "cron", hour=BACKUP_HOUR, minute=0, id="nigh
 if backup_overdue():
     scheduler.add_job(scheduled_backup, "date", run_date=datetime.now() + timedelta(minutes=10),
                       id="catch_up_backup")
+# Keeps the pictures recipes are missing (recipe_pictures.py: ones that couldn't be fetched before, or from before
+# pictures were kept) and tidies away unused ones: soon after starting, then daily
+scheduler.add_job(scheduled_recipe_pictures, "interval", hours=24, id="recipe_pictures",
+                  next_run_time=datetime.now() + timedelta(minutes=2), misfire_grace_time=3600, coalesce=True)
 # Checks GitHub for a newer version (blueprints/updates.py), and a few minutes after starting, after the first sync
 scheduler.add_job(scheduled_update_check, "interval", hours=CHECK_HOURS, id="update_check",
                   next_run_time=datetime.now() + timedelta(minutes=3), misfire_grace_time=3600, coalesce=True)

@@ -63,8 +63,8 @@
             "
             (click)="editMeal(meal)"
           >
-            @if (recipe?.image_url) {
-              <img class="meal__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="recipe!.image_url" />
+            @if (picture(recipe); as src) {
+              <img class="meal__img" alt="" loading="lazy" referrerpolicy="no-referrer" [src]="src" />
             }
             <span class="meal__title">{{ meal.title }}</span>
             @if (meal.suggested) {

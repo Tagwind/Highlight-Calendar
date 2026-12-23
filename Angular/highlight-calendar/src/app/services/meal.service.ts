@@ -8,6 +8,7 @@ import {
   Recipe,
   RecipeDraft,
   RecipeInput,
+  RecipeSettings,
   RecipeSource,
 } from '../models';
 import { toISO, weekRange } from '../utils/date-utils';
@@ -317,6 +318,17 @@ export class MealService {
       { signal },
     );
     return recipe;
+  }
+
+  // --- settings ---
+
+  getRecipeSettings(): Promise<RecipeSettings> {
+    return this.api.get<RecipeSettings>('/api/settings/recipes');
+  }
+
+  /** Whether recipe pictures are kept in the database. Switching it on fetches the ones already missing. */
+  setKeepPictures(on: boolean): Promise<RecipeSettings> {
+    return this.api.send<RecipeSettings>('PATCH', '/api/settings/recipes', { keep_pictures: on });
   }
 
   /** Has the AI read the recipe in a photo. Can take ~30s more when the model has to load first. */

@@ -853,6 +853,23 @@ def _v23_retired_profile_icons(db):
     db.execute(f"UPDATE profiles SET icon = NULL WHERE icon IN ({', '.join('?' * len(old))})", old)
 
 
+def _v24_recipe_images(db):
+    """recipe_images: recipe pictures kept in the database (recipe_pictures.py), so they are in the backups and
+    outlive a site that takes its picture down. One is a shrunk JPEG: of the recipe's image_url (from_url says
+    which address it was made from) or of the photo a recipe was read from (from_url NULL). recipes.image_id is the
+    recipe's picture; a draft waiting for review (pending_recipes.draft) may name one too."""
+    db.execute(
+        """CREATE TABLE IF NOT EXISTS recipe_images (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               data BLOB NOT NULL,                       -- a JPEG
+               from_url TEXT,                            -- the picture's web address; NULL for a photo
+               created_at TEXT NOT NULL DEFAULT (datetime('now'))
+           )"""
+    )
+    if "image_id" not in _columns(db, "recipes"):
+        db.execute("ALTER TABLE recipes ADD COLUMN image_id INTEGER REFERENCES recipe_images(id) ON DELETE SET NULL")
+
+
 def _copy_table(db, table):
     """The rest of a table rebuild: copy every row into {table}_new by column name (columns added by ALTER TABLE
     sit in a different order), then swap it in. Needs foreign keys off, or dropping the old table would cascade."""
@@ -888,6 +905,7 @@ MIGRATIONS = (
     (_v21_meal_plans, False),
     (_v22_setup_complete, False),
     (_v23_retired_profile_icons, False),
+    (_v24_recipe_images, False),
 )
 
 # Generated columns (_v4_utc_times) need SQLite 3.31 (Raspberry Pi OS Bullseye has 3.34).

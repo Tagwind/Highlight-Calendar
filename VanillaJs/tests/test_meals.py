@@ -114,7 +114,7 @@ assert draft == {
     "title": "Best Chili & Beans", "description": "Hearty.", "ingredients": ["1 lb beef", "2 cans beans"],
     "steps": ["Brown:", "Brown the beef.", "Add the beans and simmer."], "category": "dinner",
     "servings": "6 servings",
-    "prep_minutes": 15, "cook_minutes": 90, "image_url": "https://cdn.example.com/chili.jpg",
+    "prep_minutes": 15, "cook_minutes": 90, "image_url": "https://cdn.example.com/chili.jpg", "image_id": None,
     "source_url": "https://example.com/chili", "notes": None,
 }, draft
 

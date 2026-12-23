@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AiPanel } from './ai-panel/ai-panel';
 import { BasicsPanel } from './basics-panel/basics-panel';
 import { BackupPanel } from './backup-panel/backup-panel';
+import { RecipePicturesPanel } from './recipe-pictures-panel/recipe-pictures-panel';
 import { CalendarAccountsPanel } from './calendar-accounts-panel/calendar-accounts-panel';
 import { MajorEventsPanel } from './major-events-panel/major-events-panel';
 import { Profiles } from './profiles/profiles';
@@ -71,6 +72,7 @@ const DAY_OPTIONS: DropDownOption[][] = MONTH_DAYS.map((days) =>
     AiPanel,
     AvatarComponent,
     BackupPanel,
+    RecipePicturesPanel,
     BasicsPanel,
     Button,
     CalendarAccountsPanel,

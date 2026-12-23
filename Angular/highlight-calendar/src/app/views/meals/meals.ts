@@ -18,6 +18,7 @@ import {
   ToastService,
 } from '../../services';
 import { sameDay, toISO, weekRange } from '../../utils/date-utils';
+import { recipePicture } from '../../utils/recipe-picture';
 
 /** How often the meals screen loads the plan again, for what was added elsewhere. */
 /** How often it asks whether Hermes has answered, while it is planning. */
@@ -49,6 +50,8 @@ const PLAN_CHECK_MS = 5_000;
   templateUrl: './meals.html',
 })
 export class Meals {
+  /** The recipe's picture: the copy kept in the database, else its web address. */
+  protected readonly picture = recipePicture;
   private readonly mealService = inject(MealService);
   private readonly toast = inject(ToastService);
   private readonly calendar = inject(CalendarState);

@@ -42,6 +42,11 @@ export interface RecipeDraft {
   prep_minutes: number | null;
   cook_minutes: number | null;
   image_url: string | null;
+  /**
+   * The picture kept in the calendar's database (GET /api/recipe-images/<id>), shown in place of image_url: a copy
+   * of that picture, or the photo the recipe was read from. Null until it is fetched, or when pictures aren't kept.
+   */
+  image_id?: number | null;
   /** The web page it was read from. */
   source_url: string | null;
   notes: string | null;
@@ -65,6 +70,15 @@ export interface RecipeInput extends RecipeDraft {
   source_detail?: string | null;
   /** The recipe waiting for review this is: taken off that list as it is added. */
   pending_id?: number;
+}
+
+/** Settings › General › Recipes, from /api/settings/recipes. */
+export interface RecipeSettings {
+  /** Recipe pictures are kept in the calendar's database (and so in its backups), not only linked to. */
+  keep_pictures: boolean;
+  /** How many pictures are kept, and their size in bytes. */
+  saved_pictures: number;
+  saved_bytes: number;
 }
 
 /** Why a recipe may be one already kept: the same web page, the same (or a very similar) name, the same ingredients. */

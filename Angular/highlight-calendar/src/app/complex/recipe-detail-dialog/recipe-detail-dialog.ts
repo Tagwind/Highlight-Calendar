@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, model, output, signal, untr
 import { Dialog } from '../../base-components';
 import { Recipe, RECIPE_CATEGORY_LABELS } from '../../models';
 import { ConfirmService, ListService, MealService, ToastService } from '../../services';
+import { recipePicture } from '../../utils/recipe-picture';
 
 /** "1 hr 15 min" from minutes. */
 export function formatMinutes(total: number): string {
@@ -23,6 +24,8 @@ export function formatMinutes(total: number): string {
   styleUrl: './recipe-detail-dialog.scss',
 })
 export class RecipeDetailDialog {
+  /** The recipe's picture: the copy kept in the database, else its web address. */
+  protected readonly picture = recipePicture;
   readonly open = model(false);
   readonly recipe = input<Recipe | null>(null);
   /** Shows the recipe's web page as a link. Off by default, so the kiosk never opens a browser. */

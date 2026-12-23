@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { Icon } from '../../icon';
 import { PendingRecipe, RecipeSource } from '../../models';
+import { recipePicture } from '../../utils/recipe-picture';
 
 const SOURCE_NAMES: Partial<Record<RecipeSource, string>> = {
   url: 'From a link',
@@ -29,6 +30,8 @@ export function pendingRecipeMeta(p: PendingRecipe): string {
   styleUrl: './pending-recipe-list.scss',
 })
 export class PendingRecipeList {
+  /** The recipe's picture: the copy kept in the database, else its web address. */
+  protected readonly picture = recipePicture;
   readonly items = input<PendingRecipe[]>([]);
   readonly picked = output<PendingRecipe>();
 

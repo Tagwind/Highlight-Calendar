@@ -196,9 +196,15 @@ def clean_draft(raw):
         "prep_minutes": _minutes(raw.get("prep_minutes")),
         "cook_minutes": _minutes(raw.get("cook_minutes")),
         "image_url": _http_url(raw.get("image_url")),
+        # A picture kept in the database (recipe_pictures.py): the photo the recipe was read from
+        "image_id": _image_id(raw.get("image_id")),
         "source_url": _http_url(raw.get("source_url")),
         "notes": _text(raw.get("notes"), MAX_TEXT),
     }
+
+
+def _image_id(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
 # ---------------------------------------------------------------------------------------------------------------

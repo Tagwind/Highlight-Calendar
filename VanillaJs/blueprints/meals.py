@@ -14,6 +14,10 @@ Hermes can hand over a recipe for someone to check, as the phone does: POST /api
 then POST /api/pending-recipes with the draft and source "email" or "chat" (source_detail: who sent it). It then
 waits in the recipe box's review list (blueprints/pending_recipes.py) until it is saved or discarded.
 
+A recipe's picture is kept in the database too (image_id; recipe_pictures.py), unless that is switched off in
+Settings: the picture at image_url is fetched in the background after a save, and a recipe read from a photo keeps
+the photo.
+
 Register with:
     from blueprints.meals import meals_bp
     app.register_blueprint(meals_bp)
@@ -28,6 +32,7 @@ from ai_event_pipeline import AiError
 from api_utils import json_object
 from blueprints.events_ai import _BadRequest, _image_from
 from blueprints.pending_recipes import take_pending
+import recipe_pictures
 from db import _json_list, get_db
 from recipe_import import (
     MAX_LINE, MAX_LINES, MAX_MINUTES, MAX_SERVINGS, MAX_TEXT, MAX_TITLE, MAX_URL, RECIPE_CATEGORIES,
@@ -111,6 +116,15 @@ def _category(data):
     return value
 
 
+def _image_id(data):
+    value = data.get("image_id")
+    if value is None:
+        return None
+    if recipe_pictures.draft_image_id(value) is None:
+        raise _Bad("image_id must be the id of a kept picture, or null")
+    return value
+
+
 def _url(data, key, label):
     value = _optional_text(data, key, MAX_URL, label)
     if value and not value.lower().startswith(("http://", "https://")):
@@ -128,6 +142,7 @@ _RECIPE_FIELDS = {
     "prep_minutes": lambda d: _minutes(d, "prep_minutes", "Prep time"),
     "cook_minutes": lambda d: _minutes(d, "cook_minutes", "Cook time"),
     "image_url": lambda d: _url(d, "image_url", "The picture's address"),
+    "image_id": _image_id,
     "source_url": lambda d: _url(d, "source_url", "The recipe's web address"),
     "notes": lambda d: _optional_text(d, "notes", MAX_TEXT, "Notes"),
 }
@@ -150,6 +165,8 @@ def _recipe(row):
         "prep_minutes": row["prep_minutes"],
         "cook_minutes": row["cook_minutes"],
         "image_url": row["image_url"],
+        # The picture kept in the database (GET /api/recipe-images/<id>), shown instead of image_url
+        "image_id": row["image_id"],
         "source_url": row["source_url"],
         "source": row["source"],
         "source_detail": row["source_detail"],
@@ -236,15 +253,20 @@ def create_recipe():
         return _error(str(exc))
     db = get_db()
     try:
+        if values["image_id"] and not recipe_pictures.exists(db, values["image_id"]):
+            values["image_id"] = None  # tidied away meanwhile: the recipe is saved without it
         if pending_id is not None and not take_pending(db, pending_id):
             return _error("That recipe was already saved or discarded", 404)
         columns = ", ".join(values)
         marks = ", ".join("?" for _ in values)
         recipe_id = db.execute(f"INSERT INTO recipes ({columns}) VALUES ({marks})", tuple(values.values())).lastrowid
         db.commit()
-        return jsonify(_recipe(_recipe_row(db, recipe_id))), 201
+        answer = _recipe(_recipe_row(db, recipe_id))
     finally:
         db.close()
+    if answer["image_url"]:
+        recipe_pictures.request_fetch()
+    return jsonify(answer), 201
 
 
 @meals_bp.route("/api/recipes/<int:recipe_id>", methods=["PATCH"])
@@ -257,16 +279,29 @@ def update_recipe(recipe_id):
         return _error(str(exc))
     db = get_db()
     try:
-        if _recipe_row(db, recipe_id) is None:
+        before = _recipe_row(db, recipe_id)
+        if before is None:
             return _error("Recipe not found", 404)
+        if values.get("image_id") and not recipe_pictures.exists(db, values["image_id"]):
+            values["image_id"] = before["image_id"]  # gone meanwhile: keep what it had
+        elif "image_id" in values and values["image_id"] is None and before["image_id"]:
+            # A form opened before the picture was fetched sends none: the picture of its address stays
+            kept = db.execute("SELECT from_url FROM recipe_images WHERE id=?", (before["image_id"],)).fetchone()
+            if kept and kept["from_url"] and kept["from_url"] == values.get("image_url", before["image_url"]):
+                values["image_id"] = before["image_id"]
         if values:
             sets = ", ".join(f"{k}=?" for k in values)
             db.execute(f"UPDATE recipes SET {sets}, updated_at=datetime('now') WHERE id=?",
                        (*values.values(), recipe_id))
+            if "image_id" in values and values["image_id"] != before["image_id"]:
+                recipe_pictures.drop_if_unused(db, before["image_id"])
             db.commit()
-        return jsonify(_recipe(_recipe_row(db, recipe_id)))
+        answer = _recipe(_recipe_row(db, recipe_id))
     finally:
         db.close()
+    if answer["image_url"] and (answer["image_url"] != before["image_url"] or not answer["image_id"]):
+        recipe_pictures.request_fetch()
+    return jsonify(answer)
 
 
 @meals_bp.route("/api/recipes/<int:recipe_id>", methods=["DELETE"])
@@ -276,8 +311,10 @@ def delete_recipe(recipe_id):
     try:
         if _recipe_row(db, recipe_id) is None:
             return _error("Recipe not found", 404)
+        image_id = _recipe_row(db, recipe_id)["image_id"]
         removed = db.execute("DELETE FROM meals WHERE recipe_id=?", (recipe_id,)).rowcount
         db.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))
+        recipe_pictures.drop_if_unused(db, image_id)
         db.commit()
         return jsonify({"ok": True, "meals_removed": removed})
     finally:
@@ -307,17 +344,21 @@ def recipe_draft_from_text():
 
 @meals_bp.route("/api/recipes/from-image", methods=["POST"])
 def recipe_draft_from_image():
-    """Body: {image: base64 JPEG or PNG (a data: URL is fine)}. Answers {recipe: draft} (nothing is saved). 422 when
-    no recipe was found. Can take a while: up to ~30s more when the model has to load first."""
+    """Body: {image: base64 JPEG or PNG (a data: URL is fine)}. Answers {recipe: draft} (only the photo is kept, as
+    the draft's image_id, when recipe pictures are kept; nothing else is saved). 422 when no recipe was found. Can take a while: up to ~30s more when the model has to load first."""
     data = json_object()
     try:
         image = _image_from(data.get("image"))
     except _BadRequest as exc:
         return _error(str(exc))
     try:
-        return jsonify({"recipe": recipe_from_image(image)})
+        draft = recipe_from_image(image)
     except AiError as exc:
         return _ai_error(exc)
+    # The photo becomes the recipe's picture (when pictures are kept): nothing points at it until the draft is
+    # put on the review list or saved, and the daily tidy deletes it if neither happens
+    draft["image_id"] = recipe_pictures.keep_photo(image)
+    return jsonify({"recipe": draft})
 
 
 # ---------------------------------------------------------------------------------------------------------------
