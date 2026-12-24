@@ -81,6 +81,20 @@ The last step of the setup wizard shows a QR code. Scan it and add the page to y
 
 The calendar has no passwords: anyone on your home network can open it. Never make it reachable from the internet.
 
+## Which Google Calendar dates sync
+
+The calendar keeps its own copy of your Google events and shows that copy, so it works even when the internet is down. Every 2 minutes it fetches what changed in Google, from 90 days ago to a year ahead. Once an hour, and whenever you tap **Sync**, it fetches every event in that range again. Changes made on the calendar are sent to Google whatever their date.
+
+| Events | Kept on the calendar? | Kept up to date with Google? |
+|---|---|---|
+| More than 90 days ago, from before you connected Google | No, never fetched | n/a |
+| More than 90 days ago, fetched before they got that old | Yes, kept | No: a change or delete in Google no longer reaches the calendar |
+| From 90 days ago to a year ahead | Yes | Yes, within 2 minutes |
+| More than a year ahead, made in Google | Not yet: they appear once they are within a year | From then on |
+| More than a year ahead, made on the calendar | Yes, and sent to Google | Changes made in Google come back once they are within a year |
+
+A repeating Google event, like a birthday, shows the next year of its dates; later ones appear as time passes. A repeating event made on the calendar is filled in 180 days ahead, and kept that far ahead. Switching a calendar off in Settings hides its saved events; removing it, or disconnecting its account, deletes them.
+
 ## Updating
 
 The calendar checks GitHub for a new version twice a day. When there is one, a notification says so. Tap it, or open **Settings → System → Updates**, to see what's new and tap **Install update**. **Check for updates** there checks right away, and the same section shows which version you're on.
