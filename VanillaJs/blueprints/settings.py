@@ -428,6 +428,66 @@ def update_overlay_settings():
         db.close()
 
 
+# --- Wall screen size ----------------------------------------------------------------------------------------------
+# How big everything is on the wall display, for a smaller screen: kiosk.sh reads it each time it opens Chromium and
+# starts it at that scale (--force-device-scale-factor, like a computer's display scaling), so the pages just see a
+# slightly smaller screen. Phones and other computers aren't affected. A percentage, kept as display_scale.
+DISPLAY_SCALES = (100, 110, 125, 150)
+DEFAULT_DISPLAY_SCALE = 100
+
+
+def _read_display_scale(db):
+    row = db.execute("SELECT value FROM app_settings WHERE key='display_scale'").fetchone()
+    try:
+        scale = int(row["value"]) if row else DEFAULT_DISPLAY_SCALE
+    except ValueError:
+        scale = DEFAULT_DISPLAY_SCALE
+    return scale if scale in DISPLAY_SCALES else DEFAULT_DISPLAY_SCALE
+
+
+def _display_state(db, restarted=None):
+    import system_setup
+    state = {"scale": _read_display_scale(db), "scales": list(DISPLAY_SCALES),
+             # Whether this calendar has a wall display to apply it to (a PC running it for development has none)
+             "wall_screen": system_setup.kiosk_installed()}
+    if restarted is not None:
+        state["restarted"] = restarted
+    return state
+
+
+@settings_bp.route("/api/settings/display")
+def get_display_settings():
+    """{scale, scales, wall_screen}. kiosk.sh reads scale from here too."""
+    db = get_db()
+    try:
+        return jsonify(_display_state(db))
+    finally:
+        db.close()
+
+
+@settings_bp.route("/api/settings/display", methods=["PATCH"])
+def update_display_settings():
+    """{scale}: one of scales. When it changes, the wall display's browser is closed, and kiosk.sh opens it again at
+    the new scale a few seconds later. The answer's `restarted` says whether that happened."""
+    data = json_object()
+    scale = data.get("scale")
+    if isinstance(scale, bool) or scale not in DISPLAY_SCALES:
+        return jsonify({"error": f"scale must be one of {', '.join(map(str, DISPLAY_SCALES))}"}), 400
+    db = get_db()
+    try:
+        changed = scale != _read_display_scale(db)
+        db.execute("INSERT INTO app_settings (key, value) VALUES ('display_scale', ?) "
+                   "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(scale),))
+        db.commit()
+        restarted = False
+        if changed:
+            import system_setup
+            restarted = system_setup.restart_browser()
+        return jsonify(_display_state(db, restarted))
+    finally:
+        db.close()
+
+
 # What happens to a task on the task screen once it is completed: 'hide' it, 'keep' it in the list (shown as
 # done), or move it to a 'list' of completed tasks under the others.
 COMPLETED_TASKS_MODES = ("hide", "keep", "list")

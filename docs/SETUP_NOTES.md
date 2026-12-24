@@ -50,6 +50,8 @@ Needs a Raspberry Pi with **Raspberry Pi OS with desktop** (Bookworm or newer, 6
 
 **On-screen keyboard:** tapping a text box opens squeekboard (Raspberry Pi OS's on-screen keyboard), and the page shrinks to fit above it. labwc draws a full-screen window over the keyboard, so on labwc `kiosk.sh` doesn't use Chromium's `--kiosk`. It opens the calendar as an app window (`--app`), and a window rule that `install.py` puts in `~/.config/labwc/rc.xml` (between `Highlight Calendar kiosk` comments) makes that window fill the screen with no title bar. The rule matches only the calendar's window (`chrome-localhost_*`). `kiosk.sh` also closes the taskbar, which would otherwise show over the calendar; it's back at the next restart without the kiosk. `--remove-kiosk` takes the rule out. If no keyboard opens: `pgrep squeekboard` should show it running (it starts only when a touchscreen is plugged in at login), and `sudo raspi-config nonint do_squeekboard S2` turns it on.
 
+**Screen size:** a small screen at the same resolution as a big one (a 15.6" 1080p screen and a 24" one both show 1920×1080) shows everything smaller. **Settings → General → Wall screen size** makes it bigger: each time `kiosk.sh` opens Chromium it asks the app for the size (`GET /api/settings/display`) and starts it at that scale, as a computer's display scaling does. Changing it closes Chromium, which `kiosk.sh` opens again a few seconds later. Phones and other computers aren't affected. If the app doesn't answer, Chromium opens at normal size.
+
 **Updates and power cuts:** after an update the app saves the new files to the SD card at once (`os.sync`). Before 2026-12-21 a power cut within a minute or so of an update could leave updated files empty (0 bytes); an empty `kiosk.sh` means the calendar doesn't open at boot. To check: `git status` in the app folder lists them as changed; `git checkout -- <file>` brings them back.
 
 **Options:** `./install.sh --service --kiosk` answers yes without asking, `--no-service` / `--no-kiosk` no. `--no-auto-restart` leaves out the restart permission. `--no-keep-logs` leaves out keeping the system log. Without a terminal (as `deploy.sh` runs it) nothing new is set up, but an existing service is restarted so an update runs.
@@ -392,6 +394,7 @@ The server reads the share itself over SMB (the `smbprotocol` package, `VanillaJ
 Settings → General:
 - Calendar name: shown in the header and the companion app.
 - Time zone (blank = the device's), time format (12/24h), theme.
+- Wall screen size (100%, 110%, 125% or 150%): makes everything bigger on the wall display only, for a smaller screen. Shown only on a calendar with the kiosk. Kept as `display_scale`; changing it closes Chromium, and `kiosk.sh` opens it again with `--force-device-scale-factor` (section 1).
 - Weather: on/off, city, units.
 
 Settings → Tasks & rewards:

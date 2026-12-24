@@ -45,6 +45,32 @@
       }
     </div>
   </div>
+  @if (screenSize.settings(); as display) {
+    @if (display.wall_screen) {
+      <div class="setting-row">
+        <div class="setting-row__text">
+          <div class="setting-row__label">Wall screen size</div>
+          <div class="setting-row__desc">
+            Makes everything on the wall screen bigger, for a smaller screen. Phones and other computers stay as they
+            are. The wall screen reopens to change it, which takes a few seconds.
+          </div>
+          @if (screenSize.saveError(); as error) {
+            <p class="name-input__error" role="alert">{{ error }}</p>
+          } @else if (screenSize.reopening()) {
+            <p class="setting-row__desc" role="status">The wall screen is reopening at the new size.</p>
+          }
+        </div>
+        <div class="setting-row__control">
+          <hl-drop-down
+            ariaLabel="Wall screen size"
+            [options]="scaleOptions()"
+            [value]="'' + display.scale"
+            (valueChange)="onScale($event)"
+          />
+        </div>
+      </div>
+    }
+  }
 </div>
 <h3 class="setting-heading">Date &amp; time</h3>
 <div class="setting-group">

@@ -18,6 +18,7 @@ export * from './profile.service';
 export * from './profile-filter.service';
 export * from './reminder.service';
 export * from './reward.service';
+export * from './screen-size.service';
 export * from './slideshow.service';
 export * from './task-day';
 export * from './task-profile-filter';

@@ -1,11 +1,15 @@
 :host {
   display: flex;
+  flex-wrap: wrap; // onto a second line when there's no room for one (see header-bar)
+  justify-content: flex-end;
   align-items: center;
-  gap: 1rem; /* spacing between items */
+  gap: 0.5rem 1rem; /* spacing between items */
+  min-width: 0;
 }
 
 hl-drop-down {
   width: auto;
+  flex-shrink: 0; // "Filter" and the view stay whole when the header is tight (a bigger wall screen size)
 }
 
 // Zoom out, the zoom (a tap sets it back to 100%), and zoom in. On a phone there's no room for out and in, so

@@ -15,6 +15,7 @@ It runs on a Raspberry Pi on your home network. There are no accounts and no clo
 - Optional extras: a daily word game, Home Assistant controls, and AI that reads photos of flyers into events and answers questions by email
 - Holiday overlays on the wall display, over Home and the calendar only around each holiday: New Year, Valentine's Day, St. Patrick's Day, Easter, the Fourth of July, Halloween, Thanksgiving and Christmas. Switch them all or each one off, or preview one, in Settings
 - Nightly backups, to a NAS you connect from Settings with its address and login, and restoring one from Settings or the setup wizard (a new calendar can start from an old one's backup)
+- A wall screen size setting, for a smaller screen: it makes everything on the wall display bigger, leaving phones as they are
 - Updates from GitHub with one tap: the calendar checks by itself and says so in its notifications
 
 ## Install on a Raspberry Pi

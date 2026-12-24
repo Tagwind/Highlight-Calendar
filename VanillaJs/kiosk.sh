@@ -47,6 +47,18 @@ while true; do
   if [ -f "$PREFS" ]; then
     sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$PREFS"
   fi
+  # The wall screen size (Settings > General > Appearance), read each time Chromium opens: changing it closes
+  # Chromium, and this opens it again at the new scale. Normal size if the app doesn't answer or says something odd.
+  SCALE=()
+  FACTOR=$(python3 -c "
+import json, sys, urllib.request
+s = json.load(urllib.request.urlopen(sys.argv[1], timeout=5)).get('scale')
+if isinstance(s, int) and not isinstance(s, bool) and 50 <= s <= 300 and s != 100:
+    print(s / 100)
+" "${URL}api/settings/display" 2>/dev/null)
+  if [[ "$FACTOR" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    SCALE=(--force-device-scale-factor="$FACTOR")
+  fi
   # --enable-wayland-ime and --wayland-text-input-version=3 let the on-screen keyboard type into the page
   "$BROWSER" \
     "${WINDOW[@]}" \
@@ -58,6 +70,7 @@ while true; do
     --password-store=basic \
     --check-for-update-interval=31536000 \
     "${PLATFORM[@]}" \
+    "${SCALE[@]}" \
     --touch-events=enabled \
     --enable-wayland-ime \
     --wayland-text-input-version=3
