@@ -16,8 +16,6 @@
   pointer-events: none;
 }
 
-.fab,
-.action,
 .scrim {
   pointer-events: auto;
 }
@@ -54,6 +52,8 @@
 // ── Main button ────────────────────────────────────────────────
 .fab {
   all: unset;
+  // after `all: unset`, which would otherwise make this inherit the host's pointer-events: none
+  pointer-events: auto;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -146,6 +146,7 @@ li {
 
 .action {
   all: unset;
+  pointer-events: auto; // after `all: unset`, as for .fab
   box-sizing: border-box;
   display: flex;
   align-items: center;
